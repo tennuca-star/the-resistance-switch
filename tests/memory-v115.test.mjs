@@ -126,15 +126,13 @@ test('v115 loading: prewarm prepara menu/regras e navegar vira hit', () => {
   }
 });
 
-test('v115 entry/ini: loading, cache versionado, pool 18 meia-res e gpu_cache=32', () => {
+test('v115 entry/ini: loading, cache versionado e gpu_cache=32 (pool/escala: v116)', () => {
   const entry = readRoot('src/platform/switch-entry.js');
-  assert.match(entry, /setScreenCacheEnabled\(true, 18, 0\.5\)/);
-  assert.match(entry, /prewarmCommonScenes\(\)/);
   assert.match(entry, /ensureVersionedCache/);
   assert.match(entry, /Carregando/);
   const ini = readRoot('nxjs.ini');
   assert.match(ini, /gpu_cache=32/);
-  assert.match(ini, /mode=cpu/);
+  assert.match(ini, /mode=gpu/);
   for (const build of ['scripts/build-offline-html.mjs', 'scripts/build-switch.mjs']) {
     assert.match(readRoot(build), /cache-store\.js/, `${build} inclui cache-store em MODULE_ORDER`);
   }

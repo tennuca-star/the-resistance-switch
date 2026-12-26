@@ -523,3 +523,50 @@ HTML offline: 876.923 bytes.
    havendo versão nova, atualizar só pelo botão.
 5. Se a memória continuar subindo, mande o
    `the-resistance-diagnostico.log` inteiro.
+
+---
+
+## v1.1.6 — resolução cheia + GPU + sem pré-render (26/12/2026)
+
+### Teste real da v1.1.5
+
+O dono testou no aparelho: a meia resolução deixou o jogo drasticamente
+borrado (abaixo de 720p, inaceitável) e a RAM continuou muito alta.
+Ponto positivo: o atualizador pela rede funcionou — ele atualizou pelo
+console, então daqui pra frente a entrega é só pelo GitHub/botão, sem
+arquivo no chat; ele manda os logs para acompanhar a RAM. Pediu 720p
+nítido no portátil e 1080p no dock se o motor permitir.
+
+### O que mudou na v1.1.6
+
+1. **Resolução cheia de volta**: cache de telas em 1280x720, cópia 1:1
+   sem escalar (sem reamostragem = sem borrão). O nx.js desenha sempre
+   em 1280x720 e o console amplia para a TV no dock — não existe 1080p
+   interno nesse motor, e renderizar maior só gastaria memória.
+2. **Renderer GPU** (`mode=gpu`, `gpu_cache=32`, JIT continua off): o
+   caminho CPU raster das v1.1.1-v1.1.5 acumulava dezenas de MiB por
+   desenho sem liberar; na GPU as superfícies são reutilizadas pelo
+   cache limitado de 32 MiB. Se a GPU não iniciar, o motor cai sozinho
+   para CPU (doc oficial nxjs.n8.io/runtime/configuration).
+3. **Sem pré-render no loading**: preparar 8 estados já nascia com
+   ~8 desenhos vazados. Loading continua (tela + pasta
+   `cache/v1.1.6/`), mas as telas são guardadas sob demanda na
+   primeira visita; revisitar é hit de cache.
+4. Pool de 12 estados em resolução cheia (~44 MiB de bitmaps) e GC
+   logo após cada desenho completo e a cada 20 hits.
+5. Log mantido, com cabeçalho `renderer=gpu...resolucao-cheia` e custo
+   por desenho/camada para provar no aparelho se o acúmulo parou.
+
+Testes: 116/116 (2 novos em `tests/memory-v116.test.mjs`).
+`.nro` v1.1.6: 57.170.982 bytes, SHA-256
+`267796b03d0459de4dbb23efd7be202eda172ac297ce1bee3112ea44f4f773dc`.
+
+### Como testar a v1.1.6
+
+1. Atualize pelo botão dentro do jogo (ATUALIZAÇÕES) — sem arquivo
+   manual.
+2. Confira a nitidez no menu e nas regras (720p cheio, sem borrão).
+3. Navegue 100+ cliques de olho no contador de memória: meta estável
+   e baixa, sem subir a cada clique.
+4. Mande o `the-resistance-diagnostico.log` inteiro: as linhas
+   `desenho#N` provam se a GPU parou o acúmulo.

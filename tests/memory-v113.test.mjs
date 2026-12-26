@@ -29,7 +29,7 @@ test('v113 ini: heap_limit pequeno força GC por pressão + threadpool enxuto', 
   assert.match(ini, /^\[threadpool\]$/m);
   assert.match(ini, /^size=2$/m);
   assert.match(ini, /^jit=off$/m);
-  assert.match(ini, /^mode=cpu$/m);
+  assert.match(ini, /^mode=gpu$/m);
   assert.match(ini, /^flags=.*--expose-gc/m);
 });
 

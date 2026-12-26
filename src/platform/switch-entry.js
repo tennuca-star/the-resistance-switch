@@ -163,8 +163,9 @@ diagLog.boot(
 );
 
 const app = new ResistanceApp({ platform });
-// v1.1.5: pool maior (18 estados) em meia resolucao (640x360).
-app.setScreenCacheEnabled(true, 18, 0.5);
+// v1.1.6: resolucao CHEIA 1280x720 (meia-resolucao borrou e foi
+// rejeitada), pool de 12 estados (~44MiB de bitmaps).
+app.setScreenCacheEnabled(true, 12, 1);
 if (app.sprites && typeof app.sprites.setVectorOnly === 'function') {
   app.sprites.setVectorOnly(true);
 }
@@ -185,9 +186,12 @@ try {
   ctx.fillText('THE RESISTANCE', (screen.width || 1280) / 2, (screen.height || 720) / 2 - 20);
   ctx.font = '400 22px sans-serif';
   ctx.fillStyle = '#CBD5E1';
-  ctx.fillText('Carregando... preparando o cache do jogo', (screen.width || 1280) / 2, (screen.height || 720) / 2 + 24);
+  ctx.fillText('Carregando...', (screen.width || 1280) / 2, (screen.height || 720) / 2 + 24);
 } catch { /* loading e cosmetico */ }
-const prewarmed = app.prewarmCommonScenes();
+// v1.1.6: SEM pre-render no loading — cada desenho completo vazava
+// dezenas de MiB, entao preparar 8 estados ja nascia com a sacola cheia.
+// Estados sao guardados sob demanda na primeira visita; revisitar = hit.
+const prewarmed = [];
 const cacheInfo = ensureVersionedCache(
   (typeof Switch !== 'undefined')
     ? {
@@ -196,11 +200,11 @@ const cacheInfo = ensureVersionedCache(
       readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
     }
     : null,
-  { version: APP_VERSION, prewarmed, scale: 0.5 },
+  { version: APP_VERSION, prewarmed, scale: 1 },
 );
 diagLog.boot(
   bootElapsedMs(),
-  `loading concluido: ${prewarmed.length} estados preparados | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
+  `loading concluido: cache sob demanda em resolucao cheia | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
   diagMemoryText(),
 );
 
@@ -435,6 +439,8 @@ let firstFrameLogged = false;
 // cada tela, amostra a memoria entre fundo/tela/overlay/diag para o log
 // apontar qual camada acumula. Depois disso, so o heartbeat.
 let drawCount = 0;
+let lastFullRenders = 0;
+let lastGcHitCount = 0;
 const layerLoggedScreens = new Set();
 function nativeHeapMiB() {
   const usage = diagMemoryUsage();
@@ -513,6 +519,15 @@ function loop(now) {
           );
         }
         consecutiveRenderErrors = 0;
+        // v1.1.6: GC logo apos cada desenho completo (miss do cache) e a
+        // cada 20 hits — objetos nativos mortos so caem na coleta.
+        const cacheStats = app.getScreenCacheStats();
+        if (cacheStats.fullRenders !== lastFullRenders
+          || cacheStats.hits - lastGcHitCount >= 20) {
+          lastFullRenders = cacheStats.fullRenders;
+          lastGcHitCount = cacheStats.hits;
+          forceGc(now, nativeHeapMiB() === null ? null : nativeHeapMiB() * 1048576);
+        }
         if (!firstFrameLogged) {
           firstFrameLogged = true;
           diagLog.boot(bootElapsedMs(), 'primeiro frame desenhado', diagMemoryText());

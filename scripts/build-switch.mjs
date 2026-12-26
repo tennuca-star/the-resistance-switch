@@ -163,7 +163,7 @@ function loadModules(root = ROOT, moduleOrder = MODULE_ORDER) {
 /**
  * Garante romfs/nxjs.ini: copia o nxjs.ini da raiz para romfs/ (se existir)
  * e valida as seções reais. Falha se não houver nenhum dos dois ou se
- * faltar [v8] jit=off / [renderer] mode=cpu (modo seguro).
+ * faltar [v8] jit=off / [renderer] mode=gpu (v1.1.6).
  */
 function ensureNxjsIni(root = ROOT) {
   const rootIni = path.join(root, 'nxjs.ini');
@@ -173,7 +173,7 @@ function ensureNxjsIni(root = ROOT) {
   if (!source) {
     throw new Error(
       'nxjs.ini não encontrado (nem na raiz, nem em romfs/). ' +
-      'Ele precisa ir dentro do .nro em romfs/nxjs.ini com [v8] jit=off e [renderer] mode=cpu (modo seguro).',
+      'Ele precisa ir dentro do .nro em romfs/nxjs.ini com [v8] jit=off e [renderer] mode=gpu (v1.1.6).',
     );
   }
   fs.mkdirSync(romfsDir, { recursive: true });
@@ -188,7 +188,7 @@ function ensureNxjsIni(root = ROOT) {
     [/^\[memory\][ \t]*$/m, 'seção [memory]'],
     [/^[ \t]*heap_limit[ \t]*=[ \t]*128MiB[ \t]*$/m, 'heap_limit=128MiB dentro de [memory] (GC por pressão v1.1.3)'],
     [/^\[renderer\][ \t]*$/m, 'seção [renderer]'],
-    [/^[ \t]*mode[ \t]*=[ \t]*cpu[ \t]*$/m, 'mode=cpu dentro de [renderer] (modo seguro)'],
+    [/^[ \t]*mode[ \t]*=[ \t]*gpu[ \t]*$/m, 'mode=gpu dentro de [renderer] (v1.1.6)'],
   ];
   const missing = required.filter(([re]) => !re.test(content)).map(([, label]) => label);
   if (missing.length > 0) {

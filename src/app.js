@@ -69,9 +69,8 @@ export class ResistanceApp {
     // completo (cada desenho completo acumulava dezenas de MiB).
     this._screenCacheEnabled = false;
     this._screenCacheMax = 6;
-    // v1.1.5: bitmaps do cache em meia resolucao (640x360, 1/4 da
-    // superficie) e pool maior — navegar entre muitos estados nao
-    // pode custar um redesenho completo a cada clique.
+    // v1.1.6: bitmaps do cache em RESOLUCAO CHEIA (1280x720). A meia
+    // resolucao da v1.1.5 ficou borrada no aparelho (rejeitada pelo dono).
     this._screenCacheScale = 1;
     this._prewarmedScenes = [];
     this._screenCache = new Map();
@@ -1751,7 +1750,10 @@ export class ResistanceApp {
         this._screenCache.set(key, entry); // LRU: vira o mais recente
         this._screenCacheStats.hits++;
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(entry.canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
+        // v1.1.6: resolucao cheia = copia 1:1 sem escalar (nitido e sem
+        // alocacao de reamostragem); escala so se um dia voltar < 1.
+        if (this._screenCacheScale === 1) ctx.drawImage(entry.canvas, 0, 0);
+        else ctx.drawImage(entry.canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = entry.hitBoxes.slice();
         if (onLayer) onLayer('cache-hit');
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
@@ -1774,7 +1776,8 @@ export class ResistanceApp {
         const hitBoxes = this._hitBoxes.slice();
         this._screenCache.set(key, { canvas, hitBoxes });
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
+        if (this._screenCacheScale === 1) ctx.drawImage(canvas, 0, 0);
+        else ctx.drawImage(canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = hitBoxes.slice();
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
         return true;

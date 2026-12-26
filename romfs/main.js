@@ -5455,7 +5455,7 @@ function formatDiagHeader({ version, docked, nroPath, screenWidth, screenHeight 
     '[the-resistance] diagnostico automatico',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
     `nro=${nroPath || 'desconhecido'}`,
-    'renderer=cpu jit=off gc=exposto fundo=chapado heap_limit=128MiB cache de telas meia-resolucao + loading/cache versionado (v1.1.5)',
+    'renderer=gpu gpu_cache=32 jit=off gc=exposto heap_limit=128MiB cache de telas resolucao-cheia sob demanda + loading/cache versionado (v1.1.6)',
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }
@@ -5657,7 +5657,7 @@ class DiagnosticLog {
 // A pasta é por versão: atualizou o jogo ou trocou o tema, a versão
 // muda e o cache antigo é invalidado (manifest novo, sem reaproveitar
 // nada velho). O conteúdo é pequeno (manifest de poucos KB); as telas
-// pré-renderizadas vivem na RAM em bitmaps de meia resolução — o SD
+// guardadas vivem na RAM em bitmaps de resolução cheia — o SD
 // guarda o registro do que foi preparado, não imagens pesadas.
 // Tudo best-effort: se o SD falhar, o jogo abre do mesmo jeito.
 
@@ -5669,7 +5669,7 @@ function cacheDirForVersion(version) {
   return `${CACHE_BASE_DIR}/v${safe}`;
 }
 
-function buildCacheManifest({ version, theme = 'padrao', prewarmed = [], scale = 0.5 } = {}) {
+function buildCacheManifest({ version, theme = 'padrao', prewarmed = [], scale = 1 } = {}) {
   return {
     format: CACHE_FORMAT,
     version: String(version || ''),
@@ -5692,7 +5692,7 @@ function isCacheManifestValid(manifest, { version, theme = 'padrao' } = {}) {
 // ({mkdirSync?, writeFileSync, readFileSync?}) para testar sem SD.
 // Retorna {dir, reused} — reused=true se já existia manifest válido
 // (segunda abertura: loading pode pular a preparação pesada).
-function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], scale = 0.5 } = {}) {
+function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], scale = 1 } = {}) {
   const dir = cacheDirForVersion(version);
   const manifestPath = `${dir}/manifest.json`;
   let reused = false;
@@ -5728,7 +5728,7 @@ function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], s
 
 
 // === src/platform/updater.js ===
-const APP_VERSION = '1.1.5';
+const APP_VERSION = '1.1.6';
 const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -6158,9 +6158,8 @@ class ResistanceApp {
     // completo (cada desenho completo acumulava dezenas de MiB).
     this._screenCacheEnabled = false;
     this._screenCacheMax = 6;
-    // v1.1.5: bitmaps do cache em meia resolucao (640x360, 1/4 da
-    // superficie) e pool maior — navegar entre muitos estados nao
-    // pode custar um redesenho completo a cada clique.
+    // v1.1.6: bitmaps do cache em RESOLUCAO CHEIA (1280x720). A meia
+    // resolucao da v1.1.5 ficou borrada no aparelho (rejeitada pelo dono).
     this._screenCacheScale = 1;
     this._prewarmedScenes = [];
     this._screenCache = new Map();
@@ -7840,7 +7839,10 @@ class ResistanceApp {
         this._screenCache.set(key, entry); // LRU: vira o mais recente
         this._screenCacheStats.hits++;
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(entry.canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
+        // v1.1.6: resolucao cheia = copia 1:1 sem escalar (nitido e sem
+        // alocacao de reamostragem); escala so se um dia voltar < 1.
+        if (this._screenCacheScale === 1) ctx.drawImage(entry.canvas, 0, 0);
+        else ctx.drawImage(entry.canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = entry.hitBoxes.slice();
         if (onLayer) onLayer('cache-hit');
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
@@ -7863,7 +7865,8 @@ class ResistanceApp {
         const hitBoxes = this._hitBoxes.slice();
         this._screenCache.set(key, { canvas, hitBoxes });
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
+        if (this._screenCacheScale === 1) ctx.drawImage(canvas, 0, 0);
+        else ctx.drawImage(canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = hitBoxes.slice();
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
         return true;
@@ -8036,8 +8039,9 @@ diagLog.boot(
 );
 
 const app = new ResistanceApp({ platform });
-// v1.1.5: pool maior (18 estados) em meia resolucao (640x360).
-app.setScreenCacheEnabled(true, 18, 0.5);
+// v1.1.6: resolucao CHEIA 1280x720 (meia-resolucao borrou e foi
+// rejeitada), pool de 12 estados (~44MiB de bitmaps).
+app.setScreenCacheEnabled(true, 12, 1);
 if (app.sprites && typeof app.sprites.setVectorOnly === 'function') {
   app.sprites.setVectorOnly(true);
 }
@@ -8058,9 +8062,12 @@ try {
   ctx.fillText('THE RESISTANCE', (screen.width || 1280) / 2, (screen.height || 720) / 2 - 20);
   ctx.font = '400 22px sans-serif';
   ctx.fillStyle = '#CBD5E1';
-  ctx.fillText('Carregando... preparando o cache do jogo', (screen.width || 1280) / 2, (screen.height || 720) / 2 + 24);
+  ctx.fillText('Carregando...', (screen.width || 1280) / 2, (screen.height || 720) / 2 + 24);
 } catch { /* loading e cosmetico */ }
-const prewarmed = app.prewarmCommonScenes();
+// v1.1.6: SEM pre-render no loading — cada desenho completo vazava
+// dezenas de MiB, entao preparar 8 estados ja nascia com a sacola cheia.
+// Estados sao guardados sob demanda na primeira visita; revisitar = hit.
+const prewarmed = [];
 const cacheInfo = ensureVersionedCache(
   (typeof Switch !== 'undefined')
     ? {
@@ -8069,11 +8076,11 @@ const cacheInfo = ensureVersionedCache(
       readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
     }
     : null,
-  { version: APP_VERSION, prewarmed, scale: 0.5 },
+  { version: APP_VERSION, prewarmed, scale: 1 },
 );
 diagLog.boot(
   bootElapsedMs(),
-  `loading concluido: ${prewarmed.length} estados preparados | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
+  `loading concluido: cache sob demanda em resolucao cheia | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
   diagMemoryText(),
 );
 
@@ -8308,6 +8315,8 @@ let firstFrameLogged = false;
 // cada tela, amostra a memoria entre fundo/tela/overlay/diag para o log
 // apontar qual camada acumula. Depois disso, so o heartbeat.
 let drawCount = 0;
+let lastFullRenders = 0;
+let lastGcHitCount = 0;
 const layerLoggedScreens = new Set();
 function nativeHeapMiB() {
   const usage = diagMemoryUsage();
@@ -8386,6 +8395,15 @@ function loop(now) {
           );
         }
         consecutiveRenderErrors = 0;
+        // v1.1.6: GC logo apos cada desenho completo (miss do cache) e a
+        // cada 20 hits — objetos nativos mortos so caem na coleta.
+        const cacheStats = app.getScreenCacheStats();
+        if (cacheStats.fullRenders !== lastFullRenders
+          || cacheStats.hits - lastGcHitCount >= 20) {
+          lastFullRenders = cacheStats.fullRenders;
+          lastGcHitCount = cacheStats.hits;
+          forceGc(now, nativeHeapMiB() === null ? null : nativeHeapMiB() * 1048576);
+        }
         if (!firstFrameLogged) {
           firstFrameLogged = true;
           diagLog.boot(bootElapsedMs(), 'primeiro frame desenhado', diagMemoryText());

@@ -108,6 +108,6 @@ test('diag: switch-entry grava heartbeat e nxjs.ini está em modo seguro', () =>
   assert.match(entry, /diagTick\(\)/);
   const ini = readRoot('nxjs.ini');
   assert.match(ini, /^jit=off$/m);
-  assert.match(ini, /^mode=cpu$/m);
+  assert.match(ini, /^mode=gpu$/m);
   assert.doesNotMatch(ini, /^(jit|mode)=auto$/m);
 });

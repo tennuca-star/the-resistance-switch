@@ -5,7 +5,7 @@
 // A pasta é por versão: atualizou o jogo ou trocou o tema, a versão
 // muda e o cache antigo é invalidado (manifest novo, sem reaproveitar
 // nada velho). O conteúdo é pequeno (manifest de poucos KB); as telas
-// pré-renderizadas vivem na RAM em bitmaps de meia resolução — o SD
+// guardadas vivem na RAM em bitmaps de resolução cheia — o SD
 // guarda o registro do que foi preparado, não imagens pesadas.
 // Tudo best-effort: se o SD falhar, o jogo abre do mesmo jeito.
 
@@ -17,7 +17,7 @@ export function cacheDirForVersion(version) {
   return `${CACHE_BASE_DIR}/v${safe}`;
 }
 
-export function buildCacheManifest({ version, theme = 'padrao', prewarmed = [], scale = 0.5 } = {}) {
+export function buildCacheManifest({ version, theme = 'padrao', prewarmed = [], scale = 1 } = {}) {
   return {
     format: CACHE_FORMAT,
     version: String(version || ''),
@@ -40,7 +40,7 @@ export function isCacheManifestValid(manifest, { version, theme = 'padrao' } = {
 // ({mkdirSync?, writeFileSync, readFileSync?}) para testar sem SD.
 // Retorna {dir, reused} — reused=true se já existia manifest válido
 // (segunda abertura: loading pode pular a preparação pesada).
-export function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], scale = 0.5 } = {}) {
+export function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], scale = 1 } = {}) {
   const dir = cacheDirForVersion(version);
   const manifestPath = `${dir}/manifest.json`;
   let reused = false;

@@ -225,7 +225,7 @@ test('v112 app: chave de frame só muda quando algo muda (desenho sob demanda)',
 test('v112 ini/entry: GC exposto, boot logado, contadores e emergência ligados', () => {
   const ini = readRoot('nxjs.ini');
   assert.match(ini, /^jit=off$/m);
-  assert.match(ini, /^mode=cpu$/m);
+  assert.match(ini, /^mode=gpu$/m);
   assert.match(ini, /^flags=.*--expose-gc/m);
   const entry = readRoot('src/platform/switch-entry.js');
   assert.match(entry, /MemoryGuard/);
