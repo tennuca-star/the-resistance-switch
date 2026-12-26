@@ -5382,7 +5382,8 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
 // heartbeat agora é a cada 250ms nos primeiros 10s, com memória completa,
 // delta por segundo, tempo de frame, GC, emergência e contadores de ops.
 
-const DIAG_LOG_PATH = 'sdmc:/switch/the-resistance-diagnostico.log';
+// v1.1.7: log (e erros) dentro da pasta única do jogo, 1 arquivo só.
+const DIAG_LOG_PATH = 'sdmc:/switch/the-resistance/diagnostico.log';
 const DIAG_HEARTBEAT_FAST_MS = 250; // primeiros 10s
 const DIAG_HEARTBEAT_FAST_UNTIL_MS = 10000;
 const DIAG_HEARTBEAT_MID_MS = 1000; // até 60s
@@ -5450,12 +5451,23 @@ function formatMemoryUsage(usage) {
   return parts.length > 0 ? parts.join(',') : null;
 }
 
-function formatDiagHeader({ version, docked, nroPath, screenWidth, screenHeight } = {}) {
+function formatDiagHeader({
+  version, docked, nroPath, screenWidth, screenHeight, system = {},
+} = {}) {
+  const sys = system || {};
+  const mib = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v)}MiB` : 'desconhecido');
   return [
-    '[the-resistance] diagnostico automatico',
+    '[the-resistance] diagnostico automatico (log + erros neste arquivo unico)',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
-    `nro=${nroPath || 'desconhecido'}`,
-    'renderer=gpu gpu_cache=32 jit=off gc=exposto heap_limit=128MiB cache de telas resolucao-cheia sob demanda + loading/cache versionado (v1.1.6)',
+    `nro=${nroPath || 'desconhecido'} pasta=sdmc:/switch/the-resistance/`,
+    // v1.1.7: sistema coletado na abertura (o que a API do motor expõe;
+    // o resto fica 'desconhecido' em vez de inventado).
+    `sistema: modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'} `
+      + `regime=${sys.regime || 'desconhecido'} ramTotal=${mib(sys.ramTotalMiB)} ramLivre=${mib(sys.ramLivreMiB)} `
+      + `motor=${sys.motor || 'desconhecido'} controles=${sys.controles ?? 'desconhecido'} `
+      + `sdLivre=${sys.sdLivre || 'desconhecido'}`,
+    `renderer=${sys.renderer || 'gpu'} gpu_cache=${sys.gpuCache || '32MiB'} jit=${sys.jit || 'off'} `
+      + `heap_limit=${sys.heapLimit || '128MiB'} gc=exposto cache de telas resolucao-cheia sob demanda, chave estavel (v1.1.7)`,
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }
@@ -5650,19 +5662,39 @@ class DiagnosticLog {
 
 
 // === src/platform/cache-store.js ===
-// Cache versionado do jogo no cartão SD (v1.1.5, pedido do dono:
-// "pasta dentro da pasta switch, tipo cache/shader cache, limpa e
-// rápida"). Layout:
+// Pasta única do jogo no cartão SD (v1.1.7, pedido do dono: "tudo
+// dentro dessa parte de resistência", 1-2 arquivos no máximo fora do
+// cache, para ele mandar a pasta completa). Layout:
+//   sdmc:/switch/the-resistance-switch.nro   (o jogo, único solto)
+//   sdmc:/switch/the-resistance/diagnostico.log  (log + erros, 1 só)
+//   sdmc:/switch/the-resistance/save.json
+//   sdmc:/switch/the-resistance/backup.nro   (versão anterior)
 //   sdmc:/switch/the-resistance/cache/v<versão>/manifest.json
-// A pasta é por versão: atualizou o jogo ou trocou o tema, a versão
-// muda e o cache antigo é invalidado (manifest novo, sem reaproveitar
-// nada velho). O conteúdo é pequeno (manifest de poucos KB); as telas
-// guardadas vivem na RAM em bitmaps de resolução cheia — o SD
-// guarda o registro do que foi preparado, não imagens pesadas.
+// A pasta de cache é por versão: atualizou o jogo ou trocou o tema, a
+// versão muda e o cache antigo é invalidado (manifest novo, sem
+// reaproveitar nada velho). O conteúdo é pequeno (manifest de poucos
+// KB); as telas guardadas vivem na RAM em bitmaps de resolução cheia.
 // Tudo best-effort: se o SD falhar, o jogo abre do mesmo jeito.
 
-const CACHE_BASE_DIR = 'sdmc:/switch/the-resistance/cache';
+const GAME_DIR = 'sdmc:/switch/the-resistance';
+const SAVE_PATH = `${GAME_DIR}/save.json`;
+const CACHE_BASE_DIR = `${GAME_DIR}/cache`;
 const CACHE_FORMAT = 1;
+
+// Cria a pasta do jogo + cache da versão, nível a nível (pasta já
+// existente não é erro). Chamado ANTES do log nascer, para o log já
+// gravar dentro da pasta. fs injetável para testar sem SD.
+function ensureGameDirs(fs, { version } = {}) {
+  const dirs = [GAME_DIR, CACHE_BASE_DIR, cacheDirForVersion(version)];
+  try {
+    if (fs && typeof fs.mkdirSync === 'function') {
+      for (const dir of dirs) {
+        try { fs.mkdirSync(dir); } catch { /* já existe */ }
+      }
+    }
+  } catch { /* SD somente-leitura: segue sem pasta */ }
+  return dirs;
+}
 
 function cacheDirForVersion(version) {
   const safe = String(version || '0.0.0').replace(/[^0-9A-Za-z.-]/g, '_');
@@ -5708,12 +5740,7 @@ function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], s
     reused = false;
   }
   try {
-    if (fs && typeof fs.mkdirSync === 'function') {
-      // Cria nível a nível; pasta já existente não é erro para nós.
-      for (const part of ['sdmc:/switch/the-resistance', CACHE_BASE_DIR, dir]) {
-        try { fs.mkdirSync(part); } catch { /* já existe */ }
-      }
-    }
+    ensureGameDirs(fs, { version });
     if (fs && typeof fs.writeFileSync === 'function') {
       fs.writeFileSync(
         manifestPath,
@@ -5728,7 +5755,9 @@ function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], s
 
 
 // === src/platform/updater.js ===
-const APP_VERSION = '1.1.6';
+
+
+const APP_VERSION = '1.1.7';
 const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -5851,18 +5880,74 @@ function sha256Hex(bytes) {
 async function fetchWithTimeout(fetchImpl, url, timeoutMs) {
   const opts = { cache: 'no-store' };
   let timer = null;
+  let timedOut = false;
   if (typeof AbortController !== 'undefined' && timeoutMs > 0) {
     const controller = new AbortController();
     opts.signal = controller.signal;
     timer = setTimeout(() => {
+      timedOut = true;
       try { controller.abort(); } catch { /* ignore */ }
     }, timeoutMs);
   }
   try {
     return await fetchImpl(url, opts);
+  } catch (err) {
+    // Timeout legível (v1.1.7): o dono via só "sem conexão" sem saber
+    // se era Wi-Fi, DNS ou demora. O detalhe vai para tela e log.
+    if (timedOut || (err && err.name === 'AbortError')) {
+      throw new Error(`demorou demais (timeout de ${Math.round(timeoutMs / 1000)}s)`);
+    }
+    throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+// Cache-bust (v1.1.7): o raw do GitHub pode servir manifest velho em
+// cache por minutos; o ?t= força leitura nova a cada tentativa.
+function cacheBustUrl(url, nowMs = Date.now()) {
+  return `${url}${String(url).includes('?') ? '&' : '?'}t=${nowMs}`;
+}
+
+function updaterSleep(ms) {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+// Busca com retry (v1.1.7): 3 tentativas com espera crescente. O erro
+// de conexão da v1.1.5 (manifest público estava certo) não pode ser
+// definitivo na primeira falha de Wi-Fi/DNS. onEvent detalha no log.
+async function fetchWithRetry({
+  fetchImpl, url, timeoutMs, attempts = 3, retryDelayMs = 1500,
+  cacheBust = false, onEvent = null, label = 'busca',
+}) {
+  const total = Math.max(1, attempts | 0);
+  let lastError = null;
+  let lastStatus = null;
+  for (let attempt = 1; attempt <= total; attempt++) {
+    const attemptUrl = cacheBust ? cacheBustUrl(url) : url;
+    try {
+      if (onEvent) onEvent(label, `tentativa ${attempt}/${total} GET ${attemptUrl}`);
+      const res = await fetchWithTimeout(fetchImpl, attemptUrl, timeoutMs);
+      if (res && res.ok) {
+        if (onEvent) onEvent(label, `tentativa ${attempt}/${total} ok (HTTP ${res.status})`);
+        return { res, attempts: attempt, url: attemptUrl };
+      }
+      lastStatus = res ? res.status : null;
+      lastError = new Error(`HTTP ${lastStatus ?? '?'}`);
+      if (onEvent) onEvent(label, `tentativa ${attempt}/${total} falhou: HTTP ${lastStatus ?? '?'}`);
+      // 4xx não melhora com retry (404 = manifest/asset não existe).
+      if (lastStatus >= 400 && lastStatus < 500) break;
+    } catch (err) {
+      lastError = err;
+      if (onEvent) onEvent(label, `tentativa ${attempt}/${total} falhou: ${err?.message || err}`);
+    }
+    if (attempt < total) await updaterSleep(retryDelayMs * attempt);
+  }
+  const failure = lastError || new Error('falha de rede');
+  failure.attempts = total;
+  failure.status = lastStatus;
+  failure.url = url;
+  throw failure;
 }
 
 function validateManifest(manifest, { allowRelativePath }) {
@@ -5897,30 +5982,34 @@ async function checkForUpdate({
   currentVersion = APP_VERSION,
   fetchImpl = globalThis.fetch,
   timeoutMs = 15000,
+  attempts = 3,
+  retryDelayMs = 1500,
+  onEvent = null,
 } = {}) {
   if (typeof fetchImpl !== 'function') {
-    return { ok: false, error: 'Rede indisponível neste ambiente.' };
+    return { ok: false, error: 'Rede indisponível neste ambiente.', attempts: 0 };
   }
   const useGithub = Boolean(manifestUrl) || !serverUrl;
   const base = useGithub ? null : normalizeUpdateServerUrl(serverUrl);
   if (!useGithub && !base) {
-    return { ok: false, error: 'Informe o IP do seu PC (ex.: 192.168.1.15).' };
+    return { ok: false, error: 'Informe o IP do seu PC (ex.: 192.168.1.15).', attempts: 0 };
   }
   const url = useGithub ? (manifestUrl || GITHUB_MANIFEST_URL) : `${base}/manifest.json`;
   try {
-    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
-    if (!res || !res.ok) {
-      return {
-        ok: false,
-        error: useGithub
-          ? `Não consegui ler as atualizações no GitHub (HTTP ${res ? res.status : '?'}). Confira o Wi-Fi do Switch.`
-          : `Servidor do PC não respondeu (HTTP ${res ? res.status : '?'}).`,
-      };
-    }
+    const { res, attempts: usedAttempts } = await fetchWithRetry({
+      fetchImpl, url, timeoutMs, attempts, retryDelayMs,
+      cacheBust: true, onEvent, label: 'verificar',
+    });
     const manifest = await res.json();
     const invalid = validateManifest(manifest, { allowRelativePath: !useGithub });
-    if (invalid) return { ok: false, error: invalid };
+    if (invalid) {
+      if (onEvent) onEvent('verificar', `manifest invalido: ${invalid}`);
+      return { ok: false, error: invalid, attempts: usedAttempts, url };
+    }
     const hasUpdate = compareSemver(manifest.version, currentVersion) > 0;
+    if (onEvent) {
+      onEvent('verificar', `manifest ok: versao=${manifest.version} atual=${currentVersion} temAtualizacao=${hasUpdate ? 'sim' : 'nao'}`);
+    }
     return {
       ok: true,
       source: useGithub ? 'github' : 'pc',
@@ -5933,13 +6022,22 @@ async function checkForUpdate({
       nroPath: manifest.nroPath || '/the-resistance-switch.nro',
       sizeBytes: Number(manifest.sizeBytes || 0),
       manifest,
+      attempts: usedAttempts,
+      url,
     };
   } catch (err) {
+    const usedAttempts = err?.attempts || attempts;
+    const cause = err?.message || 'confira o Wi-Fi';
+    if (onEvent) onEvent('verificar', `falhou apos ${usedAttempts} tentativas: ${cause} (${url})`);
     return {
       ok: false,
+      attempts: usedAttempts,
+      url,
+      status: err?.status ?? null,
+      cause,
       error: useGithub
-        ? `Sem conexão com o GitHub (${err?.message || 'confira o Wi-Fi'}).`
-        : `Não foi possível conectar ao PC (${err?.message || 'verifique Wi-Fi e IP'}).`,
+        ? `Sem conexão com o GitHub após ${usedAttempts} tentativas (${cause}). Confira o Wi-Fi do Switch e tente de novo.`
+        : `Não foi possível conectar ao PC após ${usedAttempts} tentativas (${cause}). Verifique Wi-Fi e IP.`,
     };
   }
 }
@@ -5959,6 +6057,9 @@ async function downloadAndInstallUpdate({
   removeSync = null,
   timeoutMs = 120000,
   onProgress = null,
+  attempts = 3,
+  retryDelayMs = 1500,
+  onEvent = null,
 } = {}) {
   if (!manifest) {
     return { ok: false, error: 'Verifique a atualização antes de baixar.' };
@@ -5981,8 +6082,14 @@ async function downloadAndInstallUpdate({
     url = `${base}${nroPath.startsWith('/') ? '' : '/'}${nroPath}`;
   }
 
-  const tmpPath = `${targetPath}.part`;
-  const backupPath = targetPath.replace(/\.nro$/i, '-backup.nro');
+  // v1.1.7: temporário e backup dentro da pasta única do jogo
+  // (nada solto em sdmc:/switch/ além do .nro). Fora do SD (testes/PC),
+  // mantém ao lado do alvo.
+  const onSd = String(targetPath).startsWith('sdmc:/switch/');
+  const tmpPath = onSd ? `${GAME_DIR}/update.part` : `${targetPath}.part`;
+  const backupPath = onSd
+    ? `${GAME_DIR}/backup.nro`
+    : targetPath.replace(/\.nro$/i, '-backup.nro');
   const cleanupTmp = () => {
     if (typeof removeSync === 'function') {
       try { removeSync(tmpPath); } catch { /* ignore */ }
@@ -5991,9 +6098,20 @@ async function downloadAndInstallUpdate({
 
   try {
     if (onProgress) onProgress('baixando');
-    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
-    if (!res || !res.ok) {
-      return { ok: false, error: `Falha ao baixar a atualização (HTTP ${res ? res.status : '?'}). O jogo atual não foi mexido.` };
+    if (onEvent) onEvent('baixar', `versao=${manifest.version} url=${url} destino=${targetPath} backup=${backupPath}`);
+    let res;
+    try {
+      ({ res } = await fetchWithRetry({
+        fetchImpl, url, timeoutMs, attempts, retryDelayMs,
+        cacheBust: false, onEvent, label: 'baixar',
+      }));
+    } catch (err) {
+      const cause = err?.message || 'falha de rede';
+      if (onEvent) onEvent('baixar', `falhou apos ${err?.attempts || attempts} tentativas: ${cause}`);
+      return {
+        ok: false, attempts: err?.attempts || attempts, url, cause,
+        error: `Falha ao baixar a atualização após ${err?.attempts || attempts} tentativas (${cause}). O jogo atual não foi mexido.`,
+      };
     }
     // Download em fluxo com progresso limitado (v1.1.4): le em pedacos
     // para um buffer pre-alocado (sem copias extras do arquivo inteiro)
@@ -6086,6 +6204,7 @@ async function downloadAndInstallUpdate({
       };
     }
 
+    if (onEvent) onEvent('instalar', `ok versao=${manifest.version} bytes=${buf.byteLength} destino=${targetPath}`);
     return {
       ok: true,
       version: manifest.version,
@@ -6095,8 +6214,11 @@ async function downloadAndInstallUpdate({
     };
   } catch (err) {
     cleanupTmp();
+    if (onEvent) onEvent('instalar', `falhou: ${err?.message || 'falha de rede/SD'} (${url})`);
     return {
       ok: false,
+      url,
+      cause: err?.message || 'falha de rede/SD',
       error: `Erro ao instalar atualização: ${err?.message || 'falha de rede/SD'}. O jogo atual não foi mexido.`,
     };
   }
@@ -6592,10 +6714,13 @@ class ResistanceApp {
     this._invalidateFrameKey();
     this.sfx.play('move');
 
+    const onEvent = typeof this.platform.logNote === 'function'
+      ? (stage, detail) => this.platform.logNote(`atualizador ${stage}: ${detail}`)
+      : null;
     const res = await checkForUpdate(
       source === 'github'
-        ? { currentVersion: APP_VERSION }
-        : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION },
+        ? { currentVersion: APP_VERSION, onEvent }
+        : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION, onEvent },
     );
     upd.busy = false;
     this._invalidateFrameKey();
@@ -6646,6 +6771,9 @@ class ResistanceApp {
       renameSync: this.platform.renameSync,
       removeSync: this.platform.removeSync,
       onProgress: (stage, pct) => this._reportUpdateProgress(stage, pct),
+      onEvent: typeof this.platform.logNote === 'function'
+        ? (stage, detail) => this.platform.logNote(`atualizador ${stage}: ${detail}`)
+        : null,
     });
     upd.busy = false;
     this._invalidateFrameKey();
@@ -7553,43 +7681,67 @@ class ResistanceApp {
       || (ui.voteCountdown || 0) > 0;
   }
 
-  // Chave completa da cena (v1.1.4): tudo que aparece na tela entra —
-  // estado do jogo, foco, overlay, teclado, atualizador, audio. Serve
-  // para (a) nao redesenhar tela parada e (b) cache de bitmap por
-  // estado: mesma chave = mesma imagem. Cacheada entre updates para
-  // nao serializar a cada rAF.
+  // Chave VISUAL da cena (cache de bitmap): so o que muda a imagem de
+  // forma estavel — estado do jogo, foco, overlay/aba, teclado,
+  // atualizador, audio. v1.1.7: FORA emergencia, contagem de controles
+  // (exceto onde ela aparece escrita), contador de diagnostico e tempo.
+  // O log real da v1.1.5 provou o estrago: hit=0 sempre, porque o
+  // preparo era feito com emergencia=nao/controles=0 e o uso real com
+  // emergencia=SIM/controles=1 — nenhum estado casava e cada clique
+  // redesenhava tudo (+~100MiB por desenho). Bitmap guardado sem
+  // emergencia continua otimo de exibir com emergencia (1 drawImage).
   _sceneKey() {
     // Sem cache entre chamadas: JSON.stringify e nativo e barato, e chave
     // velha mostraria tela errada. _invalidateFrameKey fica como marco
     // explicito nos pontos de mutacao assincrona.
     const ui = this.ui;
+    // Controles so entram onde o numero aparece na tela (aba de config
+    // das regras e rodape da votacao); no menu ele so quebrava o cache.
+    const phase = this.engine.state.phase;
+    const padsVisible = (this.overlay === 'RULES' && ui.rulesTab === 3)
+      || phase === STATES.TEAM_VOTE;
+    // Campo invisível na tela atual NÃO entra (v1.1.7): rulesTab=3 com
+    // overlay fechado, foco do menu atrás das regras etc. só multiplicavam
+    // estados e expulsavam bitmaps úteis do pool.
+    const inRules = this.overlay === 'RULES';
+    const inTitle = phase === STATES.TITLE && !this.overlay;
+    const inSetup = phase === STATES.SETUP && !this.overlay;
     let key;
     try {
       key = JSON.stringify({
         s: this.engine.state,
         o: this.overlay,
         ui: {
-          titleFocus: ui.titleFocus, setupTab: ui.setupTab, setupFocus: ui.setupFocus,
-          boardFocus: ui.boardFocus, historyPage: ui.historyPage, rulesTab: ui.rulesTab,
-          pauseFocus: ui.pauseFocus, updateFocus: ui.updateFocus,
-          hasSavedMatch: ui.hasSavedMatch, savedMatchLabel: ui.savedMatchLabel,
-          isMatchPaused: ui.isMatchPaused, connectedGamepads: ui.connectedGamepads,
+          titleFocus: inTitle ? ui.titleFocus : 0,
+          setupTab: inSetup ? ui.setupTab : 0,
+          setupFocus: inSetup ? ui.setupFocus : 0,
+          boardFocus: !this.overlay && phase !== STATES.TITLE && phase !== STATES.SETUP
+            ? ui.boardFocus : 0,
+          historyPage: this.overlay === 'HISTORY' ? ui.historyPage : 0,
+          rulesTab: inRules ? ui.rulesTab : 0,
+          pauseFocus: inRules && ui.rulesTab === 3 ? ui.pauseFocus : 0,
+          updateFocus: inRules && ui.rulesTab === 4 ? ui.updateFocus : 0,
+          hasSavedMatch: inTitle ? ui.hasSavedMatch : false,
+          savedMatchLabel: inTitle ? ui.savedMatchLabel : '',
+          isMatchPaused: inRules && ui.rulesTab === 3 ? ui.isMatchPaused : false,
+          connectedGamepads: padsVisible ? ui.connectedGamepads : 0,
           secretVoteCurtainOpen: ui.secretVoteCurtainOpen,
           secretVoteChoice: ui.secretVoteChoice,
           assassinConfirmTarget: ui.assassinConfirmTarget,
-          keyboard: ui.keyboard,
+          keyboard: ui.keyboard.open ? ui.keyboard : null,
           timer: ui.timer && ui.timer.enabled
             ? [Math.ceil(ui.timer.remaining), ui.timer.paused ? 1 : 0]
             : null,
-          updater: {
+          updater: inRules && ui.rulesTab === 4 ? {
             busy: ui.updater.busy, checked: ui.updater.checked,
             hasUpdate: ui.updater.hasUpdate, remoteVersion: ui.updater.remoteVersion,
             installed: ui.updater.installed, error: ui.updater.error,
             message: ui.updater.message,
-          },
+          } : null,
         },
-        e: this._emergencyMode ? 1 : 0,
-        audio: [this.sfx.volume, this.sfx.muted ? 1 : 0, this.sfx.rumbleEnabled ? 1 : 0],
+        audio: inRules && ui.rulesTab === 3
+          ? [this.sfx.volume, this.sfx.muted ? 1 : 0, this.sfx.rumbleEnabled ? 1 : 0]
+          : null,
       });
     } catch {
       key = `sem-chave|${Date.now()}|${Math.random()}`;
@@ -7597,15 +7749,17 @@ class ResistanceApp {
     return key;
   }
 
-  // Chave do frame: cena + passo de animacao transiente. Tela parada
-  // nao redesenha (v1.1.3); animacao curta redesenha em passos de
-  // 200ms (500ms na emergencia).
+  // Chave do frame: cena visual + passo de animacao transiente +
+  // emergencia (para redesenhar 1 vez e mostrar o contador ao vivo por
+  // cima do bitmap guardado — hit, sem desenho completo). Tela parada
+  // nao redesenha (v1.1.3); animacao curta em passos de 200ms
+  // (500ms na emergencia).
   renderFrameKey() {
     const animStepMs = this._emergencyMode ? 500 : 200;
     const animStep = this._isTransientAnim()
       ? Math.floor((this.animator.time * 1000) / animStepMs)
       : 0;
-    return `${this._sceneKey()}|anim=${animStep}`;
+    return `${this._sceneKey()}|anim=${animStep}|e=${this._emergencyMode ? 1 : 0}`;
   }
 
   setScreenCacheEnabled(enabled, maxEntries = 6, scale = 1) {
@@ -7902,9 +8056,39 @@ function bootElapsedMs() {
   return performance.now() - bootStartedAt;
 }
 
-const SAVE_PATH = 'sdmc:/switch/the-resistance-save.json';
-const ERROR_LOG_PATH = 'sdmc:/switch/the-resistance-erro.log';
+// v1.1.7: tudo dentro da pasta única (GAME_DIR) — save, log+erros,
+// backup e cache. Os caminhos antigos soltos só são lidos para migrar
+// e depois removidos, para não sobrar arquivo fora da pasta.
+const LEGACY_SAVE_PATH = 'sdmc:/switch/the-resistance-save.json';
+const LEGACY_LOG_PATHS = [
+  'sdmc:/switch/the-resistance-diagnostico.log',
+  'sdmc:/switch/the-resistance-erro.log',
+];
 const MAX_CONSECUTIVE_RENDER_ERRORS = 120;
+
+function switchFs() {
+  if (typeof Switch === 'undefined') return null;
+  return {
+    mkdirSync: typeof Switch.mkdirSync === 'function' ? Switch.mkdirSync.bind(Switch) : undefined,
+    writeFileSync: typeof Switch.writeFileSync === 'function' ? Switch.writeFileSync.bind(Switch) : undefined,
+    readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
+    removeSync: typeof Switch.removeSync === 'function'
+      ? Switch.removeSync.bind(Switch)
+      : (typeof Switch.unlinkSync === 'function' ? Switch.unlinkSync.bind(Switch) : undefined),
+  };
+}
+
+// Pasta do jogo criada antes de qualquer escrita (log/save/cache).
+ensureGameDirs(switchFs(), { version: APP_VERSION });
+// Logs antigos soltos: removidos (o novo log único fica na pasta).
+try {
+  const fs = switchFs();
+  if (fs && fs.removeSync) {
+    for (const legacy of LEGACY_LOG_PATHS) {
+      try { fs.removeSync(legacy); } catch { /* não existia */ }
+    }
+  }
+} catch { /* best-effort */ }
 
 let isDocked = typeof screen !== 'undefined' && screen.mode === 'docked';
 if (typeof addEventListener === 'function') {
@@ -7938,14 +8122,32 @@ function switchFsFn(names, label) {
   throw new Error(`Switch.${label} indisponível neste ambiente.`);
 }
 
+let diagLogRef = null;
 const platform = {
   isDocked: () => isDocked,
+  // Detalhe do atualizador (tentativas/URL/erro) no log único.
+  logNote: (text) => {
+    try { if (diagLogRef) diagLogRef.note(String(text)); } catch { /* best-effort */ }
+  },
   loadStorage: () => {
     try {
       if (typeof Switch !== 'undefined' && Switch.readFileSync) {
-        const raw = Switch.readFileSync(SAVE_PATH);
+        let raw = null;
+        try { raw = Switch.readFileSync(SAVE_PATH); } catch { raw = null; }
+        if (!raw) {
+          // Migração v1.1.7: save antigo solto em sdmc:/switch/ é lido,
+          // gravado na pasta do jogo e o solto é removido.
+          try { raw = Switch.readFileSync(LEGACY_SAVE_PATH); } catch { raw = null; }
+          if (raw) {
+            try {
+              if (Switch.writeFileSync) Switch.writeFileSync(SAVE_PATH, raw);
+              const fs = switchFs();
+              if (fs && fs.removeSync) fs.removeSync(LEGACY_SAVE_PATH);
+            } catch { /* mantém o antigo se a cópia falhar */ }
+          }
+        }
         if (raw) {
-          const text = new TextDecoder().decode(raw);
+          const text = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
           return JSON.parse(text);
         }
       }
@@ -7957,6 +8159,7 @@ const platform = {
   saveStorage: (data) => {
     try {
       if (typeof Switch !== 'undefined' && Switch.writeFileSync) {
+        ensureGameDirs(switchFs(), { version: APP_VERSION });
         Switch.writeFileSync(SAVE_PATH, JSON.stringify(data));
       }
     } catch {
@@ -8001,9 +8204,62 @@ const platform = {
 
 const ctx = screen.getContext('2d');
 
+// Sistema coletado na abertura (v1.1.7, pedido do dono: adaptar o jogo
+// ao aparelho dele). Só o que a API expõe; o resto 'desconhecido' —
+// nunca inventar número de hardware.
+function collectSystemInfo() {
+  const info = {
+    renderer: 'gpu', gpuCache: '32MiB', jit: 'off', heapLimit: '128MiB',
+    regime: 'desconhecido', ramTotalMiB: null, ramLivreMiB: null,
+    motor: 'nx.js (versao nao exposta)', controles: 'desconhecido',
+    sdLivre: 'desconhecido',
+  };
+  try {
+    if (typeof Switch !== 'undefined') {
+      const version = Switch.version || Switch.nxjsVersion || Switch.runtimeVersion;
+      if (version) info.motor = `nx.js ${version}`;
+      if (typeof Switch.memoryUsage === 'function') {
+        const m = Switch.memoryUsage();
+        if (m && typeof m.nativeHeapTotal === 'number') {
+          info.ramTotalMiB = m.nativeHeapTotal / 1048576;
+          // Modo aplicação ~3GiB para o jogo; applet ~380MiB (docs nx.js).
+          info.regime = info.ramTotalMiB > 1024
+            ? 'aplicacao (inferido pela RAM)'
+            : 'applet (inferido pela RAM)';
+        }
+        if (m && typeof m.nativeHeapFree === 'number' && typeof m.nativeHeapTotal === 'number'
+          && typeof m.nativeHeapUsed === 'number') {
+          info.ramLivreMiB = (m.nativeHeapTotal - m.nativeHeapUsed) / 1048576;
+        }
+      }
+      for (const name of ['getFreeSpace', 'freeSpace', 'statvfsSync', 'getStorageInfo']) {
+        if (typeof Switch[name] === 'function') {
+          try {
+            const value = Switch[name]('sdmc:/');
+            if (typeof value === 'number' && Number.isFinite(value)) {
+              info.sdLivre = `${Math.round(value / 1048576)}MiB`;
+            } else if (value && typeof value.free === 'number') {
+              info.sdLivre = `${Math.round(value.free / 1048576)}MiB`;
+            }
+          } catch { /* API existe mas não respondeu */ }
+          break;
+        }
+      }
+    }
+  } catch { /* coleta é best-effort */ }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.getGamepads) {
+      const pads = navigator.getGamepads() || [];
+      info.controles = Array.from(pads).filter(Boolean).length;
+    }
+  } catch { /* best-effort */ }
+  return info;
+}
+
 // Log automático de diagnóstico (pedido do dono): heartbeat no SD para
 // descobrir onde o jogo congela/fecha. Novo a cada abertura, best-effort.
 // v1.1.2: criado ANTES do init para registrar o boot passo a passo.
+// v1.1.7: arquivo único na pasta do jogo (log + erros + atualizador).
 const diagLog = new DiagnosticLog({
   write: (typeof Switch !== 'undefined' && Switch.writeFileSync)
     ? (text) => Switch.writeFileSync(DIAG_LOG_PATH, text)
@@ -8014,8 +8270,10 @@ const diagLog = new DiagnosticLog({
     nroPath: platform.nroPath,
     screenWidth: screen.width,
     screenHeight: screen.height,
+    system: collectSystemInfo(),
   }),
 });
+diagLogRef = diagLog;
 let diagErrorCount = 0;
 function diagMemoryUsage() {
   try {
@@ -8069,13 +8327,7 @@ try {
 // Estados sao guardados sob demanda na primeira visita; revisitar = hit.
 const prewarmed = [];
 const cacheInfo = ensureVersionedCache(
-  (typeof Switch !== 'undefined')
-    ? {
-      mkdirSync: typeof Switch.mkdirSync === 'function' ? Switch.mkdirSync.bind(Switch) : undefined,
-      writeFileSync: typeof Switch.writeFileSync === 'function' ? Switch.writeFileSync.bind(Switch) : undefined,
-      readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
-    }
-    : null,
+  switchFs(),
   { version: APP_VERSION, prewarmed, scale: 1 },
 );
 diagLog.boot(
@@ -8241,28 +8493,14 @@ if (typeof addEventListener === 'function') {
 // - try/catch separados em update e render; rAF sempre reagendado (finally).
 // - Após 120 erros de render seguidos (~2s), para de renderizar mas mantém
 //   update/input rodando (dá para sair pelo HOME sem travar o console).
-// - Log de erro limitado a UMA escrita no SD para diagnóstico.
+// - Erros vão para o MESMO log único na pasta do jogo (v1.1.7).
 // ---------------------------------------------------------------------------
-let errorLogWritten = false;
 function logLoopErrorOnce(phase, err) {
   diagErrorCount++;
   try {
     const stack = err && err.stack ? String(err.stack).split('\n').slice(0, 6).join('\n') : '';
     diagLog.note(`erro em ${phase}: ${err && err.message ? err.message : err}${stack ? `\n${stack}` : ''}`);
-  } catch { /* best-effort */ }
-  if (errorLogWritten) return;
-  errorLogWritten = true;
-  try {
-    if (typeof Switch !== 'undefined' && Switch.writeFileSync) {
-      const detail = err && err.stack ? String(err.stack) : String(err);
-      Switch.writeFileSync(
-        ERROR_LOG_PATH,
-        `[the-resistance] erro em ${phase}\n${detail}\n`,
-      );
-    }
-  } catch {
-    // Log é best-effort: nunca pode derrubar o loop.
-  }
+  } catch { /* best-effort: log nunca derruba o loop */ }
 }
 
 let lastTs = performance.now();

@@ -1,4 +1,6 @@
-export const APP_VERSION = '1.1.6';
+import { GAME_DIR } from './cache-store.js';
+
+export const APP_VERSION = '1.1.7';
 export const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -121,18 +123,74 @@ export function sha256Hex(bytes) {
 async function fetchWithTimeout(fetchImpl, url, timeoutMs) {
   const opts = { cache: 'no-store' };
   let timer = null;
+  let timedOut = false;
   if (typeof AbortController !== 'undefined' && timeoutMs > 0) {
     const controller = new AbortController();
     opts.signal = controller.signal;
     timer = setTimeout(() => {
+      timedOut = true;
       try { controller.abort(); } catch { /* ignore */ }
     }, timeoutMs);
   }
   try {
     return await fetchImpl(url, opts);
+  } catch (err) {
+    // Timeout legível (v1.1.7): o dono via só "sem conexão" sem saber
+    // se era Wi-Fi, DNS ou demora. O detalhe vai para tela e log.
+    if (timedOut || (err && err.name === 'AbortError')) {
+      throw new Error(`demorou demais (timeout de ${Math.round(timeoutMs / 1000)}s)`);
+    }
+    throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+// Cache-bust (v1.1.7): o raw do GitHub pode servir manifest velho em
+// cache por minutos; o ?t= força leitura nova a cada tentativa.
+export function cacheBustUrl(url, nowMs = Date.now()) {
+  return `${url}${String(url).includes('?') ? '&' : '?'}t=${nowMs}`;
+}
+
+function updaterSleep(ms) {
+  return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+// Busca com retry (v1.1.7): 3 tentativas com espera crescente. O erro
+// de conexão da v1.1.5 (manifest público estava certo) não pode ser
+// definitivo na primeira falha de Wi-Fi/DNS. onEvent detalha no log.
+async function fetchWithRetry({
+  fetchImpl, url, timeoutMs, attempts = 3, retryDelayMs = 1500,
+  cacheBust = false, onEvent = null, label = 'busca',
+}) {
+  const total = Math.max(1, attempts | 0);
+  let lastError = null;
+  let lastStatus = null;
+  for (let attempt = 1; attempt <= total; attempt++) {
+    const attemptUrl = cacheBust ? cacheBustUrl(url) : url;
+    try {
+      if (onEvent) onEvent(label, `tentativa ${attempt}/${total} GET ${attemptUrl}`);
+      const res = await fetchWithTimeout(fetchImpl, attemptUrl, timeoutMs);
+      if (res && res.ok) {
+        if (onEvent) onEvent(label, `tentativa ${attempt}/${total} ok (HTTP ${res.status})`);
+        return { res, attempts: attempt, url: attemptUrl };
+      }
+      lastStatus = res ? res.status : null;
+      lastError = new Error(`HTTP ${lastStatus ?? '?'}`);
+      if (onEvent) onEvent(label, `tentativa ${attempt}/${total} falhou: HTTP ${lastStatus ?? '?'}`);
+      // 4xx não melhora com retry (404 = manifest/asset não existe).
+      if (lastStatus >= 400 && lastStatus < 500) break;
+    } catch (err) {
+      lastError = err;
+      if (onEvent) onEvent(label, `tentativa ${attempt}/${total} falhou: ${err?.message || err}`);
+    }
+    if (attempt < total) await updaterSleep(retryDelayMs * attempt);
+  }
+  const failure = lastError || new Error('falha de rede');
+  failure.attempts = total;
+  failure.status = lastStatus;
+  failure.url = url;
+  throw failure;
 }
 
 function validateManifest(manifest, { allowRelativePath }) {
@@ -167,30 +225,34 @@ export async function checkForUpdate({
   currentVersion = APP_VERSION,
   fetchImpl = globalThis.fetch,
   timeoutMs = 15000,
+  attempts = 3,
+  retryDelayMs = 1500,
+  onEvent = null,
 } = {}) {
   if (typeof fetchImpl !== 'function') {
-    return { ok: false, error: 'Rede indisponível neste ambiente.' };
+    return { ok: false, error: 'Rede indisponível neste ambiente.', attempts: 0 };
   }
   const useGithub = Boolean(manifestUrl) || !serverUrl;
   const base = useGithub ? null : normalizeUpdateServerUrl(serverUrl);
   if (!useGithub && !base) {
-    return { ok: false, error: 'Informe o IP do seu PC (ex.: 192.168.1.15).' };
+    return { ok: false, error: 'Informe o IP do seu PC (ex.: 192.168.1.15).', attempts: 0 };
   }
   const url = useGithub ? (manifestUrl || GITHUB_MANIFEST_URL) : `${base}/manifest.json`;
   try {
-    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
-    if (!res || !res.ok) {
-      return {
-        ok: false,
-        error: useGithub
-          ? `Não consegui ler as atualizações no GitHub (HTTP ${res ? res.status : '?'}). Confira o Wi-Fi do Switch.`
-          : `Servidor do PC não respondeu (HTTP ${res ? res.status : '?'}).`,
-      };
-    }
+    const { res, attempts: usedAttempts } = await fetchWithRetry({
+      fetchImpl, url, timeoutMs, attempts, retryDelayMs,
+      cacheBust: true, onEvent, label: 'verificar',
+    });
     const manifest = await res.json();
     const invalid = validateManifest(manifest, { allowRelativePath: !useGithub });
-    if (invalid) return { ok: false, error: invalid };
+    if (invalid) {
+      if (onEvent) onEvent('verificar', `manifest invalido: ${invalid}`);
+      return { ok: false, error: invalid, attempts: usedAttempts, url };
+    }
     const hasUpdate = compareSemver(manifest.version, currentVersion) > 0;
+    if (onEvent) {
+      onEvent('verificar', `manifest ok: versao=${manifest.version} atual=${currentVersion} temAtualizacao=${hasUpdate ? 'sim' : 'nao'}`);
+    }
     return {
       ok: true,
       source: useGithub ? 'github' : 'pc',
@@ -203,13 +265,22 @@ export async function checkForUpdate({
       nroPath: manifest.nroPath || '/the-resistance-switch.nro',
       sizeBytes: Number(manifest.sizeBytes || 0),
       manifest,
+      attempts: usedAttempts,
+      url,
     };
   } catch (err) {
+    const usedAttempts = err?.attempts || attempts;
+    const cause = err?.message || 'confira o Wi-Fi';
+    if (onEvent) onEvent('verificar', `falhou apos ${usedAttempts} tentativas: ${cause} (${url})`);
     return {
       ok: false,
+      attempts: usedAttempts,
+      url,
+      status: err?.status ?? null,
+      cause,
       error: useGithub
-        ? `Sem conexão com o GitHub (${err?.message || 'confira o Wi-Fi'}).`
-        : `Não foi possível conectar ao PC (${err?.message || 'verifique Wi-Fi e IP'}).`,
+        ? `Sem conexão com o GitHub após ${usedAttempts} tentativas (${cause}). Confira o Wi-Fi do Switch e tente de novo.`
+        : `Não foi possível conectar ao PC após ${usedAttempts} tentativas (${cause}). Verifique Wi-Fi e IP.`,
     };
   }
 }
@@ -229,6 +300,9 @@ export async function downloadAndInstallUpdate({
   removeSync = null,
   timeoutMs = 120000,
   onProgress = null,
+  attempts = 3,
+  retryDelayMs = 1500,
+  onEvent = null,
 } = {}) {
   if (!manifest) {
     return { ok: false, error: 'Verifique a atualização antes de baixar.' };
@@ -251,8 +325,14 @@ export async function downloadAndInstallUpdate({
     url = `${base}${nroPath.startsWith('/') ? '' : '/'}${nroPath}`;
   }
 
-  const tmpPath = `${targetPath}.part`;
-  const backupPath = targetPath.replace(/\.nro$/i, '-backup.nro');
+  // v1.1.7: temporário e backup dentro da pasta única do jogo
+  // (nada solto em sdmc:/switch/ além do .nro). Fora do SD (testes/PC),
+  // mantém ao lado do alvo.
+  const onSd = String(targetPath).startsWith('sdmc:/switch/');
+  const tmpPath = onSd ? `${GAME_DIR}/update.part` : `${targetPath}.part`;
+  const backupPath = onSd
+    ? `${GAME_DIR}/backup.nro`
+    : targetPath.replace(/\.nro$/i, '-backup.nro');
   const cleanupTmp = () => {
     if (typeof removeSync === 'function') {
       try { removeSync(tmpPath); } catch { /* ignore */ }
@@ -261,9 +341,20 @@ export async function downloadAndInstallUpdate({
 
   try {
     if (onProgress) onProgress('baixando');
-    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
-    if (!res || !res.ok) {
-      return { ok: false, error: `Falha ao baixar a atualização (HTTP ${res ? res.status : '?'}). O jogo atual não foi mexido.` };
+    if (onEvent) onEvent('baixar', `versao=${manifest.version} url=${url} destino=${targetPath} backup=${backupPath}`);
+    let res;
+    try {
+      ({ res } = await fetchWithRetry({
+        fetchImpl, url, timeoutMs, attempts, retryDelayMs,
+        cacheBust: false, onEvent, label: 'baixar',
+      }));
+    } catch (err) {
+      const cause = err?.message || 'falha de rede';
+      if (onEvent) onEvent('baixar', `falhou apos ${err?.attempts || attempts} tentativas: ${cause}`);
+      return {
+        ok: false, attempts: err?.attempts || attempts, url, cause,
+        error: `Falha ao baixar a atualização após ${err?.attempts || attempts} tentativas (${cause}). O jogo atual não foi mexido.`,
+      };
     }
     // Download em fluxo com progresso limitado (v1.1.4): le em pedacos
     // para um buffer pre-alocado (sem copias extras do arquivo inteiro)
@@ -356,6 +447,7 @@ export async function downloadAndInstallUpdate({
       };
     }
 
+    if (onEvent) onEvent('instalar', `ok versao=${manifest.version} bytes=${buf.byteLength} destino=${targetPath}`);
     return {
       ok: true,
       version: manifest.version,
@@ -365,8 +457,11 @@ export async function downloadAndInstallUpdate({
     };
   } catch (err) {
     cleanupTmp();
+    if (onEvent) onEvent('instalar', `falhou: ${err?.message || 'falha de rede/SD'} (${url})`);
     return {
       ok: false,
+      url,
+      cause: err?.message || 'falha de rede/SD',
       error: `Erro ao instalar atualização: ${err?.message || 'falha de rede/SD'}. O jogo atual não foi mexido.`,
     };
   }

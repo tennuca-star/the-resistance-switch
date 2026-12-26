@@ -503,10 +503,13 @@ export class ResistanceApp {
     this._invalidateFrameKey();
     this.sfx.play('move');
 
+    const onEvent = typeof this.platform.logNote === 'function'
+      ? (stage, detail) => this.platform.logNote(`atualizador ${stage}: ${detail}`)
+      : null;
     const res = await checkForUpdate(
       source === 'github'
-        ? { currentVersion: APP_VERSION }
-        : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION },
+        ? { currentVersion: APP_VERSION, onEvent }
+        : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION, onEvent },
     );
     upd.busy = false;
     this._invalidateFrameKey();
@@ -557,6 +560,9 @@ export class ResistanceApp {
       renameSync: this.platform.renameSync,
       removeSync: this.platform.removeSync,
       onProgress: (stage, pct) => this._reportUpdateProgress(stage, pct),
+      onEvent: typeof this.platform.logNote === 'function'
+        ? (stage, detail) => this.platform.logNote(`atualizador ${stage}: ${detail}`)
+        : null,
     });
     upd.busy = false;
     this._invalidateFrameKey();
@@ -1464,43 +1470,67 @@ export class ResistanceApp {
       || (ui.voteCountdown || 0) > 0;
   }
 
-  // Chave completa da cena (v1.1.4): tudo que aparece na tela entra —
-  // estado do jogo, foco, overlay, teclado, atualizador, audio. Serve
-  // para (a) nao redesenhar tela parada e (b) cache de bitmap por
-  // estado: mesma chave = mesma imagem. Cacheada entre updates para
-  // nao serializar a cada rAF.
+  // Chave VISUAL da cena (cache de bitmap): so o que muda a imagem de
+  // forma estavel — estado do jogo, foco, overlay/aba, teclado,
+  // atualizador, audio. v1.1.7: FORA emergencia, contagem de controles
+  // (exceto onde ela aparece escrita), contador de diagnostico e tempo.
+  // O log real da v1.1.5 provou o estrago: hit=0 sempre, porque o
+  // preparo era feito com emergencia=nao/controles=0 e o uso real com
+  // emergencia=SIM/controles=1 — nenhum estado casava e cada clique
+  // redesenhava tudo (+~100MiB por desenho). Bitmap guardado sem
+  // emergencia continua otimo de exibir com emergencia (1 drawImage).
   _sceneKey() {
     // Sem cache entre chamadas: JSON.stringify e nativo e barato, e chave
     // velha mostraria tela errada. _invalidateFrameKey fica como marco
     // explicito nos pontos de mutacao assincrona.
     const ui = this.ui;
+    // Controles so entram onde o numero aparece na tela (aba de config
+    // das regras e rodape da votacao); no menu ele so quebrava o cache.
+    const phase = this.engine.state.phase;
+    const padsVisible = (this.overlay === 'RULES' && ui.rulesTab === 3)
+      || phase === STATES.TEAM_VOTE;
+    // Campo invisível na tela atual NÃO entra (v1.1.7): rulesTab=3 com
+    // overlay fechado, foco do menu atrás das regras etc. só multiplicavam
+    // estados e expulsavam bitmaps úteis do pool.
+    const inRules = this.overlay === 'RULES';
+    const inTitle = phase === STATES.TITLE && !this.overlay;
+    const inSetup = phase === STATES.SETUP && !this.overlay;
     let key;
     try {
       key = JSON.stringify({
         s: this.engine.state,
         o: this.overlay,
         ui: {
-          titleFocus: ui.titleFocus, setupTab: ui.setupTab, setupFocus: ui.setupFocus,
-          boardFocus: ui.boardFocus, historyPage: ui.historyPage, rulesTab: ui.rulesTab,
-          pauseFocus: ui.pauseFocus, updateFocus: ui.updateFocus,
-          hasSavedMatch: ui.hasSavedMatch, savedMatchLabel: ui.savedMatchLabel,
-          isMatchPaused: ui.isMatchPaused, connectedGamepads: ui.connectedGamepads,
+          titleFocus: inTitle ? ui.titleFocus : 0,
+          setupTab: inSetup ? ui.setupTab : 0,
+          setupFocus: inSetup ? ui.setupFocus : 0,
+          boardFocus: !this.overlay && phase !== STATES.TITLE && phase !== STATES.SETUP
+            ? ui.boardFocus : 0,
+          historyPage: this.overlay === 'HISTORY' ? ui.historyPage : 0,
+          rulesTab: inRules ? ui.rulesTab : 0,
+          pauseFocus: inRules && ui.rulesTab === 3 ? ui.pauseFocus : 0,
+          updateFocus: inRules && ui.rulesTab === 4 ? ui.updateFocus : 0,
+          hasSavedMatch: inTitle ? ui.hasSavedMatch : false,
+          savedMatchLabel: inTitle ? ui.savedMatchLabel : '',
+          isMatchPaused: inRules && ui.rulesTab === 3 ? ui.isMatchPaused : false,
+          connectedGamepads: padsVisible ? ui.connectedGamepads : 0,
           secretVoteCurtainOpen: ui.secretVoteCurtainOpen,
           secretVoteChoice: ui.secretVoteChoice,
           assassinConfirmTarget: ui.assassinConfirmTarget,
-          keyboard: ui.keyboard,
+          keyboard: ui.keyboard.open ? ui.keyboard : null,
           timer: ui.timer && ui.timer.enabled
             ? [Math.ceil(ui.timer.remaining), ui.timer.paused ? 1 : 0]
             : null,
-          updater: {
+          updater: inRules && ui.rulesTab === 4 ? {
             busy: ui.updater.busy, checked: ui.updater.checked,
             hasUpdate: ui.updater.hasUpdate, remoteVersion: ui.updater.remoteVersion,
             installed: ui.updater.installed, error: ui.updater.error,
             message: ui.updater.message,
-          },
+          } : null,
         },
-        e: this._emergencyMode ? 1 : 0,
-        audio: [this.sfx.volume, this.sfx.muted ? 1 : 0, this.sfx.rumbleEnabled ? 1 : 0],
+        audio: inRules && ui.rulesTab === 3
+          ? [this.sfx.volume, this.sfx.muted ? 1 : 0, this.sfx.rumbleEnabled ? 1 : 0]
+          : null,
       });
     } catch {
       key = `sem-chave|${Date.now()}|${Math.random()}`;
@@ -1508,15 +1538,17 @@ export class ResistanceApp {
     return key;
   }
 
-  // Chave do frame: cena + passo de animacao transiente. Tela parada
-  // nao redesenha (v1.1.3); animacao curta redesenha em passos de
-  // 200ms (500ms na emergencia).
+  // Chave do frame: cena visual + passo de animacao transiente +
+  // emergencia (para redesenhar 1 vez e mostrar o contador ao vivo por
+  // cima do bitmap guardado — hit, sem desenho completo). Tela parada
+  // nao redesenha (v1.1.3); animacao curta em passos de 200ms
+  // (500ms na emergencia).
   renderFrameKey() {
     const animStepMs = this._emergencyMode ? 500 : 200;
     const animStep = this._isTransientAnim()
       ? Math.floor((this.animator.time * 1000) / animStepMs)
       : 0;
-    return `${this._sceneKey()}|anim=${animStep}`;
+    return `${this._sceneKey()}|anim=${animStep}|e=${this._emergencyMode ? 1 : 0}`;
   }
 
   setScreenCacheEnabled(enabled, maxEntries = 6, scale = 1) {

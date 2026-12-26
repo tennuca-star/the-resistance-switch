@@ -9,7 +9,8 @@
 // heartbeat agora é a cada 250ms nos primeiros 10s, com memória completa,
 // delta por segundo, tempo de frame, GC, emergência e contadores de ops.
 
-export const DIAG_LOG_PATH = 'sdmc:/switch/the-resistance-diagnostico.log';
+// v1.1.7: log (e erros) dentro da pasta única do jogo, 1 arquivo só.
+export const DIAG_LOG_PATH = 'sdmc:/switch/the-resistance/diagnostico.log';
 export const DIAG_HEARTBEAT_FAST_MS = 250; // primeiros 10s
 export const DIAG_HEARTBEAT_FAST_UNTIL_MS = 10000;
 export const DIAG_HEARTBEAT_MID_MS = 1000; // até 60s
@@ -77,12 +78,23 @@ export function formatMemoryUsage(usage) {
   return parts.length > 0 ? parts.join(',') : null;
 }
 
-export function formatDiagHeader({ version, docked, nroPath, screenWidth, screenHeight } = {}) {
+export function formatDiagHeader({
+  version, docked, nroPath, screenWidth, screenHeight, system = {},
+} = {}) {
+  const sys = system || {};
+  const mib = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v)}MiB` : 'desconhecido');
   return [
-    '[the-resistance] diagnostico automatico',
+    '[the-resistance] diagnostico automatico (log + erros neste arquivo unico)',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
-    `nro=${nroPath || 'desconhecido'}`,
-    'renderer=gpu gpu_cache=32 jit=off gc=exposto heap_limit=128MiB cache de telas resolucao-cheia sob demanda + loading/cache versionado (v1.1.6)',
+    `nro=${nroPath || 'desconhecido'} pasta=sdmc:/switch/the-resistance/`,
+    // v1.1.7: sistema coletado na abertura (o que a API do motor expõe;
+    // o resto fica 'desconhecido' em vez de inventado).
+    `sistema: modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'} `
+      + `regime=${sys.regime || 'desconhecido'} ramTotal=${mib(sys.ramTotalMiB)} ramLivre=${mib(sys.ramLivreMiB)} `
+      + `motor=${sys.motor || 'desconhecido'} controles=${sys.controles ?? 'desconhecido'} `
+      + `sdLivre=${sys.sdLivre || 'desconhecido'}`,
+    `renderer=${sys.renderer || 'gpu'} gpu_cache=${sys.gpuCache || '32MiB'} jit=${sys.jit || 'off'} `
+      + `heap_limit=${sys.heapLimit || '128MiB'} gc=exposto cache de telas resolucao-cheia sob demanda, chave estavel (v1.1.7)`,
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }

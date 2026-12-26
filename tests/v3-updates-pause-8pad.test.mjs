@@ -110,7 +110,7 @@ test('updater normalizes PC IP, compares semver, checks manifest, and verifies N
   assert.equal(goodInstall.ok, true);
   assert.equal(writtenBytes, 64);
   assert.equal(sdFiles.get('sdmc:/switch/the-resistance-switch.nro').byteLength, 64);
-  assert.ok(sdFiles.has('sdmc:/switch/the-resistance-switch-backup.nro'), 'backup da versão anterior');
+  assert.ok(sdFiles.has('sdmc:/switch/the-resistance/backup.nro'), 'backup da versão anterior');
 });
 
 test('8 connected Switch controllers cast simultaneous individual votes in MULTI_CONTROLLER mode', () => {

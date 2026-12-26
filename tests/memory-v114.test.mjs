@@ -121,6 +121,10 @@ test('v114 cache: pool limitado reutiliza canvas ao evictar (sem superficie nova
 test('v114 chave: mensagem do atualizador e selecao mudam a chave (sem tela velha)', () => {
   const app = new ResistanceApp({});
   app.init();
+  // v1.1.7: mensagem do atualizador só entra na chave onde ela aparece
+  // (aba ATUALIZAÇÕES das regras); fora dela não quebra o cache.
+  app.overlay = 'RULES';
+  app.ui.rulesTab = 4;
   const k1 = app.renderFrameKey();
   app.ui.updater.message = 'Baixando v1.1.4... 40%';
   app._invalidateFrameKey();

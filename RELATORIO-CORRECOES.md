@@ -570,3 +570,68 @@ Testes: 116/116 (2 novos em `tests/memory-v116.test.mjs`).
    e baixa, sem subir a cada clique.
 4. Mande o `the-resistance-diagnostico.log` inteiro: as linhas
    `desenho#N` provam se a GPU parou o acúmulo.
+
+## v1.1.7 — cache que acerta + pasta única + atualizador robusto (26/12/2026)
+
+### Log real da v1.1.5 (decisivo)
+
+Boot 107 MiB; loading preparando 8 estados → 902 MiB; cada desenho
+completo +~100 MiB (camada tela), overlay de regras +~105 MiB;
+**hit=0 sempre**, miss a cada clique mesmo revisitando, pool 8→13,
+1,8 GiB em 17 s. GC liberava só o externalMemory (~60 MiB); o arena
+nativo nunca voltava. O atualizador da v1.1.5 também falhou com erro
+de conexão (manifest público estava certo) e o dono segue na v1.1.5.
+
+**Causa do hit=0:** a chave do cache incluía o modo de emergência e a
+contagem de controles conectados. O preparo do loading era feito com
+emergência=não/controles=0; o uso real, com emergência=SIM (RAM já
+alta) e controles=1 — nenhum estado preparado casava, e cada clique
+redesenhava tudo. Campos invisíveis (aba de regras com overlay
+fechado, foco atrás do overlay, mensagem do atualizador fora da aba
+dele) também multiplicavam estados e expulsavam bitmaps do pool.
+
+### O que mudou na v1.1.7
+
+1. **Chave estável do cache**: só o que muda a imagem de forma estável
+   (estado, foco visível, overlay/aba, teclado aberto, atualizador na
+   aba dele). Fora emergência, controles (exceto onde o número aparece
+   escrito), contador de diagnóstico e tempo. Revisitar = hit, zero
+   desenho completo — provado em teste automatizado (preparo sem
+   emergência/0 controles, uso com emergência/1 controle: 9 misses,
+   resto hit). Pool limitado com despejo LRU e canvas reutilizado.
+2. **Pasta única** `sdmc:/switch/the-resistance/`: log único
+   `diagnostico.log` (heartbeat + erros + atualizador no mesmo
+   arquivo), `save.json`, `backup.nro`, `update.part` temporário e
+   `cache/v1.1.7/`. Só o `.nro` fica solto em `sdmc:/switch/`. Save
+   antigo solto é migrado e removido; logs antigos soltos removidos.
+3. **Log com sistema**: cabeçalho coleta modo portátil/dock, resolução,
+   regime aplicação/applet (inferido pela RAM), RAM total/livre,
+   motor, renderer/JIT/heap/gpu_cache, controles, espaço livre no SD
+   (se a API expuser) e caminho do `.nro`/pasta. Erros do atualizador
+   com URL, tentativa, status e causa no mesmo log.
+4. **Atualizador robusto**: 3 tentativas com espera crescente no
+   manifest e no download, cache-bust `?t=` no manifest (raw do
+   GitHub serve cache velho), timeout legível, erro na tela com
+   tentativas e causa. Manifest compatível com o da v1.1.5 (mesmos
+   campos), para ele pular direto da 1.1.5 para a 1.1.7 pelo botão
+   ou por download manual da Release.
+5. Base v1.1.6 mantida: resolução cheia 1280×720 nítida, renderer GPU
+   com gpu_cache=32, sem pré-render no loading, GC após desenho
+   completo. Meta: jogo 2D simples bem abaixo de 1 GiB, estável.
+
+Testes: 122/122 (6 novos em `tests/memory-v117.test.mjs`).
+`.nro` v1.1.7: 57.182.310 bytes, SHA-256
+`bd20fee7c0920605690ee0dda1c8102c7388f274588572389aaf9c83436fc0a1`.
+
+### Como testar a v1.1.7
+
+1. Na v1.1.5: feche e abra o jogo, vá direto em ATUALIZAÇÕES →
+   Verificar → Baixar e Instalar (deve achar a v1.1.7; se o botão
+   falhar, baixe o `.nro` da Release v1.1.7 no GitHub e copie por
+   cima de `sdmc:/switch/the-resistance-switch.nro`).
+2. Confira a pasta `switch/the-resistance/` no cartão (log, save,
+   backup, cache) e a nitidez cheia.
+3. Navegue 100+ cliques: no contador/log, `hit=` deve subir e a
+   memória ficar estável e baixa.
+4. Se algo falhar, mande a pasta `the-resistance/` (ou só o
+   `diagnostico.log` de dentro dela).

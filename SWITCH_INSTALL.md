@@ -22,7 +22,7 @@ O executável **`the-resistance-switch.nro`** (modo **FAT**, 100% independente, 
 
 No Switch, abra **The Resistance → ATUALIZAÇÕES → Verificar Atualização no GitHub → Baixar e Instalar**.
 O jogo baixa a versão nova pelo Wi-Fi, confere o arquivo inteiro (tamanho + SHA-256),
-guarda um backup jogável da versão atual (`the-resistance-switch-backup.nro`) e só então
+guarda um backup jogável da versão atual (`sdmc:/switch/the-resistance/backup.nro`) e só então
 troca o arquivo — exatamente o mesmo arquivo que o seu atalho da Tela Inicial abre.
 Se cair a internet ou a energia no meio, o jogo atual continua intacto.
 Depois de instalar, feche e abra o jogo de novo pelo atalho.
@@ -47,7 +47,7 @@ A instalação usa a mesma troca segura com backup.
 
 ## 4. Pausa para Almoço / Descanso (Auto-Save)
 - Aperte **`-`** (ou clique no analógico) em qualquer momento da partida para **Pausar**.
-- O cronômetro de discussão para e a partida inteira (papéis secretos, placar, líder, rejeições e histórico) é **salva automaticamente** em `sdmc:/switch/the-resistance-save.json`.
+- O cronômetro de discussão para e a partida inteira (papéis secretos, placar, líder, rejeições e histórico) é **salva automaticamente** em `sdmc:/switch/the-resistance/save.json` (pasta única do jogo: log, save, backup e cache; só o `.nro` fica solto em `sdmc:/switch/`).
 - Mesmo se vocês fecharem o jogo para almoçar ou colocarem o Switch em modo de descanso, ao abrir novamente aparecerá o botão verde **`CONTINUAR PARTIDA SALVA`** na Tela Inicial!
 
 ---

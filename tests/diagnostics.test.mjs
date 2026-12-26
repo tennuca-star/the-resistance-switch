@@ -42,7 +42,7 @@ test('diag: log grava cabeçalho + linhas e sobrescreve a cada abertura', () => 
   assert.match(text, /nro=sdmc:\/switch\/the-resistance-switch\.nro/);
   assert.match(text, /t=0\.00s tela=TITLE frames=1 botao=nenhum controles=1 erros=0/);
   assert.match(text, /t=7\.00s tela=TITLE\+RULES frames=210 botao=A controles=1 erros=0/);
-  assert.equal(DIAG_LOG_PATH, 'sdmc:/switch/the-resistance-diagnostico.log');
+  assert.equal(DIAG_LOG_PATH, 'sdmc:/switch/the-resistance/diagnostico.log');
 });
 
 test('diag: falha de escrita desliga o log e nunca lança', () => {

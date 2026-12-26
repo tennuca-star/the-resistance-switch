@@ -120,8 +120,8 @@ test('perf: loop do switch-entry é blindado (try/catch, finally com rAF, teto d
   assert.match(src, /finally\s*\{\s*requestAnimationFrame\(loop\);/, 'rAF sempre reagendado no finally');
   assert.match(src, /MAX_CONSECUTIVE_RENDER_ERRORS\s*=\s*120/, 'teto de 120 erros seguidos');
   assert.match(src, /renderDisabled\s*=\s*true/, 'desliga render após o teto, mantendo update');
-  assert.match(src, /the-resistance-erro\.log/, 'log de erro no SD');
-  assert.match(src, /errorLogWritten/, 'log limitado a uma escrita');
+  assert.match(src, /diagLog\.note\(`erro em/, 'erro no log unico da pasta do jogo');
+  assert.doesNotMatch(src, /ERROR_LOG_PATH/, 'sem arquivo de erro solto');
   assert.doesNotMatch(src, /Array\.from\(navigator\.getGamepads/, 'sem Array.from de pads por frame');
 });
 

@@ -1,16 +1,36 @@
-// Cache versionado do jogo no cartão SD (v1.1.5, pedido do dono:
-// "pasta dentro da pasta switch, tipo cache/shader cache, limpa e
-// rápida"). Layout:
+// Pasta única do jogo no cartão SD (v1.1.7, pedido do dono: "tudo
+// dentro dessa parte de resistência", 1-2 arquivos no máximo fora do
+// cache, para ele mandar a pasta completa). Layout:
+//   sdmc:/switch/the-resistance-switch.nro   (o jogo, único solto)
+//   sdmc:/switch/the-resistance/diagnostico.log  (log + erros, 1 só)
+//   sdmc:/switch/the-resistance/save.json
+//   sdmc:/switch/the-resistance/backup.nro   (versão anterior)
 //   sdmc:/switch/the-resistance/cache/v<versão>/manifest.json
-// A pasta é por versão: atualizou o jogo ou trocou o tema, a versão
-// muda e o cache antigo é invalidado (manifest novo, sem reaproveitar
-// nada velho). O conteúdo é pequeno (manifest de poucos KB); as telas
-// guardadas vivem na RAM em bitmaps de resolução cheia — o SD
-// guarda o registro do que foi preparado, não imagens pesadas.
+// A pasta de cache é por versão: atualizou o jogo ou trocou o tema, a
+// versão muda e o cache antigo é invalidado (manifest novo, sem
+// reaproveitar nada velho). O conteúdo é pequeno (manifest de poucos
+// KB); as telas guardadas vivem na RAM em bitmaps de resolução cheia.
 // Tudo best-effort: se o SD falhar, o jogo abre do mesmo jeito.
 
-export const CACHE_BASE_DIR = 'sdmc:/switch/the-resistance/cache';
+export const GAME_DIR = 'sdmc:/switch/the-resistance';
+export const SAVE_PATH = `${GAME_DIR}/save.json`;
+export const CACHE_BASE_DIR = `${GAME_DIR}/cache`;
 export const CACHE_FORMAT = 1;
+
+// Cria a pasta do jogo + cache da versão, nível a nível (pasta já
+// existente não é erro). Chamado ANTES do log nascer, para o log já
+// gravar dentro da pasta. fs injetável para testar sem SD.
+export function ensureGameDirs(fs, { version } = {}) {
+  const dirs = [GAME_DIR, CACHE_BASE_DIR, cacheDirForVersion(version)];
+  try {
+    if (fs && typeof fs.mkdirSync === 'function') {
+      for (const dir of dirs) {
+        try { fs.mkdirSync(dir); } catch { /* já existe */ }
+      }
+    }
+  } catch { /* SD somente-leitura: segue sem pasta */ }
+  return dirs;
+}
 
 export function cacheDirForVersion(version) {
   const safe = String(version || '0.0.0').replace(/[^0-9A-Za-z.-]/g, '_');
@@ -56,12 +76,7 @@ export function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed 
     reused = false;
   }
   try {
-    if (fs && typeof fs.mkdirSync === 'function') {
-      // Cria nível a nível; pasta já existente não é erro para nós.
-      for (const part of ['sdmc:/switch/the-resistance', CACHE_BASE_DIR, dir]) {
-        try { fs.mkdirSync(part); } catch { /* já existe */ }
-      }
-    }
+    ensureGameDirs(fs, { version });
     if (fs && typeof fs.writeFileSync === 'function') {
       fs.writeFileSync(
         manifestPath,

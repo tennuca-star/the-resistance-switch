@@ -9,7 +9,7 @@ import {
 } from './diagnostics.js';
 import { setBackgroundDirectMode, setEconomyRenderMode, getBackgroundStats } from '../render/ui-components.js';
 import { setSwitchFontMode } from '../render/theme.js';
-import { ensureVersionedCache } from './cache-store.js';
+import { ensureVersionedCache, ensureGameDirs, GAME_DIR, SAVE_PATH } from './cache-store.js';
 
 // v1.1.2 anti-vazamento: fundo pintado direto no Switch (sem canvas
 // offscreen 1280x720 nem drawImage de tela cheia por frame).
@@ -26,9 +26,39 @@ function bootElapsedMs() {
   return performance.now() - bootStartedAt;
 }
 
-const SAVE_PATH = 'sdmc:/switch/the-resistance-save.json';
-const ERROR_LOG_PATH = 'sdmc:/switch/the-resistance-erro.log';
+// v1.1.7: tudo dentro da pasta única (GAME_DIR) — save, log+erros,
+// backup e cache. Os caminhos antigos soltos só são lidos para migrar
+// e depois removidos, para não sobrar arquivo fora da pasta.
+const LEGACY_SAVE_PATH = 'sdmc:/switch/the-resistance-save.json';
+const LEGACY_LOG_PATHS = [
+  'sdmc:/switch/the-resistance-diagnostico.log',
+  'sdmc:/switch/the-resistance-erro.log',
+];
 const MAX_CONSECUTIVE_RENDER_ERRORS = 120;
+
+function switchFs() {
+  if (typeof Switch === 'undefined') return null;
+  return {
+    mkdirSync: typeof Switch.mkdirSync === 'function' ? Switch.mkdirSync.bind(Switch) : undefined,
+    writeFileSync: typeof Switch.writeFileSync === 'function' ? Switch.writeFileSync.bind(Switch) : undefined,
+    readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
+    removeSync: typeof Switch.removeSync === 'function'
+      ? Switch.removeSync.bind(Switch)
+      : (typeof Switch.unlinkSync === 'function' ? Switch.unlinkSync.bind(Switch) : undefined),
+  };
+}
+
+// Pasta do jogo criada antes de qualquer escrita (log/save/cache).
+ensureGameDirs(switchFs(), { version: APP_VERSION });
+// Logs antigos soltos: removidos (o novo log único fica na pasta).
+try {
+  const fs = switchFs();
+  if (fs && fs.removeSync) {
+    for (const legacy of LEGACY_LOG_PATHS) {
+      try { fs.removeSync(legacy); } catch { /* não existia */ }
+    }
+  }
+} catch { /* best-effort */ }
 
 let isDocked = typeof screen !== 'undefined' && screen.mode === 'docked';
 if (typeof addEventListener === 'function') {
@@ -62,14 +92,32 @@ function switchFsFn(names, label) {
   throw new Error(`Switch.${label} indisponível neste ambiente.`);
 }
 
+let diagLogRef = null;
 const platform = {
   isDocked: () => isDocked,
+  // Detalhe do atualizador (tentativas/URL/erro) no log único.
+  logNote: (text) => {
+    try { if (diagLogRef) diagLogRef.note(String(text)); } catch { /* best-effort */ }
+  },
   loadStorage: () => {
     try {
       if (typeof Switch !== 'undefined' && Switch.readFileSync) {
-        const raw = Switch.readFileSync(SAVE_PATH);
+        let raw = null;
+        try { raw = Switch.readFileSync(SAVE_PATH); } catch { raw = null; }
+        if (!raw) {
+          // Migração v1.1.7: save antigo solto em sdmc:/switch/ é lido,
+          // gravado na pasta do jogo e o solto é removido.
+          try { raw = Switch.readFileSync(LEGACY_SAVE_PATH); } catch { raw = null; }
+          if (raw) {
+            try {
+              if (Switch.writeFileSync) Switch.writeFileSync(SAVE_PATH, raw);
+              const fs = switchFs();
+              if (fs && fs.removeSync) fs.removeSync(LEGACY_SAVE_PATH);
+            } catch { /* mantém o antigo se a cópia falhar */ }
+          }
+        }
         if (raw) {
-          const text = new TextDecoder().decode(raw);
+          const text = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
           return JSON.parse(text);
         }
       }
@@ -81,6 +129,7 @@ const platform = {
   saveStorage: (data) => {
     try {
       if (typeof Switch !== 'undefined' && Switch.writeFileSync) {
+        ensureGameDirs(switchFs(), { version: APP_VERSION });
         Switch.writeFileSync(SAVE_PATH, JSON.stringify(data));
       }
     } catch {
@@ -125,9 +174,62 @@ const platform = {
 
 const ctx = screen.getContext('2d');
 
+// Sistema coletado na abertura (v1.1.7, pedido do dono: adaptar o jogo
+// ao aparelho dele). Só o que a API expõe; o resto 'desconhecido' —
+// nunca inventar número de hardware.
+function collectSystemInfo() {
+  const info = {
+    renderer: 'gpu', gpuCache: '32MiB', jit: 'off', heapLimit: '128MiB',
+    regime: 'desconhecido', ramTotalMiB: null, ramLivreMiB: null,
+    motor: 'nx.js (versao nao exposta)', controles: 'desconhecido',
+    sdLivre: 'desconhecido',
+  };
+  try {
+    if (typeof Switch !== 'undefined') {
+      const version = Switch.version || Switch.nxjsVersion || Switch.runtimeVersion;
+      if (version) info.motor = `nx.js ${version}`;
+      if (typeof Switch.memoryUsage === 'function') {
+        const m = Switch.memoryUsage();
+        if (m && typeof m.nativeHeapTotal === 'number') {
+          info.ramTotalMiB = m.nativeHeapTotal / 1048576;
+          // Modo aplicação ~3GiB para o jogo; applet ~380MiB (docs nx.js).
+          info.regime = info.ramTotalMiB > 1024
+            ? 'aplicacao (inferido pela RAM)'
+            : 'applet (inferido pela RAM)';
+        }
+        if (m && typeof m.nativeHeapFree === 'number' && typeof m.nativeHeapTotal === 'number'
+          && typeof m.nativeHeapUsed === 'number') {
+          info.ramLivreMiB = (m.nativeHeapTotal - m.nativeHeapUsed) / 1048576;
+        }
+      }
+      for (const name of ['getFreeSpace', 'freeSpace', 'statvfsSync', 'getStorageInfo']) {
+        if (typeof Switch[name] === 'function') {
+          try {
+            const value = Switch[name]('sdmc:/');
+            if (typeof value === 'number' && Number.isFinite(value)) {
+              info.sdLivre = `${Math.round(value / 1048576)}MiB`;
+            } else if (value && typeof value.free === 'number') {
+              info.sdLivre = `${Math.round(value.free / 1048576)}MiB`;
+            }
+          } catch { /* API existe mas não respondeu */ }
+          break;
+        }
+      }
+    }
+  } catch { /* coleta é best-effort */ }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.getGamepads) {
+      const pads = navigator.getGamepads() || [];
+      info.controles = Array.from(pads).filter(Boolean).length;
+    }
+  } catch { /* best-effort */ }
+  return info;
+}
+
 // Log automático de diagnóstico (pedido do dono): heartbeat no SD para
 // descobrir onde o jogo congela/fecha. Novo a cada abertura, best-effort.
 // v1.1.2: criado ANTES do init para registrar o boot passo a passo.
+// v1.1.7: arquivo único na pasta do jogo (log + erros + atualizador).
 const diagLog = new DiagnosticLog({
   write: (typeof Switch !== 'undefined' && Switch.writeFileSync)
     ? (text) => Switch.writeFileSync(DIAG_LOG_PATH, text)
@@ -138,8 +240,10 @@ const diagLog = new DiagnosticLog({
     nroPath: platform.nroPath,
     screenWidth: screen.width,
     screenHeight: screen.height,
+    system: collectSystemInfo(),
   }),
 });
+diagLogRef = diagLog;
 let diagErrorCount = 0;
 function diagMemoryUsage() {
   try {
@@ -193,13 +297,7 @@ try {
 // Estados sao guardados sob demanda na primeira visita; revisitar = hit.
 const prewarmed = [];
 const cacheInfo = ensureVersionedCache(
-  (typeof Switch !== 'undefined')
-    ? {
-      mkdirSync: typeof Switch.mkdirSync === 'function' ? Switch.mkdirSync.bind(Switch) : undefined,
-      writeFileSync: typeof Switch.writeFileSync === 'function' ? Switch.writeFileSync.bind(Switch) : undefined,
-      readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
-    }
-    : null,
+  switchFs(),
   { version: APP_VERSION, prewarmed, scale: 1 },
 );
 diagLog.boot(
@@ -365,28 +463,14 @@ if (typeof addEventListener === 'function') {
 // - try/catch separados em update e render; rAF sempre reagendado (finally).
 // - Após 120 erros de render seguidos (~2s), para de renderizar mas mantém
 //   update/input rodando (dá para sair pelo HOME sem travar o console).
-// - Log de erro limitado a UMA escrita no SD para diagnóstico.
+// - Erros vão para o MESMO log único na pasta do jogo (v1.1.7).
 // ---------------------------------------------------------------------------
-let errorLogWritten = false;
 function logLoopErrorOnce(phase, err) {
   diagErrorCount++;
   try {
     const stack = err && err.stack ? String(err.stack).split('\n').slice(0, 6).join('\n') : '';
     diagLog.note(`erro em ${phase}: ${err && err.message ? err.message : err}${stack ? `\n${stack}` : ''}`);
-  } catch { /* best-effort */ }
-  if (errorLogWritten) return;
-  errorLogWritten = true;
-  try {
-    if (typeof Switch !== 'undefined' && Switch.writeFileSync) {
-      const detail = err && err.stack ? String(err.stack) : String(err);
-      Switch.writeFileSync(
-        ERROR_LOG_PATH,
-        `[the-resistance] erro em ${phase}\n${detail}\n`,
-      );
-    }
-  } catch {
-    // Log é best-effort: nunca pode derrubar o loop.
-  }
+  } catch { /* best-effort: log nunca derruba o loop */ }
 }
 
 let lastTs = performance.now();

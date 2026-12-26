@@ -91,7 +91,7 @@ test('instalação segura: temporário + backup + troca, sem tocar no atual em c
   });
   assert.equal(res.ok, true);
   assert.equal(fs.files.get(target).length, 128);
-  assert.equal(fs.files.get('sdmc:/switch/the-resistance-switch-backup.nro').length, 64);
+  assert.equal(fs.files.get('sdmc:/switch/the-resistance/backup.nro').length, 64);
   assert.equal(fs.files.has(target + '.part'), false);
 });
 

@@ -49,7 +49,7 @@ flowchart TD
 | `src/render/screens/*.js` | Uma função `render...Screen` por tela. Elas **só desenham** e registram áreas de toque (`hitBoxes`). |
 | `src/app.js` | Controlador: a cada frame lê a entrada, chama o motor, decide a tela, cuida de pausa/auto-save, overlays, teclado virtual e atualizador. |
 | `src/platform/browser-entry.js` | Liga o jogo ao `<canvas>` do navegador + `localStorage`. |
-| `src/platform/switch-entry.js` | Liga o jogo à tela do Switch, escala para 1080p na TV, salva em `sdmc:/switch/the-resistance-save.json`, grava o `.nro` novo no SD. |
+| `src/platform/switch-entry.js` | Liga o jogo à tela do Switch, escala para 1080p na TV, salva em `sdmc:/switch/the-resistance/save.json` (pasta única do jogo: log, save, backup e cache; só o `.nro` fica solto em `sdmc:/switch/`), grava o `.nro` novo no SD. |
 | `src/platform/updater.js` | `APP_VERSION`, checagem de versão no PC (`/manifest.json`) e instalação segura (valida cabeçalho `NRO0`). |
 
 ## 3. Fluxo de uma partida (estados)
