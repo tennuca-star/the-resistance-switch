@@ -69,9 +69,9 @@ flowchart LR
 3. **Atualizador A/B seguro:** Baixa para `update.part`, confere tamanho exato + SHA-256 + magic `NRO0` no offset `0x10`, grava no slot inativo (`.atual`), troca `chave.txt` e faz boot-guard automático se a versão nova falhar ao abrir.
 4. **Performance 60 fps em Tegra X1 (`ui_gfx.h`):**
    - `textWidth()` mede a largura via `stbtt_GetCodepointHMetrics` sem criar textura no cache.
-   - `fillCircle()` usa simetria vertical (metade das chamadas `sqrt`).
-   - `strokeCircle()` e `drawWifiIcon()` usam `SDL_RenderFillRect` em vez de círculos aninhados.
-   - `uiShutdown()` libera todas as texturas de texto e sprites limpo na saída.
+   - `g_circleTex` e `g_ringTex` fazem anti-aliasing por GPU em `SDL_Texture` (eliminando serrilhado sem custo de CPU).
+   - Fundo atmosférico cacheado por tema e `focusGlow(..., accent)` + `drawButtonPill()` para rodapés limpos.
+   - `uiShutdown()` libera todas as texturas de texto, primitivas e sprites limpo na saída.
 5. **Segredos protegidos na TV da sala:**
    - Revelação de papel exige **segurar `(A)` por `0,65s`** (Touch nunca fura segredos).
    - Terminal de missão exibe **sempre as duas cartas** (Sucesso e Sabotar) em ordem esquerda/direita aleatória para não entregar quem é espião pelo som dos cliques.

@@ -4,10 +4,12 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ---
 
-## Principais Recursos (`v0.5.0`)
+## Principais Recursos (`v0.6.0`)
 
 - **Modo TV (1080p) & Portátil (720p) a 60 fps:** Interface OLED de alto contraste pensada para leitura a 3 metros da TV, com ícones de botões em cruz (estilo Zelda — funciona igual com Joy-Con, Pro Controller e controles Xbox).
+- **Visual Nativo de Console:** Menu inicial com cards verticais e movimento elástico, ícones de estúdio no título e nos papéis principais, anti-aliasing por GPU (`SDL_Texture`) e rodapé em pílulas limpas.
 - **Regras Completas (5 a 10 jogadores):** Modo Clássico e Modo Completo (`Comandante`, `Guarda-Costas`, `Assassino`, `Falso Comandante`, `Espião Infiltrado`, `Espião Cego`), regra oficial das 2 sabotagens na Missão 4 (7+ jogadores), bots com IA heurística e salvamento automático.
+- **Setup Organizado em 3 Abas + Pausa Completa:** Configuração dividida em *Jogadores*, *Regras* e *Mesa & Visual*, além de menu de pausa com opção direta de `ENCERRAR PARTIDA`.
 - **3 Modos de Controle + 2 Modos de Votação:**
   - **1 controle (passa e joga)**, **Multi-controle (até 8 controles simultâneos)** e **Duplas (2 jogadores por controle)**.
   - **Votação na Sala (Joinha ao Vivo / Modo Juiz):** contagem `3... 2... 1... VOTEM AGORA!` + marcação rápida de quem rejeitou direto nos cards.
@@ -22,8 +24,10 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ## Documentação do Projeto
 
+- **[`docs/COMO-JOGAR.md`](docs/COMO-JOGAR.md)** — Guia rápido para jogadores: como funciona a partida, os papéis, a votação na sala e os controles.
+- **[`docs/PLANO-v0.7.0.md`](docs/PLANO-v0.7.0.md)** — Plano mestre estruturado da próxima grande atualização (`v0.7.0`: estética *Sala de Guerra / WAR*, fontes 3m+, 40 melhorias e fluxo para IA).
 - **[`docs/ARQUITETURA.md`](docs/ARQUITETURA.md)** — Mapa completo dos arquivos C++, fluxograma da partida, otimizações de performance e guia de build/publicação automática.
-- **[`docs/COLETANEA-BASE.md`](docs/COLETANEA-BASE.md)** — Plano da base reaproveitável para a futura coletânea (Banco Imobiliário estilo RichUp + 50 jogos em 1).
+- **[`docs/COLETANEA-BASE.md`](docs/COLETANEA-BASE.md)** — Plano da base reaproveitável para a futura coletânea (visão futura).
 - **[`native/README.md`](native/README.md)** — Histórico detalhado de versões e aprendizados reais no Switch OLED.
 - **[`GUIA-COMPLETO-PARA-OUTRA-IA.md`](GUIA-COMPLETO-PARA-OUTRA-IA.md)** — Contexto histórico e diretrizes de segurança/privacidade do projeto.
 
