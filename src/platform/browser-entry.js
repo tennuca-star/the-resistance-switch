@@ -23,6 +23,7 @@ export function bootBrowserGame({ canvas, embeddedSprites = null, onStatusUpdate
         // Ignore private browsing storage restrictions.
       }
     },
+    writeBinary: null,
     spriteBaseUrl: embeddedSprites ? '' : './assets/sprites',
     embeddedSprites,
   };

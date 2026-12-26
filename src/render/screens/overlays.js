@@ -109,14 +109,15 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
 
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B111E', THEME.COLORS.resistance, 3);
 
-  const tabs = ['REGRAS RÁPIDAS', 'PAPÉIS', 'CONTROLES', 'CONFIG & PAUSA'];
+  const tabs = ['REGRAS', 'PAPÉIS', 'CONTROLES', 'PAUSA & CONFIG', 'ATUALIZAÇÕES'];
   tabs.forEach((label, idx) => {
     const active = ui.rulesTab === idx;
-    const tw = 248;
-    const tx = safe.left + 24 + idx * (tw + 16);
-    const ty = safe.top + 20;
-    drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? THEME.COLORS.resistance : '#1A2436', active ? '#BAE6FD' : '#334155', 2);
-    ctx.fillStyle = active ? '#05070C' : THEME.COLORS.textPrimary;
+    const tw = 210;
+    const tx = safe.left + 22 + idx * (tw + 14);
+    const ty = safe.top + 18;
+    const activeBg = idx === 4 ? '#0E7490' : THEME.COLORS.resistance;
+    drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? activeBg : '#1A2436', active ? '#BAE6FD' : '#334155', 2);
+    ctx.fillStyle = active && idx !== 4 ? '#05070C' : THEME.COLORS.textPrimary;
     ctx.font = displayFont(14, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -125,7 +126,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
   });
 
   const bodyX = safe.left + 32;
-  const bodyY = safe.top + 92;
+  const bodyY = safe.top + 86;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
 
@@ -135,7 +136,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       '• TRILHA VISUAL NOS CARDS (M1..M5): Cada card mostra em Azul ou Vermelho quais missões aquele jogador participou — dedução imediata sem precisar abrir o histórico!',
       '• VOTAÇÃO DE EQUIPE: Maioria aprova (Aprovar > Rejeitar). Empate sempre REJEITA e passa o Líder no sentido horário.',
       '• MISSÃO 4 (7 A 10 JOGADORES): Exige 2 cartas de SABOTAGEM para falhar! Todas as outras missões falham com apenas 1 sabotagem.',
-      '• MODO COMPLETO (ASSASSINATO): Se a Resistência fizer 3 pontos, os Espiões se revelam e o Assassino tem 1 chute para matar o Comandante e roubar a vitória!',
+      '• PAUSA PARA ALMOÇO / DESCANSO: Aperte (-) a qualquer momento para pausar o cronômetro e salvar a partida automaticamente — depois continue da tela inicial!',
     ];
     lines.forEach((line, idx) => {
       drawRoundedRect(ctx, bodyX, bodyY + idx * 92, safe.width - 64, 78, 12, '#121A2A', '#243247', 1.5);
@@ -163,12 +164,12 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     const controls = [
       ['D-Pad / Analógico Esq. (Setas / WASD)', 'Navegar entre cards, opções e cartas (100% discreto)'],
       ['Botão (A) (Enter / Espaço)', 'Confirmar / Selecionar / Segurar para revelar papel'],
-      ['Botão (B) (Esc / Backspace)', 'Voltar / Cancelar / Fechar janela'],
+      ['Botão (B) (Esc / Backspace)', 'Voltar / Cancelar / Rejeitar voto (Multi-Controle)'],
       ['Botão (X) (tecla X)', 'Pausar Timer na partida / Alternar Bot CPU no Setup'],
       ['Botão (Y) (Y / H / Tab)', 'Histórico de Rodadas / Renomear Primo no Setup'],
       ['Botões (L / R) ou (SL / SR) (Q / E)', 'Trocar abas / Mudar páginas / Zerar Timer (R)'],
       ['Botão (+) (Shift / F)', 'Botão Seguro: Confirmar Equipe / Votos / Avançar Fase'],
-      ['Botão (-) ou Clique no Stick (M / P)', 'Abrir ou fechar Regras, Áudio, Gráficos & Controles'],
+      ['Botão (-) ou Clique no Stick (M / P)', 'Pausar & Salvar / Regras / Config / Atualizações'],
     ];
     controls.forEach(([k, v], idx) => {
       const ry = bodyY + idx * 56;
@@ -180,38 +181,115 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       ctx.font = font(15, '600');
       ctx.fillText(v, bodyX + 430, ry + 25);
     });
-  } else {
+  } else if (ui.rulesTab === 3) {
     const cfg = gameState.config;
     const volPct = Math.round((sfx?.volume ?? 0.8) * 100);
     const controlText = cfg.controlMode === CONTROL_MODES.MULTI_CONTROLLER
-      ? 'MULTI-CONTROLE (ATÉ 8)'
+      ? `MULTI-CONTROLE (${ui.connectedGamepads || 0}/8 CONECTADOS)`
       : cfg.controlMode === CONTROL_MODES.PAIRS_CONTROLLER
-        ? 'DUPLAS (1 P/ 2)'
-        : '1 CONTROLE';
+        ? `DUPLAS (${ui.connectedGamepads || 0}/4 CONECTADOS)`
+        : '1 CONTROLE (PASS-AND-PLAY)';
+
+    // Paused & auto-saved banner when mid-match
+    if (ui.isMatchPaused) {
+      drawRoundedRect(ctx, bodyX + 80, bodyY - 2, safe.width - 224, 34, 8, '#14532D', THEME.COLORS.approve, 1.5);
+      ctx.fillStyle = '#DCFCE7';
+      ctx.font = displayFont(14, '900');
+      ctx.textAlign = 'center';
+      ctx.fillText('JOGO PAUSADO • PARTIDA SALVA AUTOMATICAMENTE (PODE ATÉ SAIR PARA ALMOÇAR!)', THEME.WIDTH / 2, bodyY + 15);
+    }
+
     const actions = [
       { id: 'resume', label: '► RETOMAR PARTIDA' },
       { id: 'volume', label: `[ÁUDIO] VOLUME: ${sfx?.muted ? 'MUDO (0%)' : `${volPct}%`}  (A) ALTERNAR` },
-      { id: 'rumble', label: `[VIBRAÇÃO] RUMBLE DO CONTROLE: ${sfx?.rumbleEnabled ? 'LIGADO' : 'DESLIGADO'}` },
+      { id: 'rumble', label: `[VIBRAÇÃO] RUMBLE: ${sfx?.rumbleEnabled ? 'LIGADO' : 'DESLIGADO'}` },
       { id: 'graphics', label: `[GRÁFICOS] QUALIDADE: ${cfg.graphicsQuality === 'HIGH' ? 'ALTO (60 FPS + BRILHO)' : 'DESEMPENHO (LEVE)'}` },
       { id: 'controls', label: `[CONTROLES] MODO: ${controlText}` },
       { id: 'setup', label: '[MESA] VOLTAR PARA A CONFIGURAÇÃO' },
-      { id: 'title', label: '[INÍCIO] VOLTAR PARA A TELA INICIAL' },
+      { id: 'title', label: '[INÍCIO] SALVAR E IR PARA TELA INICIAL' },
     ];
     actions.forEach((act, idx) => {
-      const ry = bodyY + 4 + idx * 66;
+      const ry = bodyY + 42 + idx * 61;
       const focused = ui.pauseFocus === idx;
-      drawRoundedRect(ctx, bodyX + 120, ry, safe.width - 304, 56, 12, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
+      drawRoundedRect(ctx, bodyX + 100, ry, safe.width - 264, 52, 11, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
       ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-      ctx.font = displayFont(18, '800');
+      ctx.font = displayFont(17, '800');
       ctx.textAlign = 'center';
-      ctx.fillText(act.label, THEME.WIDTH / 2, ry + 29);
-      hitBoxes.push({ x: bodyX + 120, y: ry, w: safe.width - 304, h: 56, onTap: () => ui.onPauseActionTap(idx) });
+      ctx.fillText(act.label, THEME.WIDTH / 2, ry + 27);
+      hitBoxes.push({ x: bodyX + 100, y: ry, w: safe.width - 264, h: 52, onTap: () => ui.onPauseActionTap(idx) });
     });
+  } else {
+    // Tab 4: ATUALIZAÇÕES (PC -> NINTENDO SWITCH OVER WI-FI)
+    const upd = ui.updater;
+    const cfg = gameState.config;
+    const panelW = safe.width - 64;
+
+    drawRoundedRect(ctx, bodyX, bodyY + 4, panelW, 92, 14, '#101C2E', THEME.COLORS.commander, 2);
+    ctx.fillStyle = THEME.COLORS.commander;
+    ctx.font = displayFont(20, '900');
+    ctx.textAlign = 'left';
+    ctx.fillText(`CENTRAL DE ATUALIZAÇÕES (PC -> SWITCH)  •  VERSÃO ATUAL: v${ui.appVersion || '1.0.0'}`, bodyX + 22, bodyY + 34);
+    ctx.fillStyle = THEME.COLORS.textSecondary;
+    ctx.font = font(14, '600');
+    ctx.fillText('No PC, rode "npm run update-server" na pasta do jogo, digite o IP exibido abaixo e atualize pelo Wi-Fi!', bodyX + 22, bodyY + 66);
+
+    const rows = [
+      {
+        label: 'ENDEREÇO IP DO COMPUTADOR (WI-FI LOCAL)',
+        value: cfg.updateServerUrl || '192.168.1.10:8787',
+        hint: 'Pressione (A) para editar o IP do seu PC',
+        accent: THEME.COLORS.focus,
+      },
+      {
+        label: upd.busy ? 'CONECTANDO AO COMPUTADOR...' : 'VERIFICAR ATUALIZAÇÃO NO COMPUTADOR',
+        value: upd.checked ? (upd.hasUpdate ? `NOVA v${upd.remoteVersion}!` : 'JÁ ESTÁ ATUALIZADO') : 'VERIFICAR AGORA',
+        hint: 'Consulta http://<IP>/manifest.json na sua rede Wi-Fi',
+        accent: THEME.COLORS.resistance,
+      },
+      {
+        label: 'BAIXAR E INSTALAR NOVA VERSÃO NO SWITCH (.NRO)',
+        value: upd.hasUpdate ? `INSTALAR v${upd.remoteVersion}` : 'AGUARDANDO VERIFICAÇÃO',
+        hint: 'Valida cabeçalho NRO0 e grava direto em sdmc:/switch/the-resistance-switch.nro',
+        accent: upd.hasUpdate ? THEME.COLORS.approve : '#475569',
+      },
+    ];
+
+    rows.forEach((row, idx) => {
+      const ry = bodyY + 116 + idx * 82;
+      const focused = ui.updateFocus === idx;
+      drawRoundedRect(ctx, bodyX, ry, panelW, 70, 12, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : row.accent, focused ? 3 : 1.5);
+      ctx.fillStyle = THEME.COLORS.textPrimary;
+      ctx.font = displayFont(17, '800');
+      ctx.textAlign = 'left';
+      ctx.fillText(row.label, bodyX + 20, ry + 24);
+      ctx.fillStyle = THEME.COLORS.textSecondary;
+      ctx.font = font(13, '600');
+      ctx.fillText(row.hint, bodyX + 20, ry + 48);
+
+      drawRoundedRect(ctx, bodyX + panelW - 300, ry + 15, 282, 40, 8, 'rgba(14,165,233,0.16)', row.accent, 1.5);
+      ctx.fillStyle = THEME.COLORS.textPrimary;
+      ctx.font = displayFont(15, '800');
+      ctx.textAlign = 'center';
+      ctx.fillText(row.value, bodyX + panelW - 159, ry + 36);
+
+      hitBoxes.push({ x: bodyX, y: ry, w: panelW, h: 70, onTap: () => ui.onUpdateRowTap(idx) });
+    });
+
+    // Status box
+    const statusColor = upd.error ? THEME.COLORS.spy : upd.installed ? THEME.COLORS.approve : THEME.COLORS.commander;
+    drawRoundedRect(ctx, bodyX, bodyY + 372, panelW, 92, 12, '#070B14', statusColor, 2);
+    ctx.fillStyle = statusColor;
+    ctx.font = displayFont(15, '900');
+    ctx.textAlign = 'left';
+    ctx.fillText('STATUS DA ATUALIZAÇÃO:', bodyX + 20, bodyY + 398);
+    ctx.fillStyle = THEME.COLORS.textPrimary;
+    ctx.font = font(15, '600');
+    drawWrappedText(ctx, upd.message || 'Pronto. Inicie o servidor de atualização no PC e clique em "Verificar".', bodyX + 20, bodyY + 428, panelW - 40, 22);
   }
 
   drawControlBar(ctx, [
     { button: 'L/R', label: 'Trocar Aba' },
-    ...(ui.rulesTab === 3 ? [{ button: 'A', label: 'Alterar / Executar' }] : []),
+    ...(ui.rulesTab >= 3 ? [{ button: 'A', label: 'Selecionar / Executar' }] : []),
     { button: 'B / -', label: 'Fechar' },
   ]);
   ctx.restore();

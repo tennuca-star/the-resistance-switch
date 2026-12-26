@@ -13,7 +13,7 @@ import { SoundFX } from './audio/sound-fx.js';
 import { Animator } from './render/animator.js';
 import { SpriteBank } from './render/sprites.js';
 import { THEME } from './render/theme.js';
-import { drawBackground, VIRTUAL_KB_ROWS, computePlayerGridLayout } from './render/ui-components.js';
+import { drawBackground, VIRTUAL_KB_ROWS, IP_KB_ROWS, drawVirtualKeyboard, computePlayerGridLayout } from './render/ui-components.js';
 import { renderTitleScreen, renderSetupScreen } from './render/screens/title-setup.js';
 import { renderRoleRevealScreen } from './render/screens/role-reveal.js';
 import { renderTeamProposalScreen, renderTeamVoteScreen } from './render/screens/board-vote.js';
@@ -24,6 +24,11 @@ import {
   renderGameOverScreen,
 } from './render/screens/mission-endgame.js';
 import { renderHistoryOverlay, renderRulesOverlay } from './render/screens/overlays.js';
+import {
+  APP_VERSION,
+  checkForUpdate,
+  downloadAndInstallUpdate,
+} from './platform/updater.js';
 
 const TIMER_CHOICES = [0, 120, 180, 300];
 const VOLUME_STEPS = [0, 0.4, 0.7, 1.0];
@@ -53,8 +58,14 @@ export class ResistanceApp {
     this._hitBoxes = [];
     this._lastPhase = null;
     this._fadeAlpha = 0;
+    this._savedMatchSnapshot = null;
 
     this.ui = {
+      appVersion: APP_VERSION,
+      connectedGamepads: 0,
+      hasSavedMatch: false,
+      savedMatchLabel: '',
+      isMatchPaused: false,
       titleFocus: 0,
       setupTab: 0,
       setupFocus: 0,
@@ -62,6 +73,17 @@ export class ResistanceApp {
       historyPage: 0,
       rulesTab: 0,
       pauseFocus: 0,
+      updateFocus: 0,
+      updater: {
+        busy: false,
+        checked: false,
+        hasUpdate: false,
+        remoteVersion: null,
+        manifest: null,
+        installed: false,
+        error: false,
+        message: '',
+      },
       confirmHoldSeconds: 0,
       cardFlipTimer: 0,
       voteCountdown: 0,
@@ -72,7 +94,7 @@ export class ResistanceApp {
       botPlannedSabotages: 0,
       assassinConfirmTarget: null,
       timer: { enabled: false, remaining: 180, paused: false },
-      keyboard: { open: false, familyIndex: 0, targetName: '', value: '', row: 0, col: 0 },
+      keyboard: { open: false, mode: 'NAME', familyIndex: 0, targetName: '', value: '', row: 0, col: 0 },
       onTitleTap: (idx) => this._activateTitle(idx),
       onSetupTabTap: (idx) => { this.ui.setupTab = idx; this.ui.setupFocus = 0; this.sfx.play('move'); },
       onSetupRowTap: (idx) => { this.ui.setupFocus = idx; this._activateSetupRow(1, true); },
@@ -104,21 +126,66 @@ export class ResistanceApp {
       onAssassinationTap: (idx) => this._handleAssassinationSelect(idx),
       onRematchTap: () => this._rematch(),
       onBackToSetupTap: () => { this.engine.returnToSetup(); this.sfx.play('back'); },
-      onCloseOverlayTap: () => { this.overlay = null; this.sfx.play('back'); },
+      onCloseOverlayTap: () => { this._closeOverlay(); },
       onRulesTabTap: (idx) => { this.ui.rulesTab = idx; this.sfx.play('move'); },
       onPauseActionTap: (idx) => { this.ui.pauseFocus = idx; this._activatePauseAction(); },
+      onUpdateRowTap: (idx) => { this.ui.updateFocus = idx; this._activateUpdateRow(); },
     };
   }
 
   init() {
     try {
       const saved = this.platform.loadStorage ? this.platform.loadStorage() : null;
-      if (saved) this.engine.loadSavedPreferences(saved);
+      if (saved) {
+        this.engine.loadSavedPreferences(saved);
+        if (saved.savedMatch && Array.isArray(saved.savedMatch.players) && saved.savedMatch.players.length >= 5) {
+          this._savedMatchSnapshot = saved.savedMatch;
+          this._refreshSavedMatchLabel();
+        }
+      }
     } catch {
       // Ignore corrupt storage gracefully.
     }
     this._syncAudioFromConfig();
     this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+  }
+
+  _refreshSavedMatchLabel() {
+    const snap = this._savedMatchSnapshot;
+    if (!snap || !Array.isArray(snap.players) || snap.players.length < 5) {
+      this.ui.hasSavedMatch = false;
+      this.ui.savedMatchLabel = '';
+      return;
+    }
+    this.ui.hasSavedMatch = true;
+    this.ui.savedMatchLabel = `MISSÃO ${(snap.missionIndex || 0) + 1} • ${snap.resistanceScore || 0}x${snap.spyScore || 0} • ${snap.players.length}P`;
+  }
+
+  _isMidMatch() {
+    return ![STATES.TITLE, STATES.SETUP, STATES.GAME_OVER].includes(this.engine.state.phase);
+  }
+
+  _saveCurrentMatchSnapshot() {
+    if (!this._isMidMatch()) return;
+    const snap = this.engine.exportMatchSnapshot();
+    if (snap) {
+      this._savedMatchSnapshot = snap;
+      this._refreshSavedMatchLabel();
+      this._persistPreferences();
+    }
+  }
+
+  _clearSavedMatch() {
+    if (!this._savedMatchSnapshot) return;
+    this._savedMatchSnapshot = null;
+    this._refreshSavedMatchLabel();
+    this._persistPreferences();
+  }
+
+  _closeOverlay() {
+    this.overlay = null;
+    this.ui.isMatchPaused = false;
+    this.sfx.play('back');
   }
 
   _syncAudioFromConfig() {
@@ -130,7 +197,10 @@ export class ResistanceApp {
   _persistPreferences() {
     try {
       if (this.platform.saveStorage) {
-        this.platform.saveStorage(this.engine.exportPreferences());
+        this.platform.saveStorage({
+          ...this.engine.exportPreferences(),
+          savedMatch: this._savedMatchSnapshot,
+        });
       }
     } catch {
       // Ignore storage write errors cleanly.
@@ -151,6 +221,8 @@ export class ResistanceApp {
 
   handlePhysicalTextKey(key) {
     if (!this.ui.keyboard.open) return false;
+    const isIpMode = this.ui.keyboard.mode === 'UPDATE_URL';
+    const maxLen = isIpMode ? 32 : 14;
     if (key === 'Backspace') {
       this.ui.keyboard.value = this.ui.keyboard.value.slice(0, -1);
       this.sfx.play('back');
@@ -165,7 +237,10 @@ export class ResistanceApp {
       this.sfx.play('back');
       return true;
     }
-    if (key.length === 1 && this.ui.keyboard.value.length < 14 && /[a-zA-Z0-9 çÇáéíóúÁÉÍÓÚãõÃÕâêôÂÊÔ.-]/.test(key)) {
+    const allowed = isIpMode
+      ? /[a-zA-Z0-9.:/-]/
+      : /[a-zA-Z0-9 çÇáéíóúÁÉÍÓÚãõÃÕâêôÂÊÔ.-]/;
+    if (key.length === 1 && this.ui.keyboard.value.length < maxLen && allowed.test(key)) {
       this.ui.keyboard.value += key;
       this.sfx.play('move');
       return true;
@@ -211,9 +286,14 @@ export class ResistanceApp {
       this.animator.triggerShake(10, 0.35);
       this.sfx.play('sabotage');
     } else if (nextPhase === STATES.GAME_OVER) {
+      this._clearSavedMatch();
       const resWon = this.engine.state.winner === FACTIONS.RESISTANCE;
       this.animator.spawnVictoryBurst(resWon ? THEME.COLORS.resistance : THEME.COLORS.spy);
       this.sfx.play(resWon ? 'victory' : 'defeat');
+    }
+
+    if (this._isMidMatch()) {
+      this._saveCurrentMatchSnapshot();
     }
   }
 
@@ -229,6 +309,8 @@ export class ResistanceApp {
     const step = Math.min(Math.max(dt || 0, 0), 0.05);
     this.animator.update(step);
     if (this._fadeAlpha > 0) this._fadeAlpha = Math.max(0, this._fadeAlpha - step * 1.8);
+
+    this.ui.connectedGamepads = Array.isArray(gamepads) ? gamepads.filter(Boolean).length : 0;
 
     const inState = this.input.update(step, gamepads);
     this.ui.confirmHoldSeconds = inState.confirmHoldSeconds;
@@ -256,6 +338,11 @@ export class ResistanceApp {
     if (!isPrivateOpen) {
       if (inState.pressed.has(ACTIONS.RULES_PAUSE)) {
         this.overlay = 'RULES';
+        const midMatch = this._isMidMatch();
+        this.ui.isMatchPaused = midMatch;
+        if (midMatch) {
+          this._saveCurrentMatchSnapshot();
+        }
         this.ui.rulesTab = this.engine.state.phase === STATES.TITLE ? 0 : 3;
         this.ui.pauseFocus = 0;
         this.sfx.play('confirm');
@@ -291,8 +378,7 @@ export class ResistanceApp {
     if (pressed.has(ACTIONS.BACK) ||
       (this.overlay === 'HISTORY' && pressed.has(ACTIONS.HISTORY)) ||
       (this.overlay === 'RULES' && pressed.has(ACTIONS.RULES_PAUSE))) {
-      this.overlay = null;
-      this.sfx.play('back');
+      this._closeOverlay();
       return;
     }
 
@@ -309,10 +395,10 @@ export class ResistanceApp {
     }
 
     if (pressed.has(ACTIONS.PREV_TAB) || pressed.has(ACTIONS.LEFT)) {
-      this.ui.rulesTab = (this.ui.rulesTab + 3) % 4;
+      this.ui.rulesTab = (this.ui.rulesTab + 4) % 5;
       this.sfx.play('move');
     } else if (pressed.has(ACTIONS.NEXT_TAB) || pressed.has(ACTIONS.RIGHT)) {
-      this.ui.rulesTab = (this.ui.rulesTab + 1) % 4;
+      this.ui.rulesTab = (this.ui.rulesTab + 1) % 5;
       this.sfx.play('move');
     }
     if (this.ui.rulesTab === 3) {
@@ -326,7 +412,98 @@ export class ResistanceApp {
       } else if (pressed.has(ACTIONS.CONFIRM)) {
         this._activatePauseAction();
       }
+    } else if (this.ui.rulesTab === 4) {
+      const count = 3;
+      if (pressed.has(ACTIONS.UP)) {
+        this.ui.updateFocus = (this.ui.updateFocus + count - 1) % count;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.DOWN)) {
+        this.ui.updateFocus = (this.ui.updateFocus + 1) % count;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.CONFIRM)) {
+        this._activateUpdateRow();
+      }
     }
+  }
+
+  _activateUpdateRow() {
+    const idx = this.ui.updateFocus;
+    if (idx === 0) {
+      this._openUpdateUrlKeyboard();
+    } else if (idx === 1) {
+      this._runCheckForUpdate();
+    } else if (idx === 2) {
+      this._runInstallUpdate();
+    }
+  }
+
+  async _runCheckForUpdate() {
+    const upd = this.ui.updater;
+    if (upd.busy) return;
+    upd.busy = true;
+    upd.error = false;
+    upd.installed = false;
+    upd.message = 'Conectando ao computador na rede Wi-Fi...';
+    this.sfx.play('move');
+
+    const res = await checkForUpdate({
+      serverUrl: this.engine.state.config.updateServerUrl,
+      currentVersion: APP_VERSION,
+    });
+    upd.busy = false;
+    if (!res.ok) {
+      upd.checked = false;
+      upd.hasUpdate = false;
+      upd.manifest = null;
+      upd.error = true;
+      upd.message = res.error;
+      this.sfx.play('back');
+      return;
+    }
+    upd.checked = true;
+    upd.hasUpdate = res.hasUpdate;
+    upd.remoteVersion = res.remoteVersion;
+    upd.manifest = res.manifest;
+    upd.error = false;
+    upd.message = res.hasUpdate
+      ? `Nova versão v${res.remoteVersion} disponível! (${res.changelog}) Pressione (A) em "Baixar e Instalar".`
+      : `Seu Switch já está na versão mais recente (v${res.remoteVersion}).`;
+    this.sfx.play(res.hasUpdate ? 'success' : 'confirm');
+  }
+
+  async _runInstallUpdate() {
+    const upd = this.ui.updater;
+    if (upd.busy) return;
+    if (!upd.manifest) {
+      upd.error = true;
+      upd.message = 'Clique primeiro em "Verificar Atualização no Computador".';
+      this.sfx.play('back');
+      return;
+    }
+    upd.busy = true;
+    upd.error = false;
+    upd.installed = false;
+    upd.message = `Baixando e validando v${upd.remoteVersion} (.nro)...`;
+    this.sfx.play('move');
+
+    const res = await downloadAndInstallUpdate({
+      serverUrl: this.engine.state.config.updateServerUrl,
+      manifest: upd.manifest,
+      writeBinary: this.platform.writeBinary,
+    });
+    upd.busy = false;
+    if (!res.ok) {
+      upd.error = true;
+      upd.message = res.error;
+      this.sfx.play('sabotage');
+      return;
+    }
+    upd.installed = true;
+    upd.hasUpdate = false;
+    upd.error = false;
+    const kb = Math.round(res.bytes / 1024);
+    upd.message = `SUCESSO! v${res.version} instalada em ${res.targetPath} (${kb} KB). Feche e abra o jogo no Homebrew Menu para jogar a nova versão!`;
+    this.sfx.play('victory');
   }
 
   _cycleVolume(dir = 1) {
@@ -351,6 +528,7 @@ export class ResistanceApp {
     const idx = this.ui.pauseFocus;
     if (idx === 0) {
       this.overlay = null;
+      this.ui.isMatchPaused = false;
       this.sfx.play('confirm');
     } else if (idx === 1) {
       this._cycleVolume(1);
@@ -370,19 +548,29 @@ export class ResistanceApp {
       this._cycleControlMode(1);
       this.sfx.play('confirm');
     } else if (idx === 5) {
+      this._saveCurrentMatchSnapshot();
       this.overlay = null;
+      this.ui.isMatchPaused = false;
       this.engine.returnToSetup();
       this.sfx.play('back');
     } else {
+      this._saveCurrentMatchSnapshot();
       this.overlay = null;
+      this.ui.isMatchPaused = false;
       this.engine.returnToTitle();
+      this.ui.titleFocus = 0;
       this.sfx.play('back');
     }
   }
 
   _updateTitle(pressed) {
-    if (pressed.has(ACTIONS.UP) || pressed.has(ACTIONS.DOWN)) {
-      this.ui.titleFocus = 1 - this.ui.titleFocus;
+    const count = this.ui.hasSavedMatch ? 4 : 3;
+    if (this.ui.titleFocus >= count) this.ui.titleFocus = 0;
+    if (pressed.has(ACTIONS.UP)) {
+      this.ui.titleFocus = (this.ui.titleFocus + count - 1) % count;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.DOWN)) {
+      this.ui.titleFocus = (this.ui.titleFocus + 1) % count;
       this.sfx.play('move');
     }
     if (pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
@@ -393,13 +581,28 @@ export class ResistanceApp {
   _activateTitle(idx) {
     this.ui.titleFocus = idx;
     this.sfx.play('confirm');
-    if (idx === 0) {
+    const offset = this.ui.hasSavedMatch ? 1 : 0;
+    if (this.ui.hasSavedMatch && idx === 0) {
+      if (this.engine.resumeMatchSnapshot(this._savedMatchSnapshot)) {
+        this._lastPhase = this.engine.state.phase;
+        this._fadeAlpha = 0.25;
+        this.ui.boardFocus = this.engine.state.leaderIndex || 0;
+        const sec = this.engine.state.config.discussionSeconds;
+        this.ui.timer = { enabled: sec > 0, remaining: sec, paused: false };
+      }
+      return;
+    }
+    if (idx === offset) {
       this.engine.goToSetup();
       this.ui.setupTab = 0;
       this.ui.setupFocus = 0;
-    } else {
+    } else if (idx === offset + 1) {
       this.overlay = 'RULES';
       this.ui.rulesTab = 0;
+    } else {
+      this.overlay = 'RULES';
+      this.ui.rulesTab = 4;
+      this.ui.updateFocus = 0;
     }
   }
 
@@ -546,6 +749,7 @@ export class ResistanceApp {
     if (!member) return;
     this.ui.keyboard = {
       open: true,
+      mode: 'NAME',
       familyIndex: famIdx,
       targetName: member.name,
       value: member.name,
@@ -555,8 +759,47 @@ export class ResistanceApp {
     this.sfx.play('confirm');
   }
 
+  _openUpdateUrlKeyboard() {
+    this.ui.keyboard = {
+      open: true,
+      mode: 'UPDATE_URL',
+      familyIndex: -1,
+      targetName: 'IP DO COMPUTADOR',
+      value: this.engine.state.config.updateServerUrl || '192.168.1.10:8787',
+      row: 0,
+      col: 0,
+    };
+    this.sfx.play('confirm');
+  }
+
+  _applyVirtualKey(key) {
+    const kb = this.ui.keyboard;
+    const isIpMode = kb.mode === 'UPDATE_URL';
+    const maxLen = isIpMode ? 32 : 14;
+    if (key === 'OK') {
+      this._commitVirtualKeyboard();
+    } else if (key === 'APAGAR') {
+      kb.value = kb.value.slice(0, -1);
+      this.sfx.play('back');
+    } else if (key === 'LIMPAR') {
+      kb.value = '';
+      this.sfx.play('back');
+    } else if (key === 'ESPAÇO') {
+      if (kb.value.length < maxLen && kb.value.length > 0) kb.value += ' ';
+      this.sfx.play('move');
+    } else if (kb.value.length + key.length <= maxLen) {
+      if (isIpMode) {
+        kb.value += key;
+      } else {
+        kb.value += kb.value.length === 0 || kb.value.endsWith(' ') ? key : key.toLowerCase();
+      }
+      this.sfx.play('move');
+    }
+  }
+
   _updateVirtualKeyboard(pressed) {
     const kb = this.ui.keyboard;
+    const rows = kb.mode === 'UPDATE_URL' ? IP_KB_ROWS : VIRTUAL_KB_ROWS;
     if (pressed.has(ACTIONS.BACK)) {
       kb.open = false;
       this.sfx.play('back');
@@ -567,49 +810,43 @@ export class ResistanceApp {
       return;
     }
     if (pressed.has(ACTIONS.UP)) {
-      kb.row = (kb.row + VIRTUAL_KB_ROWS.length - 1) % VIRTUAL_KB_ROWS.length;
-      kb.col = Math.min(kb.col, VIRTUAL_KB_ROWS[kb.row].length - 1);
+      kb.row = (kb.row + rows.length - 1) % rows.length;
+      kb.col = Math.min(kb.col, rows[kb.row].length - 1);
       this.sfx.play('move');
     } else if (pressed.has(ACTIONS.DOWN)) {
-      kb.row = (kb.row + 1) % VIRTUAL_KB_ROWS.length;
-      kb.col = Math.min(kb.col, VIRTUAL_KB_ROWS[kb.row].length - 1);
+      kb.row = (kb.row + 1) % rows.length;
+      kb.col = Math.min(kb.col, rows[kb.row].length - 1);
       this.sfx.play('move');
     } else if (pressed.has(ACTIONS.LEFT)) {
-      const len = VIRTUAL_KB_ROWS[kb.row].length;
+      const len = rows[kb.row].length;
       kb.col = (kb.col + len - 1) % len;
       this.sfx.play('move');
     } else if (pressed.has(ACTIONS.RIGHT)) {
-      const len = VIRTUAL_KB_ROWS[kb.row].length;
+      const len = rows[kb.row].length;
       kb.col = (kb.col + 1) % len;
       this.sfx.play('move');
     } else if (pressed.has(ACTIONS.CONFIRM)) {
-      const key = VIRTUAL_KB_ROWS[kb.row][kb.col];
-      if (key === 'OK') {
-        this._commitVirtualKeyboard();
-      } else if (key === 'APAGAR') {
-        kb.value = kb.value.slice(0, -1);
-        this.sfx.play('back');
-      } else if (key === 'LIMPAR') {
-        kb.value = '';
-        this.sfx.play('back');
-      } else if (key === 'ESPAÇO') {
-        if (kb.value.length < 14 && kb.value.length > 0) kb.value += ' ';
-        this.sfx.play('move');
-      } else if (kb.value.length < 14) {
-        kb.value += kb.value.length === 0 || kb.value.endsWith(' ') ? key : key.toLowerCase();
-        this.sfx.play('move');
-      }
+      const key = rows[kb.row][kb.col];
+      this._applyVirtualKey(key);
     }
   }
 
   _commitVirtualKeyboard() {
-    this.engine.renameFamilyMember(this.ui.keyboard.familyIndex, this.ui.keyboard.value);
+    if (this.ui.keyboard.mode === 'UPDATE_URL') {
+      const trimmed = String(this.ui.keyboard.value || '').trim();
+      if (trimmed) {
+        this.engine.updateConfig({ updateServerUrl: trimmed });
+      }
+    } else {
+      this.engine.renameFamilyMember(this.ui.keyboard.familyIndex, this.ui.keyboard.value);
+    }
     this.ui.keyboard.open = false;
     this._persistPreferences();
     this.sfx.play('confirm');
   }
 
   _startMatch() {
+    this._clearSavedMatch();
     this._persistPreferences();
     this.engine.startMatch();
     this.sfx.play('confirm');
@@ -1092,6 +1329,16 @@ export class ResistanceApp {
       this._hitBoxes.length = 0;
       this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
       renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx, this._hitBoxes);
+    }
+
+    if (this.ui.keyboard.open) {
+      this._hitBoxes.length = 0;
+      this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
+      drawVirtualKeyboard(ctx, this.ui.keyboard, this._hitBoxes, (r, c, key) => {
+        this.ui.keyboard.row = r;
+        this.ui.keyboard.col = c;
+        this._applyVirtualKey(key);
+      });
     }
 
     if (this._fadeAlpha > 0) {

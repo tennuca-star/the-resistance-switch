@@ -25,22 +25,35 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
   ctx.font = displayFont(19, '700');
   ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  60 FPS', cx, 312);
 
-  const buttons = [
+  const buttons = [];
+  if (ui.hasSavedMatch) {
+    buttons.push({
+      id: 'resume',
+      label: `CONTINUAR PARTIDA SALVA (${ui.savedMatchLabel || 'EM ANDAMENTO'})`,
+      sub: 'Retoma exatamente de onde vocês pausaram (mesmos papéis e placar)',
+      color: THEME.COLORS.approve,
+    });
+  }
+  buttons.push(
     { id: 'play', label: 'NOVA PARTIDA', sub: 'Elenco da Família • Modo Clássico & Completo (Papéis Especiais)', color: THEME.COLORS.resistance },
-    { id: 'rules', label: 'REGRAS E CONFIGURAÇÕES', sub: 'Guia rápido, controles (1 ou vários Joy-Cons), áudio e gráficos', color: '#334155' },
-  ];
+    { id: 'rules', label: 'REGRAS E CONFIGURAÇÕES', sub: 'Guia rápido, controles (até 8 Joy-Cons), áudio e gráficos', color: '#334155' },
+    { id: 'updates', label: `ATUALIZAÇÕES (PC -> SWITCH)  •  v${ui.appVersion || '1.0.0'}`, sub: 'Baixe novas versões e temas direto do seu computador pelo Wi-Fi', color: '#0E7490' },
+  );
+
+  const bh = buttons.length >= 4 ? 66 : 78;
+  const gap = buttons.length >= 4 ? 12 : 16;
+  const startY = buttons.length >= 4 ? 326 : 344;
 
   buttons.forEach((btn, idx) => {
     const focused = ui.titleFocus === idx;
-    const bw = 580;
-    const bh = 86;
+    const bw = 640;
     const bx = cx - bw / 2;
-    const by = 368 + idx * 108;
+    const by = startY + idx * (bh + gap);
 
     ctx.save();
     if (focused) {
       ctx.shadowColor = THEME.COLORS.focusGlow;
-      ctx.shadowBlur = 20;
+      ctx.shadowBlur = 18;
     }
     drawRoundedRect(
       ctx,
@@ -48,7 +61,7 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
       by,
       bw,
       bh,
-      16,
+      14,
       focused ? '#192842' : '#121A2A',
       focused ? THEME.COLORS.focus : btn.color,
       focused ? 3.5 : 2,
@@ -56,14 +69,14 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
     ctx.restore();
 
     ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-    ctx.font = displayFont(26, '900');
+    ctx.font = displayFont(buttons.length >= 4 ? 21 : 24, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(btn.label, cx, by + 32);
+    ctx.fillText(btn.label, cx, by + bh * 0.37);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(14, '600');
-    ctx.fillText(btn.sub, cx, by + 62);
+    ctx.font = font(13, '600');
+    ctx.fillText(btn.sub, cx, by + bh * 0.73);
 
     hitBoxes.push({ x: bx, y: by, w: bw, h: bh, onTap: () => ui.onTitleTap(idx) });
   });
@@ -72,7 +85,7 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
     { button: 'D-Pad', label: 'Navegar' },
     { button: 'A', label: 'Confirmar' },
     { button: '+', label: 'Começar Rápido' },
-    { button: '-', label: 'Regras / Config' },
+    { button: '-', label: 'Config / Atualizações' },
   ]);
 }
 
@@ -147,12 +160,6 @@ export function renderSetupScreen(ctx, gameState, engine, ui, sprites, hitBoxes)
     { button: '+', label: 'Iniciar Partida' },
     { button: 'B', label: 'Voltar' },
   ]);
-
-  if (ui.keyboard.open) {
-    hitBoxes.length = 0;
-    hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
-    drawVirtualKeyboard(ctx, ui.keyboard);
-  }
 }
 
 function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) {

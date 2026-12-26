@@ -9,6 +9,12 @@ export const VIRTUAL_KB_ROWS = Object.freeze([
   ['ESPAÇO', 'APAGAR', 'LIMPAR', 'OK'],
 ]);
 
+export const IP_KB_ROWS = Object.freeze([
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+  ['.', ':', '/', '-', '192.168.', '10.0.'],
+  ['APAGAR', 'LIMPAR', 'OK'],
+]);
+
 export const HUD_HEADER_BOTTOM = 148;
 
 export function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, lineWidth = 2) {
@@ -276,6 +282,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     targetable = true,
     crosshair = false,
     missionTrail = null, // Array(5) of null | 'RESISTANCE' | 'SPY'
+    padBadge = null, // e.g. 'P1'..'P8' when multi-controller active
     highQuality = true,
   } = opts;
 
@@ -353,7 +360,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     ctx.fillText(initial, cx, avY + 1);
   }
 
-  // Bot badge
+  // Bot or Controller Pad badge (P1..P8)
   if (player.isBot) {
     drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 42, 20, 6, '#1E293B', '#64748B', 1.5);
     ctx.fillStyle = '#CBD5E1';
@@ -361,6 +368,13 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('CPU', rect.x + 31, rect.y + 22);
+  } else if (padBadge) {
+    drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 40, 20, 6, '#0F2A44', THEME.COLORS.commander, 1.5);
+    ctx.fillStyle = THEME.COLORS.commander;
+    ctx.font = font(10, '900');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(padBadge, rect.x + 30, rect.y + 22);
   }
 
   // Leader Crown & "CONVOCA" badge
@@ -542,13 +556,16 @@ export function drawHoldRing(ctx, cx, cy, radius, progress, label, color = THEME
   ctx.restore();
 }
 
-export function drawVirtualKeyboard(ctx, kbState) {
+export function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = null) {
   ctx.save();
   ctx.fillStyle = THEME.COLORS.overlayBg;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
+  const isIpMode = kbState.mode === 'UPDATE_URL';
+  const rows = isIpMode ? IP_KB_ROWS : VIRTUAL_KB_ROWS;
+  const maxLen = isIpMode ? 32 : 14;
   const panelW = 860;
-  const panelH = 470;
+  const panelH = isIpMode ? 360 : 470;
   const px = (THEME.WIDTH - panelW) / 2;
   const py = (THEME.HEIGHT - panelH) / 2 - 12;
 
@@ -558,7 +575,11 @@ export function drawVirtualKeyboard(ctx, kbState) {
   ctx.font = displayFont(16, '800');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`EDITAR NOME: ${kbState.targetName || ''}`, px + 30, py + 34);
+  ctx.fillText(
+    isIpMode ? 'IP DO COMPUTADOR (EX: 192.168.1.25:8787)' : `EDITAR NOME: ${kbState.targetName || ''}`,
+    px + 30,
+    py + 34,
+  );
 
   drawRoundedRect(ctx, px + 30, py + 58, panelW - 60, 56, 12, '#05070C', THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
@@ -568,14 +589,14 @@ export function drawVirtualKeyboard(ctx, kbState) {
   ctx.fillStyle = THEME.COLORS.textMuted;
   ctx.font = font(14, '600');
   ctx.textAlign = 'right';
-  ctx.fillText(`${(kbState.value || '').length}/14`, px + panelW - 44, py + 87);
+  ctx.fillText(`${(kbState.value || '').length}/${maxLen}`, px + panelW - 44, py + 87);
 
   const startY = py + 134;
   const rowH = 56;
   const gap = 8;
 
-  for (let r = 0; r < VIRTUAL_KB_ROWS.length; r++) {
-    const row = VIRTUAL_KB_ROWS[r];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
     const keyW = Math.floor((panelW - 60 - gap * (row.length - 1)) / row.length);
     for (let c = 0; c < row.length; c++) {
       const kx = px + 30 + c * (keyW + gap);
@@ -595,6 +616,9 @@ export function drawVirtualKeyboard(ctx, kbState) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(keyLabel, kx + keyW / 2, ky + rowH / 2 + 1);
+      if (hitBoxes && onKeyTap) {
+        hitBoxes.push({ x: kx, y: ky, w: keyW, h: rowH, onTap: () => onKeyTap(r, c, keyLabel) });
+      }
     }
   }
 

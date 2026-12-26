@@ -8,9 +8,9 @@
   "nacp": {
     "title": "The Resistance",
     "author": "Resistance Party",
-    "version": "1.0.0",
-    "titleId": "01007E5157A4C000"
+    "version": "1.0.0"
   },
+  "releaseNotes": "v1.0.0: 5-10 jogadores, Modo Clássico & Completo, até 8 controles, Pausa com Auto-Save e Atualização por Wi-Fi.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "sprites": "python3 scripts/generate-sprites.py",
@@ -18,6 +18,11 @@
     "build:switch": "node scripts/build-switch.mjs",
     "nro:fat": "npx nxjs-nro --fat",
     "nro": "npx nxjs-nro",
+    "release:switch": "npm run sprites && npm run build:switch && npm run nro:fat",
+    "update-server": "node scripts/pc-update-server.mjs",
     "nsp": "npx nxjs-nsp"
+  },
+  "devDependencies": {
+    "@nx.js/nro": "^1.0.0-beta.8"
   }
 }

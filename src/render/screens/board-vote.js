@@ -164,20 +164,27 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     return;
   }
 
-  // Mode A: Quick Tally Grid (supports 1 Controller, Multi-Controller, and Pairs!)
+  // Mode A: Quick Tally Grid (supports 1 Controller, Multi-Controller up to 8 pads, and Pairs!)
   if (gameState.config.voteMode === VOTE_MODES.ROOM_QUICK) {
     const rects = computePlayerGridLayout(gameState.players.length);
+    const cMode = gameState.config.controlMode;
     let approvals = 0;
     let rejections = 0;
     gameState.players.forEach((player, idx) => {
       const vote = Boolean(gameState.quickVotes[player.id]);
       if (vote) approvals++; else rejections++;
+      const padBadge = cMode === CONTROL_MODES.MULTI_CONTROLLER && idx < 8
+        ? `P${idx + 1}`
+        : cMode === CONTROL_MODES.PAIRS_CONTROLLER && idx < 8
+          ? `C${Math.floor(idx / 2) + 1}`
+          : null;
       drawPlayerCard(ctx, rects[idx], player, {
         focused: ui.boardFocus === idx,
         isLeader: idx === gameState.leaderIndex,
         selected: gameState.proposedTeam.includes(player.id),
         voteState: vote,
         missionTrail: getPlayerMissionBadges(player.id, gameState.missionResults),
+        padBadge,
         highQuality,
       }, sprites, animator);
       if (!player.isBot) {
@@ -186,8 +193,8 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     });
 
     const willPass = approvals > rejections;
-    const isMulti = gameState.config.controlMode !== CONTROL_MODES.SINGLE_CONTROLLER;
-    const bannerW = 980;
+    const isMulti = cMode !== CONTROL_MODES.SINGLE_CONTROLLER;
+    const bannerW = 1040;
     const bannerX = cx - bannerW / 2;
     drawRoundedRect(ctx, bannerX, 154, bannerW, 28, 9, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
@@ -195,7 +202,7 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const multiHint = isMulti
-      ? '  •  CONTROLES: (A) APROVA / (B) REJEITA  •  (+) CONFIRMAR'
+      ? `  •  CONTROLES (${ui.connectedGamepads || 0}/8): (A) APROVA / (B) REJEITA  •  (+) CONFIRMAR`
       : '  •  MARQUE QUEM REJEITOU E APERTE (+)';
     ctx.fillText(
       `VOTOS: ✓ ${approvals} APROVAR × ✕ ${rejections} REJEITAR (${willPass ? 'APROVADA' : 'REJEITADA'})${multiHint}`,

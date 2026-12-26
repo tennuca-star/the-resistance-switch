@@ -34,6 +34,12 @@ const platform = {
       // Ignore write failures in read-only or sandboxed environments.
     }
   },
+  writeBinary: (filePath, uint8Array) => {
+    if (typeof Switch === 'undefined' || !Switch.writeFileSync) {
+      throw new Error('Switch filesystem indisponível.');
+    }
+    Switch.writeFileSync(filePath, uint8Array);
+  },
   spriteBaseUrl: 'romfs:/sprites',
   embeddedSprites: null,
 };

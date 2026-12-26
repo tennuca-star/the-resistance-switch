@@ -80,6 +80,7 @@ export class GameEngine {
         graphicsQuality: 'HIGH',
         audioVolume: 0.8,
         rumbleEnabled: true,
+        updateServerUrl: '192.168.1.10:8787',
       },
       players: [],
       leaderIndex: 0,
@@ -278,6 +279,9 @@ export class GameEngine {
     if (typeof saved.rumbleEnabled === 'boolean') {
       patch.rumbleEnabled = saved.rumbleEnabled;
     }
+    if (typeof saved.updateServerUrl === 'string' && saved.updateServerUrl.trim()) {
+      patch.updateServerUrl = saved.updateServerUrl.trim().slice(0, 64);
+    }
     this.updateConfig(patch);
   }
 
@@ -297,7 +301,50 @@ export class GameEngine {
       graphicsQuality: this.state.config.graphicsQuality,
       audioVolume: this.state.config.audioVolume,
       rumbleEnabled: this.state.config.rumbleEnabled,
+      updateServerUrl: this.state.config.updateServerUrl,
     };
+  }
+
+  exportMatchSnapshot() {
+    const activePhases = [
+      STATES.ROLE_REVEAL,
+      STATES.TEAM_PROPOSAL,
+      STATES.TEAM_VOTE,
+      STATES.MISSION_EXECUTION,
+      STATES.MISSION_REVEAL,
+      STATES.ASSASSINATION,
+    ];
+    if (!activePhases.includes(this.state.phase)) return null;
+    // Deep-clone state safely for JSON persistence across pause / lunch break / app reopen
+    const snap = JSON.parse(JSON.stringify(this.state));
+    // Never save an open secret card face-up so resuming stays 100% anti-leak!
+    snap.revealCardOpen = false;
+    if (snap.missionTurn) {
+      snap.missionTurn.terminalOpen = false;
+      snap.missionTurn.selectedCard = null;
+      snap.missionTurn.awaitingConfirm = false;
+      snap.missionTurn.warning = null;
+    }
+    return snap;
+  }
+
+  resumeMatchSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    if (!Array.isArray(snapshot.players) || snapshot.players.length < 5 || snapshot.players.length > 10) return false;
+    if (!Object.values(STATES).includes(snapshot.phase)) return false;
+    const restored = JSON.parse(JSON.stringify(snapshot));
+    restored.revealCardOpen = false;
+    if (restored.missionTurn) {
+      restored.missionTurn.terminalOpen = false;
+      restored.missionTurn.selectedCard = null;
+      restored.missionTurn.awaitingConfirm = false;
+    }
+    this.state = {
+      ...this.state,
+      ...restored,
+      config: { ...this.state.config, ...(restored.config || {}) },
+    };
+    return true;
   }
 
   goToSetup() {
@@ -347,6 +394,9 @@ export class GameEngine {
     }
     if (patch.rumbleEnabled !== undefined) {
       cfg.rumbleEnabled = Boolean(patch.rumbleEnabled);
+    }
+    if (typeof patch.updateServerUrl === 'string') {
+      cfg.updateServerUrl = patch.updateServerUrl.trim().slice(0, 64);
     }
     this._syncSetupPlayers(preferredRoleKey);
   }
