@@ -72,3 +72,14 @@ Documento consolidado com todas as decisões e preferências do Thiago em **26/1
   - Textos e comandos ultra-diretos na tela para qualquer primo pegar o controle pela primeira vez sem ficar perdido.
   - **Histórico de batalhas e convocações** sempre acessível e cristalino para a galera toda discutir, acusar e gritar olhando para a TV.
   - Revisão completa de todas as animações (embaralhamento de cartas, convocação para a batalha, revelação e transições) garantindo **60 fps cravados** e leitura imediata.
+
+---
+
+## 6. Referência Visual Oficial, Fontes 3m+ e Redesign Completo de Botões
+- **Pesquisa de referência visual antes de desenhar a `v0.7.0`:**
+  - Consultar referências visuais do jogo oficial *The Resistance* (online/tabuleiro) para inspiração na paleta tática, layout do tabuleiro de missões, estética das cartas e clareza visual (sem copiar assets com direitos autorais — criando arte original equivalente).
+  - **Diferença essencial:** manter o **ritmo humano e cadenciado** (nunca apressado como a versão online, para ninguém se perder na sala).
+- **Legibilidade garantida a 3m+ em TV de tamanho comum:**
+  - Aumentar consideravelmente os tamanhos de fonte (títulos, nomes dos primos, instruções e legendas de botões), evitando qualquer texto miúdo que exija chegar perto da TV.
+- **Redesign total dos botões e da barra inferior:**
+  - Refazer os botões de ação e os ícones de controle com estética de console de verdade (acabamento limpo, contraste forte, proporção generosa e leitura instantânea para quem nunca jogou no Switch).
