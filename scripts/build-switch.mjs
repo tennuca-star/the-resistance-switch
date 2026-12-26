@@ -183,6 +183,7 @@ function ensureNxjsIni(root = ROOT) {
   const required = [
     [/^\[v8\][ \t]*$/m, 'seção [v8]'],
     [/^[ \t]*jit[ \t]*=[ \t]*off[ \t]*$/m, 'jit=off dentro de [v8] (modo seguro)'],
+    [/^[ \t]*flags[ \t]*=.*--expose-gc/m, 'flags=--expose-gc dentro de [v8] (GC forçado anti-vazamento v1.1.2)'],
     [/^\[renderer\][ \t]*$/m, 'seção [renderer]'],
     [/^[ \t]*mode[ \t]*=[ \t]*cpu[ \t]*$/m, 'mode=cpu dentro de [renderer] (modo seguro)'],
   ];

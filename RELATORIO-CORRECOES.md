@@ -200,3 +200,82 @@ Testes: 78/78. `.nro` v1.1.1: 57.125.782 bytes, SHA-256
 4. Se travar/fechar, anote o último número do contador e mande o conteúdo
    de `sdmc:/switch/the-resistance-diagnostico.log` (e, se existirem,
    `the-resistance-erro.log` e `nxjs-debug.log`).
+
+---
+
+## v1.1.2 — vazamento de memória confirmado e corrigido (26/12/2026)
+
+### O log real da v1.1.1 (portátil, tela inicial)
+
+```
+t=0s tela=TITLE frames=0  botao=nenhum controles=0 memoria=externalMemory=2MiB,nativeHeapUsed=106MiB
+t=1s tela=TITLE frames=10 botao=nenhum controles=1 memoria=externalMemory=33MiB,nativeHeapUsed=853MiB
+t=2s tela=TITLE frames=20 botao=nenhum controles=1 memoria=externalMemory=80MiB,nativeHeapUsed=1613MiB
+t=3s tela=TITLE frames=30 botao=Baixo  controles=1 memoria=externalMemory=76MiB,nativeHeapUsed=2317MiB
+t=4s tela=TITLE frames=40 botao=Cima   controles=1 memoria=externalMemory=72MiB,nativeHeapUsed=3014MiB
+nota: erro em render: Out of memory (failed to allocate 2033192 bytes)
+```
+
+Leitura: o heap **nativo** crescia ~700 MiB/s (~70 MiB por frame desenhado,
+só 10 fps efetivos) até estourar em ~5-6s. Os controles funcionavam
+(Baixo/Cima registrados) e a memória externa ficou estável. Ou seja: não era
+GPU/JIT (o modo seguro da v1.1.1 não resolveu) — era vazamento/acúmulo
+nativo por frame desenhado.
+
+### Causa
+
+Auditoria do frame da tela inicial (medido com ctx instrumentado): 1
+`drawImage` de tela cheia (fundo pré-renderizado 1280x720 = 3,5 MiB),
+~36 paths, 34 fills, 18 textos, 0 gradientes novos. Nada em JS soma
+70 MiB/frame: o acúmulo é nativo, dentro do nx.js/Skia. Objetos nativos
+mortos do canvas (superfícies/cópias) só são liberados quando o GC do V8
+roda, e ele quase não roda sozinho — comportamento já documentado em outro
+jogo nx.js (heap nativo até ~3,1 GB, resolvido forçando GC periódico).
+A maior alocação repetida por frame era a superfície offscreen do fundo +
+a cópia de tela cheia a cada desenho, somada às demais operações.
+
+### O que mudou na v1.1.2 (defesa em camadas)
+
+1. **GC forçado periódico**: `flags=--expose-gc` no `romfs/nxjs.ini`; o jogo
+   chama `gc()` quando o heap nativo cresce >96 MiB desde a última coleta
+   (ou a cada 2s se cresceu), liberando os objetos nativos mortos.
+2. **Fundo direto no Switch**: sem canvas offscreen 1280x720 e sem
+   `drawImage` de tela cheia por frame; gradientes em cache reutilizados.
+   Visual igual (mesmos gradientes/brilhos/faixa). Preview web mantém o
+   bitmap pré-renderizado.
+3. **Desenho sob demanda**: só redesenha quando algo muda; animação
+   quantizada em passos de 100ms (no aparelho já só alcançava ~10 fps,
+   então o visual não piora). Frame idêntico não aloca nada.
+4. **Modo de emergência**: se o heap nativo passar de ~1,2 GiB ou crescer
+   >250 MiB/s, o jogo degrada (sem partículas/brilhos/dots, sprites
+   vetoriais, animação a 250ms) e registra no log — melhor degradar do
+   que fechar.
+5. **Log muito mais rico** (pedido do dono): boot passo a passo com
+   timestamps e memória, heartbeat a cada 250ms nos primeiros 10s (depois
+   1s até 60s, 10s até 10min), memória completa (todas as chaves), delta
+   MiB/s, fps, tempo de frame médio/máx, contagem de GC e se está exposto,
+   emergência, sprites carregados, contadores acumulados de operações de
+   desenho (drawImage/textos/paths/gradientes/offscreen/fundo/sprites) e
+   erros com stack. Contador na tela agora mostra também a memória.
+
+Testes: 90/90 (12 novos). `.nro` v1.1.2: 57.143.382 bytes, SHA-256
+`8013e396668b6b8368805ad1f1e8874ae89f8868fd3a83346894409f65646728`.
+HTML offline: 856.416 bytes.
+
+Incerteza honesta: sem o aparelho, não dá para provar qual operação exata
+do Skia/nx.js retém a memória; as camadas acima atacam o mecanismo
+confirmado (acúmulo nativo por frame sem GC) por todos os lados. Se ainda
+falhar, o log novo mostra delta de memória, GC, emergência e contadores
+para isolar a operação culpada.
+
+### Como testar a v1.1.2
+
+1. Instale por cima em `sdmc:/switch/the-resistance-switch.nro`.
+2. No portátil, abra pelo atalho e deixe na tela inicial por **2 minutos**:
+   o contador precisa passar de 120s e a memória mostrada (`mem=...MiB`)
+   precisa ficar estável (não subir sem parar).
+3. Navegue: configurações, nova partida, volte. Aperte direcional/A/B e
+   confira o botão no contador.
+4. Se fechar/travar ou aparecer `EMERGENCIA` no contador, mande o
+   `sdmc:/switch/the-resistance-diagnostico.log` inteiro (e o
+   `nxjs-debug.log`, se existir).

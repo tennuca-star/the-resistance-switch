@@ -29,7 +29,7 @@ test('ensureNxjsIni copia o nxjs.ini da raiz para romfs/ e falha se faltar', () 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nxjs-ini-'));
   try {
     assert.throws(() => buildSwitch.ensureNxjsIni(tmp), /nxjs\.ini não encontrado/);
-    fs.writeFileSync(path.join(tmp, 'nxjs.ini'), '[v8]\njit=off\n\n[renderer]\nmode=cpu\n');
+    fs.writeFileSync(path.join(tmp, 'nxjs.ini'), '[v8]\njit=off\nflags=--expose-gc\n\n[renderer]\nmode=cpu\n');
     const dest = buildSwitch.ensureNxjsIni(tmp);
     assert.equal(dest, path.join(tmp, 'romfs', 'nxjs.ini'));
     assert.match(fs.readFileSync(dest, 'utf8'), /\[renderer\]/);

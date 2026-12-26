@@ -60,6 +60,9 @@ export class ResistanceApp {
     this._diagElapsedSeconds = 0;
     this._diagFrames = 0;
     this._diagLastButton = null;
+    this._diagMemoryMiB = null;
+    // Emergência de memória v1.1.2: desenho mínimo para não fechar.
+    this._emergencyMode = false;
     this._hitBoxes = [];
     this._lastPhase = null;
     this._fadeAlpha = 0;
@@ -1392,6 +1395,62 @@ export class ResistanceApp {
     }
   }
 
+  // Emergência de memória (v1.1.2): o switch-entry liga quando o heap
+  // nativo passa do teto ou cresce rápido demais. Desenho mínimo: sem
+  // partículas/brilhos/dots, sprites vetoriais, sem fade de tela cheia.
+  setEmergencyMode(enabled) {
+    this._emergencyMode = !!enabled;
+    if (this.sprites && typeof this.sprites.setVectorOnly === 'function') {
+      this.sprites.setVectorOnly(this._emergencyMode);
+    }
+  }
+
+  isEmergencyMode() {
+    return this._emergencyMode;
+  }
+
+  setDiagMemoryMiB(miB) {
+    this._diagMemoryMiB = typeof miB === 'number' && Number.isFinite(miB) ? Math.round(miB) : null;
+  }
+
+  // Chave do frame (v1.1.2): o switch-entry só redesenha quando a chave
+  // muda. Animação quantizada em passos de 100ms (250ms na emergência) —
+  // no aparelho real o desenho já só alcançava ~10 fps, então não piora o
+  // visual e corta alocação nativa por frame repetido/idêntico.
+  renderFrameKey() {
+    const state = this.engine.state;
+    const ui = this.ui;
+    const animStepMs = this._emergencyMode ? 250 : 100;
+    const animStep = Math.floor((this.animator.time * 1000) / animStepMs);
+    const diagSec = (state.phase === STATES.TITLE || this.overlay === 'RULES')
+      ? Math.floor(this._diagElapsedSeconds)
+      : 0;
+    return [
+      state.phase,
+      this.overlay || '',
+      ui.titleFocus, ui.setupTab, ui.setupFocus, ui.boardFocus,
+      ui.pauseFocus, ui.updateFocus, ui.rulesTab, ui.historyPage,
+      ui.hasSavedMatch ? 1 : 0,
+      ui.keyboard.open ? `${ui.keyboard.row}:${ui.keyboard.col}:${ui.keyboard.value}` : '',
+      ui.timer && ui.timer.enabled ? Math.ceil(ui.timer.remaining) : '',
+      Math.round((ui.confirmHoldSeconds || 0) * 20),
+      Math.round((ui.cardFlipTimer || 0) * 10),
+      Math.ceil(ui.voteCountdown || 0),
+      ui.secretVoteCurtainOpen ? 1 : 0,
+      ui.secretVoteChoice === null ? '' : ui.secretVoteChoice,
+      state.leaderIndex, state.missionIndex, state.consecutiveRejections,
+      state.resistanceScore, state.spyScore,
+      state.players ? state.players.length : 0,
+      state.config.playerCount, state.config.mode, state.config.graphicsQuality,
+      this.animator.particles.length, this.animator.rings.length,
+      this.animator.shakeTimer > 0 ? animStep : 0,
+      Math.round(this._fadeAlpha * 20),
+      this._emergencyMode ? 1 : 0,
+      diagSec,
+      animStep,
+    ].join('|');
+  }
+
   // Estado para o log automático (switch-entry) e para o contador na tela.
   getDiagnostics() {
     return {
@@ -1401,12 +1460,18 @@ export class ResistanceApp {
       frames: this._diagFrames,
       lastButton: this._diagLastButton,
       gamepads: this.ui.connectedGamepads,
+      emergency: this._emergencyMode,
+      spritesLoaded: this.sprites && typeof this.sprites.loadedCount === 'function'
+        ? this.sprites.loadedCount()
+        : 0,
     };
   }
 
   _drawDiagCounter(ctx) {
     const sec = Math.floor(this._diagElapsedSeconds);
-    const label = `diag ${sec}s - botao: ${diagActionLabel(this._diagLastButton)}`;
+    const mem = this._diagMemoryMiB === null ? '' : ` mem=${this._diagMemoryMiB}MiB`;
+    const emerg = this._emergencyMode ? ' EMERGENCIA' : '';
+    const label = `diag ${sec}s${mem} botao: ${diagActionLabel(this._diagLastButton)}${emerg}`;
     ctx.save();
     ctx.font = font(15, '700');
     const w = Math.ceil(ctx.measureText(label).width) + 24;
@@ -1428,8 +1493,8 @@ export class ResistanceApp {
     this._diagFrames++;
     this._hitBoxes = [];
     const state = this.engine.state;
-    const highQuality = state.config.graphicsQuality !== 'PERFORMANCE';
-    const shake = this.animator.getShakeOffset();
+    const highQuality = !this._emergencyMode && state.config.graphicsQuality !== 'PERFORMANCE';
+    const shake = this._emergencyMode ? { x: 0, y: 0 } : this.animator.getShakeOffset();
 
     ctx.save();
     ctx.translate(shake.x, shake.y);
@@ -1466,7 +1531,7 @@ export class ResistanceApp {
       renderGameOverScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
     }
 
-    this.animator.renderParticles(ctx);
+    if (!this._emergencyMode) this.animator.renderParticles(ctx);
 
     if (this.overlay === 'HISTORY') {
       this._hitBoxes.length = 0;
@@ -1493,7 +1558,7 @@ export class ResistanceApp {
       this._drawDiagCounter(ctx);
     }
 
-    if (this._fadeAlpha > 0) {
+    if (!this._emergencyMode && this._fadeAlpha > 0) {
       ctx.fillStyle = `rgba(5, 7, 12, ${this._fadeAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
     }

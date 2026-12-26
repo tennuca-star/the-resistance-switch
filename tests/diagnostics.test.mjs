@@ -17,10 +17,9 @@ import { ResistanceApp } from '../src/app.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readRoot = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-test('diag: heartbeat 1x/s até 60s, a cada 10s até 600s, depois para', () => {
+test('diag: heartbeat 250ms/10s, 1s até 60s, a cada 10s até 600s, depois para', () => {
   assert.equal(diagHeartbeatDue(0, -1), true);
   assert.equal(diagHeartbeatDue(7, 6), true);
-  assert.equal(diagHeartbeatDue(7.4, 7), false); // mesmo segundo não repete
   assert.equal(diagHeartbeatDue(60, 59), true);
   assert.equal(diagHeartbeatDue(61, 60), false);
   assert.equal(diagHeartbeatDue(70, 60), true);
@@ -36,13 +35,13 @@ test('diag: log grava cabeçalho + linhas e sobrescreve a cada abertura', () => 
     header: formatDiagHeader({ version: '1.1.1', docked: false, nroPath: 'sdmc:/switch/the-resistance-switch.nro', screenWidth: 1280, screenHeight: 720 }),
   });
   assert.equal(log.tick(0, { phase: 'TITLE', frames: 1, lastButton: null, gamepads: 1, errors: 0 }), true);
-  assert.equal(log.tick(0.5, { phase: 'TITLE', frames: 15 }), false);
+  assert.equal(log.tickMs(100, { phase: 'TITLE', frames: 1 }), false); // antes dos 250ms não repete
   assert.equal(log.tick(7, { phase: 'TITLE', overlay: 'RULES', frames: 210, lastButton: 'CONFIRM', gamepads: 1, errors: 0 }), true);
   const text = writes[writes.length - 1];
   assert.match(text, /versao=1\.1\.1 modo=portatil tela=1280x720/);
   assert.match(text, /nro=sdmc:\/switch\/the-resistance-switch\.nro/);
-  assert.match(text, /t=0s tela=TITLE frames=1 botao=nenhum controles=1 erros=0/);
-  assert.match(text, /t=7s tela=TITLE\+RULES frames=210 botao=A controles=1 erros=0/);
+  assert.match(text, /t=0\.00s tela=TITLE frames=1 botao=nenhum controles=1 erros=0/);
+  assert.match(text, /t=7\.00s tela=TITLE\+RULES frames=210 botao=A controles=1 erros=0/);
   assert.equal(DIAG_LOG_PATH, 'sdmc:/switch/the-resistance-diagnostico.log');
 });
 
@@ -98,7 +97,7 @@ test('diag: app rastreia tempo, frames e último botão; contador desenha no tí
     set() { return true; },
   });
   app.render(ctx);
-  assert.ok(texts.some((t) => /^diag 2s - botao: Baixo$/.test(t)), texts.join(' | '));
+  assert.ok(texts.some((t) => /^diag 2s botao: Baixo$/.test(t)), texts.join(' | '));
   assert.equal(app.getDiagnostics().frames, 1);
 });
 

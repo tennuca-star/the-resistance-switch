@@ -18,6 +18,7 @@ export const IP_KB_ROWS = Object.freeze([
 export const HUD_HEADER_BOTTOM = 148;
 
 export function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, lineWidth = 2) {
+  backgroundStats.roundedRects++;
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
@@ -55,10 +56,36 @@ const CARD_GRADIENT_STOPS = Object.freeze({
   resistance: Object.freeze([[0, '#0E3556'], [1, '#061B2E']]),
 });
 
+// Contadores para o log de diagnóstico (v1.1.2): quantos gradientes /
+// offscreens / pinturas de fundo já foram criados desde a abertura.
+const backgroundStats = {
+  gradientsCreated: 0,
+  offscreenCreated: 0,
+  bitmapDraws: 0,
+  directPaints: 0,
+  roundedRects: 0,
+};
+
+export function getBackgroundStats() {
+  return { ...backgroundStats };
+}
+
 function cachedLinearGradient(ctx, key, x0, y0, x1, y1, stops) {
   const hit = gradientObjectCache.get(key);
   if (hit && hit.owner === ctx) return hit.gradient;
   const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
+  backgroundStats.gradientsCreated++;
+  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+  if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
+  gradientObjectCache.set(key, { owner: ctx, gradient });
+  return gradient;
+}
+
+function cachedRadialGradient(ctx, key, x, y, r0, r1, stops) {
+  const hit = gradientObjectCache.get(key);
+  if (hit && hit.owner === ctx) return hit.gradient;
+  const gradient = ctx.createRadialGradient(x, y, r0, x, y, r1);
+  backgroundStats.gradientsCreated++;
   for (const [offset, color] of stops) gradient.addColorStop(offset, color);
   if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
   gradientObjectCache.set(key, { owner: ctx, gradient });
@@ -101,26 +128,31 @@ export function drawFocusGlowCircle(ctx, cx, cy, radius, spread = 10) {
 }
 
 // Parte ESTÁTICA do fundo (gradientes + faixa diagonal). Os dots animados
-// ficam fora daqui e são desenhados por frame sobre o bitmap em cache.
+// ficam fora daqui e são desenhados por frame sobre o fundo.
+// v1.1.2: gradientes em cache (objetos reutilizados entre frames) para o
+// modo direto no Switch não criar gradiente novo a cada desenho.
 function paintStaticBackground(ctx, highQuality) {
   // Rich midnight obsidian gradient (no generic wireframe grid)
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, THEME.HEIGHT);
-  bgGrad.addColorStop(0, '#070B14');
-  bgGrad.addColorStop(0.55, '#05070D');
-  bgGrad.addColorStop(1, '#090D18');
+  const bgGrad = cachedLinearGradient(ctx, 'bg|main', 0, 0, 0, THEME.HEIGHT, [
+    [0, '#070B14'],
+    [0.55, '#05070D'],
+    [1, '#090D18'],
+  ]);
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
   // Subtle stage atmospheric lighting (Resistance Cyan Left / Spy Crimson Right)
-  const gLeft = ctx.createRadialGradient(160, 110, 20, 160, 110, 420);
-  gLeft.addColorStop(0, 'rgba(14, 165, 233, 0.13)');
-  gLeft.addColorStop(1, 'rgba(14, 165, 233, 0)');
+  const gLeft = cachedRadialGradient(ctx, 'bg|left', 160, 110, 20, 420, [
+    [0, 'rgba(14, 165, 233, 0.13)'],
+    [1, 'rgba(14, 165, 233, 0)'],
+  ]);
   ctx.fillStyle = gLeft;
   ctx.fillRect(0, 0, 620, 480);
 
-  const gRight = ctx.createRadialGradient(1120, 110, 20, 1120, 110, 420);
-  gRight.addColorStop(0, 'rgba(239, 68, 68, 0.13)');
-  gRight.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  const gRight = cachedRadialGradient(ctx, 'bg|right', 1120, 110, 20, 420, [
+    [0, 'rgba(239, 68, 68, 0.13)'],
+    [1, 'rgba(239, 68, 68, 0)'],
+  ]);
   ctx.fillStyle = gRight;
   ctx.fillRect(660, 0, 620, 480);
 
@@ -138,6 +170,23 @@ function paintStaticBackground(ctx, highQuality) {
 }
 
 const backgroundBitmapCache = new Map();
+
+// v1.1.2 (anti-vazamento no Switch): no console o fundo é pintado DIRETO
+// (gradientes em cache + fillRect), sem canvas offscreen de 1280x720 e sem
+// drawImage de tela cheia por frame. O log real da v1.1.1 mostrou o heap
+// nativo crescendo ~70 MiB por frame desenhado; a superfície offscreen e a
+// cópia de tela cheia são as maiores alocações nativas por frame e objetos
+// nativos mortos só são liberados quando o GC do V8 roda. No preview web o
+// bitmap pré-renderizado continua (rápido e sem esse problema).
+let backgroundDirectMode = false;
+
+export function setBackgroundDirectMode(enabled) {
+  backgroundDirectMode = !!enabled;
+}
+
+export function isBackgroundDirectMode() {
+  return backgroundDirectMode;
+}
 
 export function clearBackgroundCache() {
   backgroundBitmapCache.clear();
@@ -165,11 +214,25 @@ function createOffscreenCanvas(width, height) {
 }
 
 export function drawBackground(ctx, animator, highQuality = true) {
+  if (backgroundDirectMode) {
+    backgroundStats.directPaints++;
+    paintStaticBackground(ctx, highQuality);
+    if (highQuality && animator && animator.ambientDots) {
+      for (const dot of animator.ambientDots) {
+        ctx.fillStyle = dot.color;
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return;
+  }
   const cacheKey = `${THEME.WIDTH}x${THEME.HEIGHT}|${highQuality ? 'hq' : 'lq'}`;
   let bitmap = backgroundBitmapCache.get(cacheKey);
   if (bitmap === undefined) {
     bitmap = null;
     const offscreen = createOffscreenCanvas(THEME.WIDTH, THEME.HEIGHT);
+    if (offscreen) backgroundStats.offscreenCreated++;
     if (offscreen && typeof offscreen.getContext === 'function') {
       try {
         const offCtx = offscreen.getContext('2d');
@@ -188,14 +251,17 @@ export function drawBackground(ctx, animator, highQuality = true) {
 
   if (bitmap) {
     try {
+      backgroundStats.bitmapDraws++;
       ctx.drawImage(bitmap, 0, 0);
     } catch {
       // Plataforma aceitou criar o offscreen mas não desenhar dele:
       // invalida o cache e volta ao desenho direto, sem quebrar o frame.
       backgroundBitmapCache.set(cacheKey, null);
+      backgroundStats.directPaints++;
       paintStaticBackground(ctx, highQuality);
     }
   } else {
+    backgroundStats.directPaints++;
     paintStaticBackground(ctx, highQuality);
   }
 

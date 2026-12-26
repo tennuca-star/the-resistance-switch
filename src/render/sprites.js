@@ -17,6 +17,18 @@ export class SpriteBank {
   constructor() {
     this._images = new Map();
     this._loading = new Set();
+    this._vectorOnly = false;
+    this.stats = { imageDraws: 0, vectorDraws: 0 };
+  }
+
+  loadedCount() {
+    return this._images.size;
+  }
+
+  // Modo de emergência de memória (v1.1.2): só desenho vetorial, sem
+  // drawImage de PNG, para não alocar superfícies nativas novas.
+  setVectorOnly(enabled) {
+    this._vectorOnly = !!enabled;
   }
 
   loadAll(baseUrl = '', dataUrlMap = null) {
@@ -84,10 +96,12 @@ export class SpriteBank {
     const iy = Math.round(y);
     const isize = Math.max(1, Math.round(size));
     const img = this._images.get(key);
-    if (img && img.width > 0) {
+    if (!this._vectorOnly && img && img.width > 0) {
+      this.stats.imageDraws++;
       ctx.drawImage(img, ix, iy, isize, isize);
       return;
     }
+    this.stats.vectorDraws++;
     this._drawVectorFallback(ctx, key, ix + isize / 2, iy + isize / 2, isize * 0.44);
   }
 
