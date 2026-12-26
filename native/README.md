@@ -675,3 +675,15 @@ NACP 0.3.5, magic NRO0. Staging pronto. NÃO publicado.
 - **GitHub sempre tentado direto:** removido o bloqueio que impedia consultar o GitHub quando `1.1.1.1` não respondia; `tcpProbe` agora testa `1.1.1.1` e `8.8.8.8` apenas como diagnóstico.
 - **Touch no Modo Portátil (`SDL_FINGERDOWN`):** suporte opcional ao toque em menus, abas, configurações, elenco no Setup, cards na mesa, Pausa e modais de atualização — preservando o segurar `(A)` na revelação de papel para não vazar segredos.
 - **Pausa polida** com banner verde `PARTIDA SALVA AUTOMATICAMENTE` + documentação `docs/COLETANEA-BASE.md` para futuros jogos (Xadrez, Damas, Air Hockey, Tênis / 50 em 1).
+
+## v0.4.0 — Áudio nativo, retratos fictícios, temas, cronômetro e animações (26/12/2026)
+- **Áudio nativo PCM (`native/src/sound_fx.h`):** 11 efeitos sintetizados via SDL2 Audio (navegação, confirmação, voltar, convocação, embaralhamento, revelação, sucesso, sabotagem, vitória, derrota e tique do cronômetro), zero arquivos externos.
+- **10 retratos originais de agentes (`agent_0.png .. agent_9.png`):** avatares sci-fi/noir desenhados via `scripts/generate-agents.py` (42 KB no total), exibidos nos cards dos jogadores em 60 fps.
+- **4 temas visuais selecionáveis** em Configurações (`OLED Clássico`, `Ano Novo Dourado`, `Natal Festivo`, `Noite Neon`), salvos em `configuracoes.txt`.
+- **Cronômetro opcional de debate** em Configurações (`Desligado`, `2 min`, `3 min`, `5 min`), visível na convocação com alerta visual/sonoro nos últimos 10s e pausa/retomada em `(X)`.
+- **Clareza para iniciantes a 3 metros da TV:**
+  - Banner gigante **`TIME AZUL — RESISTÊNCIA`** / **`TIME VERMELHO — ESPIÃO`** no topo do card de revelação.
+  - **Animação de convocação:** card sobe suavemente (`convokeLift`), selo **`CONVOCADO`** em destaque, som `Sfx::Convoke` e vibração individual no controle do primo convocado (compatível com Joy-Con/Pro e controles Xbox).
+  - **Embaralhamento de cartas (`1.8s`):** antes de virar as cartas da missão, elas orbitam e se misturam na tela (`EMBARALHANDO CARTAS EM SEGREDO...`) com som e vibração, seguido de revelação cadenciada (`1.2s` por carta), esperando `(A)` ao final.
+- **Build:** `the-resistance-nativo.nro` **10.529.214 bytes**, NACP `0.4.0`, magic `NRO0`, SHA-256 `cc47aaa5fbd829b3c34818f0bf7e837af98bb8e5eb730444f6b83d685d1ef00d`.
+- **Testes:** `test_core` (2.290 verificações, 0 falhas), `test_manifest` (31 verificações, 0 falhas).
