@@ -13,7 +13,7 @@ Jogo de dedução social **The Resistance** (5 a 10 jogadores) feito para jogar 
 
 ## Só quero instalar no Switch
 
-1. Vá em **[Releases](../../releases/latest)** e baixe **`the-resistance-switch.nro`**.
+1. Abra a branch **[downloads](https://github.com/tennuca-star/the-resistance-switch/tree/downloads)**, clique em **`the-resistance-switch.nro`** e depois no botão **Download** (seta para baixo, canto direito).
 2. Copie para o cartão microSD em: `sdmc:/switch/the-resistance-switch.nro`
 3. No Switch, **segure `R` ao abrir qualquer jogo** → abre o Homebrew Menu → escolha **The Resistance**.
 
@@ -48,6 +48,7 @@ npm test
 npm run release:switch
 npm run update-server                           # no Switch: ATUALIZAÇÕES -> Verificar -> Instalar
 git add -A && git commit -m "feat: tema de Natal" && git push
+npm run publish:downloads                       # atualiza o .nro na branch downloads do GitHub
 ```
 
 ---

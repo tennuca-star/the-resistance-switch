@@ -33,5 +33,5 @@ npm run version:bump -- <patch|minor|major|X.Y.Z> "notas"
 
 ## Lançamento
 1. `npm run version:bump -- minor "descrição"` → `npm test` → `npm run release:switch`.
-2. Commit + push. Criar Release no GitHub (`gh release create vX.Y.Z the-resistance-switch.nro --notes "..."`).
+2. Commit + push na `main`. Depois `npm run publish:downloads` (publica o `.nro` na branch `downloads`, sempre com 1 commit só). Também pode anexar o `.nro` numa Release do GitHub se o ambiente permitir upload.
 3. No Switch: aba **ATUALIZAÇÕES** com `npm run update-server` rodando no PC, ou copiar o `.nro` para `sdmc:/switch/`.

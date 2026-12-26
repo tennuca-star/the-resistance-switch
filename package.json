@@ -21,9 +21,14 @@
     "release:switch": "npm run sprites && npm run build:switch && npm run nro:fat",
     "update-server": "node scripts/pc-update-server.mjs",
     "version:bump": "node scripts/bump-version.mjs",
-    "nsp": "npx nxjs-nsp"
+    "nsp": "npx nxjs-nsp",
+    "publish:downloads": "bash scripts/publish-downloads.sh"
   },
   "devDependencies": {
     "@nx.js/nro": "^1.0.0-beta.8"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tennuca-star/the-resistance-switch.git"
   }
 }
