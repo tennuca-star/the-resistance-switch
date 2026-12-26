@@ -36,7 +36,20 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "stb_image.h"
 
 static const int W = 1280, H = 720;
-static const char* kVersion = "0.3.6";
+static const char* kVersion = "0.3.7";
+
+// v0.3.7: Touch opcional no modo portatil (SDL_FINGERDOWN -> hit-test reverso,
+// respeitando modais/overlays e nunca furando o segurar (A) de segredos).
+enum HitKind {
+    HIT_BLOCK = 0, HIT_TITLE_ITEM, HIT_RULES_TAB, HIT_CONFIG_ITEM,
+    HIT_SETUP_ITEM, HIT_GRID_CARD, HIT_PAUSE_ITEM,
+    HIT_MODAL_A, HIT_MODAL_B, HIT_BACK, HIT_ADVANCE, HIT_HISTORY,
+};
+struct TouchHit { int x, y, w, h; int kind; int arg; };
+static std::vector<TouchHit> g_hits;
+static void addHit(int x, int y, int w, int h, int kind, int arg = 0) {
+    g_hits.push_back({x, y, w, h, kind, arg});
+}
 
 // ---------- cores do tema aprovado (v1.1.7 OLED) ----------
 struct Color { Uint8 r, g, b, a = 255; };
@@ -803,6 +816,7 @@ static void drawTitle(double t) {
         if (items[i].big)
             drawText(g_fontBody, items[i].sub, 19, C_TEXT2, tx, y + (hero ? 82 : 68));
         if (f) drawButtonCross(bx + w - 52, y + h / 2, 'A', 15);
+        addHit(bx, y, w, h, HIT_TITLE_ITEM, i);
         y += h + (items.size() > 6 ? 9 : 11);
     }
     drawFooter({{"D-Pad", "Escolher"}, {"A", "Confirmar"}, {"+", "Sair"}});
@@ -823,13 +837,14 @@ static void drawPadIcon(int cx, int cy, int scale, Color c, bool pair) {
     if (pair) drawText(g_fontBodyBold, "x2", 16, c, cx + w / 2 + 16, cy);
 }
 static void drawRules() {
-    drawPanelShell("Regras e configurações", "L e R trocam de aba. B volta.");
+    drawPanelShell("Regras e configurações", "L e R trocam de aba. B volta. (Touch funciona no portátil!)");
     const char* tabs[4] = {"REGRAS", "PAPÉIS", "CONTROLES", "CONFIGURAÇÕES"};
     for (int i = 0; i < 4; i++) {
         int tw = 262, tx = 96 + i * (tw + 14), ty = 146;
         bool active = g_rulesTab == i;
         roundedRect(tx, ty, tw, 48, 12, active ? C_RES : C_TAB, active ? C_RES : C_LINE, 1);
         drawText(g_fontDisplay, tabs[i], 19, active ? C_DARK : C_TEXT2, tx + tw / 2, ty + 25, 1);
+        addHit(tx, ty, tw, 48, HIT_RULES_TAB, i);
     }
     int bx = 96, by = 214, bw = 1088;
     if (g_rulesTab == 0) {
@@ -864,11 +879,11 @@ static void drawRules() {
     } else if (g_rulesTab == 2) {
         struct R { const char* k; const char* d; };
         R rows[5] = {
-            {"D-Pad / Analógico", "Navegar e escolher"},
+            {"D-Pad / Analógico", "Navegar e escolher (toque na tela funciona no portátil)"},
             {"A", "Confirmar (botão da direita). Segurar revela seu papel"},
-            {"B", "Voltar (botão de baixo), rejeitar ou sabotar"},
-            {"(+) / (-)", "Confirmar equipe  •  Pausar e salvar"},
-            {"L / R", "Trocar de aba"},
+            {"B", "Voltar (botão de baixo) ou rejeitar voto"},
+            {"(+) / (-) / Y", "Confirmar equipe  •  Pausar e salvar  •  Histórico (Y)"},
+            {"L / R", "Trocar de aba e páginas do histórico"},
         };
         for (int i = 0; i < 5; i++) {
             int ry = by + i * 62;
@@ -878,11 +893,11 @@ static void drawRules() {
             else if (std::string(rows[i].k) == "L / R") drawShoulderIcon(bx + 56, ry + 26, "L/R");
             else if (std::string(rows[i].k).rfind("D-Pad", 0) == 0) drawDpadIcon(bx + 56, ry + 26);
             else drawText(g_fontDisplay, rows[i].k, 21, C_FOCUS, bx + 26, ry + 27);
-            drawText(g_fontBody, rows[i].d, 20, C_TEXT, bx + 430, ry + 27);
+            drawText(g_fontBody, rows[i].d, 19, C_TEXT, bx + 380, ry + 27);
         }
         int ry = by + 5 * 62 + 6;
         roundedRect(bx, ry, bw, 92, 12, hex(0x14102A), hex(0xA855F7), 2);
-        drawText(g_fontDisplay, "Vibração conta seu time", 24, hex(0xC084FC), bx + 26, ry + 28);
+        drawText(g_fontDisplay, "Vibração conta seu time (individual por controle!)", 24, hex(0xC084FC), bx + 26, ry + 28);
         drawText(g_fontBody, "1 pulso curto = azul  •  1 pulso forte = vermelho  •  2 pulsos = papel especial",
                  20, C_TEXT, bx + 26, ry + 64);
     } else {
@@ -900,8 +915,10 @@ static void drawRules() {
             int vw = textWidth(g_fontBodyBold, values[i], 19) + 40;
             roundedRect(bx + bw - 96 - vw, ry + 20, vw, 40, 20, C_PANEL, C_LINE, 1);
             drawText(g_fontBodyBold, values[i], 19, C_TEXT, bx + bw - 96 - vw / 2, ry + 41, 1);
+            addHit(bx + 60, ry, bw - 120, 80, HIT_CONFIG_ITEM, i);
         }
     }
+    addHit(64, 644, 1152, 40, HIT_BACK, 0);
     drawFooter({{"L/R", "Trocar aba"}, {"D-Pad", "Navegar"}, {"A", "Selecionar"}, {"B", "Voltar"}});
 }
 static void drawNet() {
@@ -919,6 +936,7 @@ static void drawNet() {
         else if (line.find("instala-pendente") != std::string::npos) col = C_FOCUS;
         drawText(g_fontBody, line, 17, col, 96, y);
     }
+    addHit(64, 644, 1152, 40, HIT_BACK, 0);
     drawFooter({{"B", "Voltar"}});
 }
 // ---------- SETUP ----------
@@ -937,9 +955,11 @@ static void drawSetup() {
         if (f) focusGlow(x, y, w, h, 12);
         roundedRect(x, y, w, h, 12, g_sel[i] ? hex(0x12314A) : C_CARD,
                     f ? C_FOCUS : (g_sel[i] ? C_RES : C_LINE), f ? 3 : (g_sel[i] ? 2 : 1));
+        if (g_sel[i]) fillCircle(x + 14, y + 14, 5, C_AVATAR[i % 10]);
         drawText(g_fontBodyBold, game::kFamilyRoster[i], 19, g_sel[i] ? C_TEXT : C_MUTED, x + w / 2, y + 28, 1);
         if (g_sel[i]) drawText(g_fontBody, g_botFlag[i] ? "BOT" : "humano", 15,
                                g_botFlag[i] ? C_AMBER : C_GREEN, x + w / 2, y + 54, 1);
+        addHit(x, y, w, h, HIT_SETUP_ITEM, i);
     }
     // opcoes
     struct Opt { std::string label; std::string value; bool on; };
@@ -963,7 +983,9 @@ static void drawSetup() {
         drawText(g_fontDisplay, opts[i].label, start ? 24 : 20,
                  start ? C_DARK : (f ? C_FOCUS : C_TEXT), x + (start ? w / 2 : 20), y + h / 2 + 1, start ? 1 : 0);
         if (!start) drawText(g_fontBodyBold, opts[i].value, 19, opts[i].on ? C_GREEN : C_MUTED, x + w - 20, y + h / 2 + 1, 2);
+        addHit(x, y, w, h, HIT_SETUP_ITEM, idx);
     }
+    addHit(64, 644, 1152, 40, HIT_BACK, 0);
     drawFooter({{"D-Pad", "Navegar"}, {"A", "Entrar/sair"}, {"X", "Bot sim/não"}, {"B", "Voltar"}});
 }
 
@@ -1077,6 +1099,7 @@ static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color mark
         } else if (showVoteStatus) {
             drawText(g_fontBody, "aguardando...", 13, C_MUTED, cx, y + 177, 1);
         }
+        addHit(x, y, w, h, HIT_GRID_CARD, i);
     }
 }
 static void drawCurtain(const std::string& who, const std::string& hint, double holdProgress = -1.0) {
@@ -1388,20 +1411,26 @@ static void drawGame(double t) {
     drawFooter({{"-", "Pausar"}});
 }
 static void drawPause() {
-    setColor({3, 5, 10, 220}); SDL_Rect full{0, 0, W, H}; SDL_RenderFillRect(g_ren, &full);
-    roundedRect(390, 170, 500, 380, 20, C_PANEL, C_FOCUS, 2);
-    drawText(g_fontDisplay, "Pausa", 38, C_TEXT, W / 2, 232, 1);
+    addHit(0, 0, W, H, HIT_BLOCK, 0);
+    setColor({3, 5, 10, 224}); SDL_Rect full{0, 0, W, H}; SDL_RenderFillRect(g_ren, &full);
+    roundedRect(360, 146, 560, 428, 20, C_PANEL, C_FOCUS, 2);
+    drawText(g_fontDisplay, "PAUSA", 38, C_TEXT, W / 2, 196, 1);
+    roundedRect(408, 228, 464, 34, 10, hex(0x14532D), C_GREEN, 1);
+    drawText(g_fontBodyBold, "PARTIDA SALVA AUTOMATICAMENTE", 15, hex(0xDCFCE7), W / 2, 246, 1);
     const char* items[3] = {"Continuar jogando", "Regras e configurações", "Salvar e ir ao menu"};
     for (int i = 0; i < 3; i++) {
-        int y = 286 + i * 78;
+        int y = 286 + i * 82;
         bool f = g_pauseFocus == i;
-        roundedRect(440, y, 400, 62, 12, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : C_LINE, f ? 3 : 1);
-        drawText(g_fontDisplay, items[i], 23, f ? C_FOCUS : C_TEXT, W / 2, y + 32, 1);
+        if (f) focusGlow(420, y, 440, 64, 12);
+        roundedRect(420, y, 440, 64, 12, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : C_LINE, f ? 3 : 1);
+        drawText(g_fontDisplay, items[i], 23, f ? C_FOCUS : C_TEXT, W / 2, y + 33, 1);
+        addHit(420, y, 440, 64, HIT_PAUSE_ITEM, i);
     }
 }
 
-// ---------- modais de atualizacao (mantidos da 0.2.4) ----------
+// ---------- modais de atualizacao (mantidos da 0.2.4 + Touch) ----------
 static void drawModalShell(Color accent) {
+    addHit(0, 0, W, H, HIT_BLOCK, 0);
     SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_BLEND);
     setColor({3, 5, 10, 224}); SDL_Rect full{0, 0, W, H}; SDL_RenderFillRect(g_ren, &full);
     roundedRect(280, 210, 720, 300, 20, C_PANEL, accent, 2);
@@ -1414,6 +1443,7 @@ static void drawModalButton(int x, int y, int w, const std::string& label, bool 
     int startX = x + (w - tw - (letter ? 66 : 0)) / 2;
     if (letter) drawButtonCross(startX + 26, y + 30, letter, 13, primary ? C_DARK : C_FOCUS);
     drawText(g_fontDisplay, text, 22, primary ? C_DARK : C_TEXT, startX + (letter ? 66 : 0), y + 31);
+    addHit(x, y, w, 60, letter == 'B' ? HIT_MODAL_B : HIT_MODAL_A, 0);
 }
 static void drawInstalling(double t) {
     drawModalShell(C_FOCUS);
@@ -1675,9 +1705,32 @@ int main(int argc, char* argv[]) {
     double lastHeartbeat = 0, fpsWindowStart = elapsedSec(); long fpsWindowFrames = 0; double fps = 0;
 
     while (appletMainLoop() && running) {
+        u64 touchDown = 0;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
+            else if (ev.type == SDL_FINGERDOWN) {
+                int tx = int(ev.tfinger.x * W);
+                int ty = int(ev.tfinger.y * H);
+                for (int i = int(g_hits.size()) - 1; i >= 0; i--) {
+                    const auto& hb = g_hits[i];
+                    if (tx >= hb.x && tx <= hb.x + hb.w && ty >= hb.y && ty <= hb.y + hb.h) {
+                        if (hb.kind == HIT_BLOCK) break;
+                        if (hb.kind == HIT_TITLE_ITEM) { g_titleFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_RULES_TAB) { g_rulesTab = hb.arg; }
+                        else if (hb.kind == HIT_CONFIG_ITEM) { g_configFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_SETUP_ITEM) { g_setupFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_GRID_CARD) { g_gridFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_PAUSE_ITEM) { g_pauseFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_MODAL_A) { touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_MODAL_B) { touchDown |= HidNpadButton_B; }
+                        else if (hb.kind == HIT_BACK) { touchDown |= HidNpadButton_B; }
+                        else if (hb.kind == HIT_ADVANCE) { touchDown |= HidNpadButton_Plus; }
+                        else if (hb.kind == HIT_HISTORY) { touchDown |= HidNpadButton_Y; }
+                        break;
+                    }
+                }
+            }
         }
         double nowSec = elapsedSec();
         double dt = std::min(0.05, std::max(0.0, nowSec - lastFrameSec));
@@ -1686,7 +1739,7 @@ int main(int argc, char* argv[]) {
 
         for (int i = 0; i < 8; i++) padUpdate(&pads[i]);
         g_vib.update();
-        u64 down = padGetButtonsDown(&pad);
+        u64 down = padGetButtonsDown(&pad) | touchDown;
         u64 held = padGetButtons(&pad);
         if (down) g_clicks++;
         using namespace game;
@@ -1958,6 +2011,7 @@ int main(int argc, char* argv[]) {
             }
         }
 
+        g_hits.clear();
         drawBackdrop();
         double t = elapsedSec();
         if (g_screen == SCR_TITLE) drawTitle(t);

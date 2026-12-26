@@ -288,39 +288,20 @@ static void nifmDiag(Diag& diag) {
                 " dns1=" + g_sysDns1 + " dns2=" + g_sysDns2 + "\n";
     }
 }
-static bool nifmUp(Diag& diag, bool submitRequest) {
-    // v0.2.0: chamado a cada tentativa do retry. nifmInitialize so na
-    // primeira vez; o PEDIDO e sempre novo (fecha o anterior, submete
-    // outro e mantem aberto) -- re-pedir a conexao e o que pode acordar
-    // uma rede que nasceu morta nesta abertura.
+static bool nifmUp(Diag& diag, bool /*submitRequest*/) {
+    // v0.3.7: NUNCA chamar nifmCreateRequest/nifmRequestSubmit no Atmosphere!
+    // Submeter um NifmRequest aciona a checagem oficial da Nintendo
+    // (ctest.cdn.nintendo.net), bloqueada pelo DNS MITM/anti-ban do Switch
+    // desbloqueado, e fechar o pedido derruba o Wi-Fi ao sair (exigindo modo
+    // aviao). Usamos nifm apenas para LEITURA passiva (sinal/IP/DNS) e
+    // socketInitializeDefault() puro na main, igual Sphaira e OQB Updater.
     if (!g_nifmUp) {
         Result rc = nifmInitialize(NifmServiceType_User);
-        diag += "rede: nifmInitialize rc=0x" + std::to_string((unsigned)rc) + "\n";
-        if (R_FAILED(rc)) return false;
+        diag += "rede: nifmInitialize (leitura passiva) rc=0x" + std::to_string((unsigned)rc) + "\n";
+        if (R_FAILED(rc)) return true; // nao bloqueia o socket mesmo se nifm falhar
         g_nifmUp = true;
     }
-    if (g_nifmReqOpen) { nifmRequestClose(&g_nifmReq); g_nifmReqOpen = false; }
     nifmDiag(diag);
-    if (submitRequest) {
-        // Pedido MANTIDO ABERTO ate netExit: fechar antes de usar a rede
-        // (v0.1.4) pode liberar a conexao e derrubar o link (ENETDOWN).
-        Result rc = nifmCreateRequest(&g_nifmReq, true);
-        if (R_SUCCEEDED(rc)) {
-            g_nifmReqOpen = true;
-            Result rs = nifmRequestSubmit(&g_nifmReq);
-            diag += "rede: pedido nifm submit rc=0x" + std::to_string((unsigned)rs) + " (mantido aberto)\n";
-            for (int i = 0; i < 16; i++) {
-                NifmRequestState st2;
-                if (R_SUCCEEDED(nifmGetRequestState(&g_nifmReq, &st2)) &&
-                    st2 == NifmRequestState_Available) break;
-                svcSleepThread(250000000ULL);
-            }
-            diag += "rede: pedido nifm resultado rc=0x" +
-                    std::to_string((unsigned)nifmGetResult(&g_nifmReq)) + "\n";
-        } else {
-            diag += "rede: nifmCreateRequest rc=0x" + std::to_string((unsigned)rc) + "\n";
-        }
-    }
     return true;
 }
 static bool socketUp(Diag& diag, int variant) {
@@ -345,16 +326,9 @@ static bool socketUp(Diag& diag, int variant) {
 static bool netInit(Diag& diag) {
     static bool variantLoaded = false;
     if (!variantLoaded) { variantLoad(); variantLoaded = true; }
-    diag += std::string("rede: variante ") + variantName(g_variant) +
-            (g_variantLocked ? " (travada: ja funcionou)" : " (teste automatico)") + "\n";
-    bool ok = socketUp(diag, g_variant); // ja inicializado na main (v0.1.9)
-    if (ok) {
-        switch (g_variant) {
-            case 1: ok = nifmUp(diag, false); break;
-            case 2: case 3: ok = nifmUp(diag, true); break;
-            default: break; // 0/4/5: sem nifm (oficial)
-        }
-    }
+    diag += "rede: modo estavel v0.3.7 (socket puro na main + nifm leitura passiva)\n";
+    bool ok = socketUp(diag, 0);
+    if (ok) nifmUp(diag, false);
     return ok;
 }
 static void netExit() {
@@ -363,9 +337,9 @@ static void netExit() {
     // v0.1.7: socket fica de pe p/ vida do processo (main); socketExit
     // so no updateNetShutdown, nao entre verificacao e download.
 }
-// Teste TCP cru p/ IP literal (sem DNS/TLS): separa "IP morto" de resto.
+// Teste TCP cru p/ IP literal (sem DNS/TLS): testa 1.1.1.1 e fallback 8.8.8.8.
 static double nowSecFwd();
-static bool tcpProbe(Diag& diag) {
+static bool tcpProbeIp(const char* ip, Diag& diag) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         diag += "rede: TCP-probe socket falhou errno=" + std::to_string(errno) +
@@ -375,7 +349,7 @@ static bool tcpProbe(Diag& diag) {
     int flags = fcntl(fd, F_GETFL, 0);
     fcntl(fd, F_SETFL, flags | O_NONBLOCK);
     sockaddr_in dst{}; dst.sin_family = AF_INET; dst.sin_port = htons(443);
-    inet_pton(AF_INET, "1.1.1.1", &dst.sin_addr);
+    inet_pton(AF_INET, ip, &dst.sin_addr);
     double t0 = nowSecFwd();
     int r = connect(fd, (sockaddr*)&dst, sizeof(dst));
     bool ok = false; int err = errno;
@@ -390,12 +364,15 @@ static bool tcpProbe(Diag& diag) {
         } else err = ETIMEDOUT;
     }
     char line[256];
-    snprintf(line, sizeof(line), "rede: TCP-probe 1.1.1.1:443 %s errno=%d socketResult=0x%x em %.2fs\n",
-             ok ? "OK" : "FALHOU", ok ? 0 : err,
+    snprintf(line, sizeof(line), "rede: TCP-probe %s:443 %s errno=%d socketResult=0x%x em %.2fs\n",
+             ip, ok ? "OK" : "FALHOU", ok ? 0 : err,
              (unsigned)socketGetLastResult(), nowSecFwd() - t0);
     diag += line;
     close(fd);
     return ok;
+}
+static bool tcpProbe(Diag& diag) {
+    return tcpProbeIp("1.1.1.1", diag) || tcpProbeIp("8.8.8.8", diag);
 }
 // Resultado da variante: funcionou -> trava; falhou -> proxima abertura
 // tenta a seguinte (dono so abre/fecha, sem copiar arquivo nem mandar log).
@@ -431,7 +408,7 @@ static void __attribute__((unused)) dnsProbe(const char* host, Diag& diag) {
 }
 static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.6");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.7");
     curl_easy_setopt(curl, CURLOPT_CAINFO, "romfs:/cacert.pem");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
@@ -643,7 +620,7 @@ static bool lanUrlAllowed(const std::string& url) {
 }
 static void curlCommonLan(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.6");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.7");
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTP);
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTP);
@@ -723,7 +700,7 @@ static std::string lanDiscover(Diag& diag, bool verbose = true) {
         diag += "rede: descoberta LAN SO_BROADCAST rc=" + std::to_string(soRc) +
                 " errno=" + std::to_string(soErr) + " bind rc=" + std::to_string(bindRc) +
                 " errno=" + std::to_string(bindErr) + "\n";
-    const char* msg = "RESISTANCE-DISCOVER 1 v0.3.6";
+    const char* msg = "RESISTANCE-DISCOVER 1 v0.3.7";
     std::vector<std::string> targets = {"255.255.255.255"};
     if (!g_broadcast.empty() && g_broadcast != "255.255.255.255" && g_broadcast != "0.0.0.0")
         targets.push_back(g_broadcast);
@@ -965,9 +942,10 @@ static void checkWorker() {
         g_probeOk = tcpProbe(diag);
         probeFailsInRow = g_probeOk ? 0 : probeFailsInRow + 1;
         std::string via;
-        if (!manifestOk && g_probeOk && !g_netStop.load()) {
-            manifestOk = fetchManifestGitHub(r, diag); // GitHub direto primeiro
-            if (manifestOk) via = "GitHub direto";
+        // v0.3.7: sempre tenta GitHub direto mesmo se 1.1.1.1/8.8.8.8 falharem no roteador
+        if (!manifestOk && !g_netStop.load()) {
+            manifestOk = fetchManifestGitHub(r, diag); // GitHub API + raw primeiro
+            if (manifestOk) { via = "GitHub direto"; g_probeOk = true; probeFailsInRow = 0; }
         }
         if (!manifestOk && !g_netStop.load()) {
 setStatus(g_probeOk ? "GitHub sem responder" : "Sem rede", g_probeOk ? 2 : 3);

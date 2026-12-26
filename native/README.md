@@ -669,3 +669,9 @@ NACP 0.3.5, magic NRO0. Staging pronto. NÃO publicado.
   - Vibração individual no controle do primo escalado pelo Líder e nos votos simultâneos.
   - Botão "Testar vibração" agora dispara os 3 sinais reais em sequência (`VibPattern::DemoAll`: curto → forte → 2 pulsos).
 - Build `10.407.798` bytes (`9,93 MB`), SHA-256 `51690557e565ff727a8463529c602e6f8218333d63d50786a2f7afa19e78c020`, NACP `0.3.6`, magic `NRO0`, `test_core` 2290/0, `test_manifest` 31/0.
+
+## v0.3.7 — causa raiz do Wi-Fi no Atmosphère corrigida + Touch portátil + publicação automática (26/12/2026)
+- **Rede estável sem precisar de Modo Avião:** removido `nifmCreateRequest`/`nifmRequestSubmit`/`nifmRequestClose` (acionava `ctest.cdn.nintendo.net` bloqueado pelo anti-ban do Atmosphère e derrubava o Wi-Fi ao sair). Agora usa `socketInitializeDefault()` puro na `main()` + `nifm` só leitura passiva, igual Sphaira e OQB Updater.
+- **GitHub sempre tentado direto:** removido o bloqueio que impedia consultar o GitHub quando `1.1.1.1` não respondia; `tcpProbe` agora testa `1.1.1.1` e `8.8.8.8` apenas como diagnóstico.
+- **Touch no Modo Portátil (`SDL_FINGERDOWN`):** suporte opcional ao toque em menus, abas, configurações, elenco no Setup, cards na mesa, Pausa e modais de atualização — preservando o segurar `(A)` na revelação de papel para não vazar segredos.
+- **Pausa polida** com banner verde `PARTIDA SALVA AUTOMATICAMENTE` + documentação `docs/COLETANEA-BASE.md` para futuros jogos (Xadrez, Damas, Air Hockey, Tênis / 50 em 1).
