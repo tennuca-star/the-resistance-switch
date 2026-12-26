@@ -69,6 +69,11 @@ export class ResistanceApp {
     // completo (cada desenho completo acumulava dezenas de MiB).
     this._screenCacheEnabled = false;
     this._screenCacheMax = 6;
+    // v1.1.5: bitmaps do cache em meia resolucao (640x360, 1/4 da
+    // superficie) e pool maior — navegar entre muitos estados nao
+    // pode custar um redesenho completo a cada clique.
+    this._screenCacheScale = 1;
+    this._prewarmedScenes = [];
     this._screenCache = new Map();
     this._screenCacheStats = { hits: 0, misses: 0, bypass: 0, drawImages: 0, fullRenders: 0 };
     this._sceneKeyCache = null;
@@ -1515,10 +1520,54 @@ export class ResistanceApp {
     return `${this._sceneKey()}|anim=${animStep}`;
   }
 
-  setScreenCacheEnabled(enabled, maxEntries = 6) {
+  setScreenCacheEnabled(enabled, maxEntries = 6, scale = 1) {
     this._screenCacheEnabled = !!enabled;
     this._screenCacheMax = Math.max(1, maxEntries | 0);
+    this._screenCacheScale = scale > 0 && scale <= 1 ? scale : 1;
     if (!enabled) this._screenCache.clear();
+  }
+
+  // Loading (v1.1.5): pre-renderiza os estados frequentes do menu uma
+  // unica vez, na abertura, para navegar depois ser so hit de cache
+  // (1 drawImage em meia resolucao), sem acumular a cada clique.
+  // Restaura foco/overlay ao estado original ao terminar.
+  prewarmCommonScenes() {
+    if (!this._screenCacheEnabled) return [];
+    const savedFocus = this.ui.titleFocus;
+    const savedOverlay = this.overlay;
+    const savedRulesTab = this.ui.rulesTab;
+    const prepared = [];
+    const dummyCtx = {
+      drawImage() {}, save() {}, restore() {}, scale() {},
+      fillRect() {}, fillText() {},
+      set fillStyle(_v) {}, set textAlign(_v) {}, set textBaseline(_v) {},
+      set font(_v) {},
+    };
+    try {
+      for (let focus = 0; focus < 5; focus++) {
+        this.overlay = null;
+        this.ui.titleFocus = focus;
+        this._invalidateFrameKey();
+        this._renderCached(dummyCtx, null, null);
+        prepared.push(`title-foco-${focus}`);
+      }
+      this.overlay = 'RULES';
+      for (let tab = 0; tab < 3; tab++) {
+        this.ui.rulesTab = tab;
+        this._invalidateFrameKey();
+        this._renderCached(dummyCtx, null, null);
+        prepared.push(`regras-aba-${tab}`);
+      }
+    } catch {
+      // Preparo e otimizacao: se falhar, navega desenhando na hora.
+    } finally {
+      this.ui.titleFocus = savedFocus;
+      this.overlay = savedOverlay;
+      this.ui.rulesTab = savedRulesTab;
+      this._invalidateFrameKey();
+    }
+    this._prewarmedScenes = prepared;
+    return prepared;
   }
 
   getScreenCacheStats() {
@@ -1543,7 +1592,7 @@ export class ResistanceApp {
       spritesLoaded: this.sprites && typeof this.sprites.loadedCount === 'function'
         ? this.sprites.loadedCount()
         : 0,
-      cache: `hit=${cache.hits},miss=${cache.misses},drawImg=${cache.drawImages},completo=${cache.fullRenders},tam=${cache.size}`,
+      cache: `hit=${cache.hits},miss=${cache.misses},drawImg=${cache.drawImages},completo=${cache.fullRenders},tam=${cache.size},escala=${this._screenCacheScale},preparo=${this._prewarmedScenes.length}`,
     };
   }
 
@@ -1661,7 +1710,10 @@ export class ResistanceApp {
     }
     if (typeof OffscreenCanvas === 'undefined') return null;
     try {
-      return new OffscreenCanvas(THEME.WIDTH, THEME.HEIGHT);
+      return new OffscreenCanvas(
+        Math.round(THEME.WIDTH * this._screenCacheScale),
+        Math.round(THEME.HEIGHT * this._screenCacheScale),
+      );
     } catch {
       return null;
     }
@@ -1699,7 +1751,7 @@ export class ResistanceApp {
         this._screenCache.set(key, entry); // LRU: vira o mais recente
         this._screenCacheStats.hits++;
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(entry.canvas, 0, 0);
+        ctx.drawImage(entry.canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = entry.hitBoxes.slice();
         if (onLayer) onLayer('cache-hit');
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
@@ -1712,11 +1764,17 @@ export class ResistanceApp {
         : null;
       if (canvas && offCtx) {
         this._screenCacheStats.misses++;
-        this._renderScene(offCtx, hooks, false);
+        if (this._screenCacheScale !== 1 && typeof offCtx.scale === 'function') {
+          offCtx.save();
+          offCtx.scale(this._screenCacheScale, this._screenCacheScale);
+          try { this._renderScene(offCtx, hooks, false); } finally { offCtx.restore(); }
+        } else {
+          this._renderScene(offCtx, hooks, false);
+        }
         const hitBoxes = this._hitBoxes.slice();
         this._screenCache.set(key, { canvas, hitBoxes });
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(canvas, 0, 0);
+        ctx.drawImage(canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = hitBoxes.slice();
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
         return true;

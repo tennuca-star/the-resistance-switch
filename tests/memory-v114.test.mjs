@@ -215,7 +215,7 @@ test('v114 diag: cabecalho e linha citam cache/economico e delta por desenho', (
 test('v114 entry: liga cache+economico e loga delta por desenho/camada', () => {
   const entry = readRoot('src/platform/switch-entry.js');
   assert.match(entry, /setEconomyRenderMode\(true\)/);
-  assert.match(entry, /setScreenCacheEnabled\(true\)/);
+  assert.match(entry, /setScreenCacheEnabled\(true/);
   assert.match(entry, /desenho#/);
   assert.match(entry, /camadas/);
   assert.match(entry, /onLayer/);

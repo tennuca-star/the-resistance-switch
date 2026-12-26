@@ -82,7 +82,7 @@ export function formatDiagHeader({ version, docked, nroPath, screenWidth, screen
     '[the-resistance] diagnostico automatico',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
     `nro=${nroPath || 'desconhecido'}`,
-    'renderer=cpu jit=off gc=exposto fundo=chapado heap_limit=128MiB cache de telas economico (v1.1.4 anti-acumulo)',
+    'renderer=cpu jit=off gc=exposto fundo=chapado heap_limit=128MiB cache de telas meia-resolucao + loading/cache versionado (v1.1.5)',
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }

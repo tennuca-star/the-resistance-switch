@@ -5455,7 +5455,7 @@ function formatDiagHeader({ version, docked, nroPath, screenWidth, screenHeight 
     '[the-resistance] diagnostico automatico',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
     `nro=${nroPath || 'desconhecido'}`,
-    'renderer=cpu jit=off gc=exposto fundo=chapado heap_limit=128MiB cache de telas economico (v1.1.4 anti-acumulo)',
+    'renderer=cpu jit=off gc=exposto fundo=chapado heap_limit=128MiB cache de telas meia-resolucao + loading/cache versionado (v1.1.5)',
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }
@@ -5649,8 +5649,86 @@ class DiagnosticLog {
 }
 
 
+// === src/platform/cache-store.js ===
+// Cache versionado do jogo no cartão SD (v1.1.5, pedido do dono:
+// "pasta dentro da pasta switch, tipo cache/shader cache, limpa e
+// rápida"). Layout:
+//   sdmc:/switch/the-resistance/cache/v<versão>/manifest.json
+// A pasta é por versão: atualizou o jogo ou trocou o tema, a versão
+// muda e o cache antigo é invalidado (manifest novo, sem reaproveitar
+// nada velho). O conteúdo é pequeno (manifest de poucos KB); as telas
+// pré-renderizadas vivem na RAM em bitmaps de meia resolução — o SD
+// guarda o registro do que foi preparado, não imagens pesadas.
+// Tudo best-effort: se o SD falhar, o jogo abre do mesmo jeito.
+
+const CACHE_BASE_DIR = 'sdmc:/switch/the-resistance/cache';
+const CACHE_FORMAT = 1;
+
+function cacheDirForVersion(version) {
+  const safe = String(version || '0.0.0').replace(/[^0-9A-Za-z.-]/g, '_');
+  return `${CACHE_BASE_DIR}/v${safe}`;
+}
+
+function buildCacheManifest({ version, theme = 'padrao', prewarmed = [], scale = 0.5 } = {}) {
+  return {
+    format: CACHE_FORMAT,
+    version: String(version || ''),
+    theme: String(theme || 'padrao'),
+    scale,
+    prewarmed: Array.isArray(prewarmed) ? prewarmed.slice(0, 32) : [],
+  };
+}
+
+// Manifest válido só se for exatamente desta versão/tema/formato.
+// Qualquer divergência = cache invalidado (atualização ou tema novo).
+function isCacheManifestValid(manifest, { version, theme = 'padrao' } = {}) {
+  return !!manifest
+    && manifest.format === CACHE_FORMAT
+    && manifest.version === String(version || '')
+    && manifest.theme === String(theme || 'padrao');
+}
+
+// Garante a pasta do cache e o manifest desta versão. fs injetável
+// ({mkdirSync?, writeFileSync, readFileSync?}) para testar sem SD.
+// Retorna {dir, reused} — reused=true se já existia manifest válido
+// (segunda abertura: loading pode pular a preparação pesada).
+function ensureVersionedCache(fs, { version, theme = 'padrao', prewarmed = [], scale = 0.5 } = {}) {
+  const dir = cacheDirForVersion(version);
+  const manifestPath = `${dir}/manifest.json`;
+  let reused = false;
+  try {
+    if (fs && typeof fs.readFileSync === 'function') {
+      const raw = fs.readFileSync(manifestPath);
+      if (raw) {
+        const text = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+        reused = isCacheManifestValid(JSON.parse(text), { version, theme });
+      }
+    }
+  } catch {
+    reused = false;
+  }
+  try {
+    if (fs && typeof fs.mkdirSync === 'function') {
+      // Cria nível a nível; pasta já existente não é erro para nós.
+      for (const part of ['sdmc:/switch/the-resistance', CACHE_BASE_DIR, dir]) {
+        try { fs.mkdirSync(part); } catch { /* já existe */ }
+      }
+    }
+    if (fs && typeof fs.writeFileSync === 'function') {
+      fs.writeFileSync(
+        manifestPath,
+        JSON.stringify(buildCacheManifest({ version, theme, prewarmed, scale })),
+      );
+    }
+  } catch {
+    // SD somente-leitura/cheio: cache é otimização, nunca trava o boot.
+  }
+  return { dir, manifestPath, reused };
+}
+
+
 // === src/platform/updater.js ===
-const APP_VERSION = '1.1.4';
+const APP_VERSION = '1.1.5';
 const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -6080,6 +6158,11 @@ class ResistanceApp {
     // completo (cada desenho completo acumulava dezenas de MiB).
     this._screenCacheEnabled = false;
     this._screenCacheMax = 6;
+    // v1.1.5: bitmaps do cache em meia resolucao (640x360, 1/4 da
+    // superficie) e pool maior — navegar entre muitos estados nao
+    // pode custar um redesenho completo a cada clique.
+    this._screenCacheScale = 1;
+    this._prewarmedScenes = [];
     this._screenCache = new Map();
     this._screenCacheStats = { hits: 0, misses: 0, bypass: 0, drawImages: 0, fullRenders: 0 };
     this._sceneKeyCache = null;
@@ -7526,10 +7609,54 @@ class ResistanceApp {
     return `${this._sceneKey()}|anim=${animStep}`;
   }
 
-  setScreenCacheEnabled(enabled, maxEntries = 6) {
+  setScreenCacheEnabled(enabled, maxEntries = 6, scale = 1) {
     this._screenCacheEnabled = !!enabled;
     this._screenCacheMax = Math.max(1, maxEntries | 0);
+    this._screenCacheScale = scale > 0 && scale <= 1 ? scale : 1;
     if (!enabled) this._screenCache.clear();
+  }
+
+  // Loading (v1.1.5): pre-renderiza os estados frequentes do menu uma
+  // unica vez, na abertura, para navegar depois ser so hit de cache
+  // (1 drawImage em meia resolucao), sem acumular a cada clique.
+  // Restaura foco/overlay ao estado original ao terminar.
+  prewarmCommonScenes() {
+    if (!this._screenCacheEnabled) return [];
+    const savedFocus = this.ui.titleFocus;
+    const savedOverlay = this.overlay;
+    const savedRulesTab = this.ui.rulesTab;
+    const prepared = [];
+    const dummyCtx = {
+      drawImage() {}, save() {}, restore() {}, scale() {},
+      fillRect() {}, fillText() {},
+      set fillStyle(_v) {}, set textAlign(_v) {}, set textBaseline(_v) {},
+      set font(_v) {},
+    };
+    try {
+      for (let focus = 0; focus < 5; focus++) {
+        this.overlay = null;
+        this.ui.titleFocus = focus;
+        this._invalidateFrameKey();
+        this._renderCached(dummyCtx, null, null);
+        prepared.push(`title-foco-${focus}`);
+      }
+      this.overlay = 'RULES';
+      for (let tab = 0; tab < 3; tab++) {
+        this.ui.rulesTab = tab;
+        this._invalidateFrameKey();
+        this._renderCached(dummyCtx, null, null);
+        prepared.push(`regras-aba-${tab}`);
+      }
+    } catch {
+      // Preparo e otimizacao: se falhar, navega desenhando na hora.
+    } finally {
+      this.ui.titleFocus = savedFocus;
+      this.overlay = savedOverlay;
+      this.ui.rulesTab = savedRulesTab;
+      this._invalidateFrameKey();
+    }
+    this._prewarmedScenes = prepared;
+    return prepared;
   }
 
   getScreenCacheStats() {
@@ -7554,7 +7681,7 @@ class ResistanceApp {
       spritesLoaded: this.sprites && typeof this.sprites.loadedCount === 'function'
         ? this.sprites.loadedCount()
         : 0,
-      cache: `hit=${cache.hits},miss=${cache.misses},drawImg=${cache.drawImages},completo=${cache.fullRenders},tam=${cache.size}`,
+      cache: `hit=${cache.hits},miss=${cache.misses},drawImg=${cache.drawImages},completo=${cache.fullRenders},tam=${cache.size},escala=${this._screenCacheScale},preparo=${this._prewarmedScenes.length}`,
     };
   }
 
@@ -7672,7 +7799,10 @@ class ResistanceApp {
     }
     if (typeof OffscreenCanvas === 'undefined') return null;
     try {
-      return new OffscreenCanvas(THEME.WIDTH, THEME.HEIGHT);
+      return new OffscreenCanvas(
+        Math.round(THEME.WIDTH * this._screenCacheScale),
+        Math.round(THEME.HEIGHT * this._screenCacheScale),
+      );
     } catch {
       return null;
     }
@@ -7710,7 +7840,7 @@ class ResistanceApp {
         this._screenCache.set(key, entry); // LRU: vira o mais recente
         this._screenCacheStats.hits++;
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(entry.canvas, 0, 0);
+        ctx.drawImage(entry.canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = entry.hitBoxes.slice();
         if (onLayer) onLayer('cache-hit');
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
@@ -7723,11 +7853,17 @@ class ResistanceApp {
         : null;
       if (canvas && offCtx) {
         this._screenCacheStats.misses++;
-        this._renderScene(offCtx, hooks, false);
+        if (this._screenCacheScale !== 1 && typeof offCtx.scale === 'function') {
+          offCtx.save();
+          offCtx.scale(this._screenCacheScale, this._screenCacheScale);
+          try { this._renderScene(offCtx, hooks, false); } finally { offCtx.restore(); }
+        } else {
+          this._renderScene(offCtx, hooks, false);
+        }
         const hitBoxes = this._hitBoxes.slice();
         this._screenCache.set(key, { canvas, hitBoxes });
         this._screenCacheStats.drawImages++;
-        ctx.drawImage(canvas, 0, 0);
+        ctx.drawImage(canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = hitBoxes.slice();
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
         return true;
@@ -7741,6 +7877,7 @@ class ResistanceApp {
 
 
 // === src/platform/switch-entry.js ===
+
 
 
 
@@ -7899,13 +8036,46 @@ diagLog.boot(
 );
 
 const app = new ResistanceApp({ platform });
-app.setScreenCacheEnabled(true);
+// v1.1.5: pool maior (18 estados) em meia resolucao (640x360).
+app.setScreenCacheEnabled(true, 18, 0.5);
 if (app.sprites && typeof app.sprites.setVectorOnly === 'function') {
   app.sprites.setVectorOnly(true);
 }
 diagLog.boot(bootElapsedMs(), 'app criado (engine/input/audio/animator/sprites)', diagMemoryText());
 app.init();
 diagLog.boot(bootElapsedMs(), 'app.init concluido (save lido, sprites agendados p/ 2,5s)', diagMemoryText());
+
+// Loading + cache versionado (v1.1.5, pedido do dono): tela simples
+// desenhada uma vez, prepara os estados frequentes do menu e registra
+// o cache em sdmc:/switch/the-resistance/cache/v<versao>/ (invalidado
+// a cada atualizacao/tema). Depois disso navegar e so hit de cache.
+try {
+  ctx.fillStyle = '#0B1220';
+  ctx.fillRect(0, 0, screen.width || 1280, screen.height || 720);
+  ctx.fillStyle = '#FDE68A';
+  ctx.font = '700 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('THE RESISTANCE', (screen.width || 1280) / 2, (screen.height || 720) / 2 - 20);
+  ctx.font = '400 22px sans-serif';
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillText('Carregando... preparando o cache do jogo', (screen.width || 1280) / 2, (screen.height || 720) / 2 + 24);
+} catch { /* loading e cosmetico */ }
+const prewarmed = app.prewarmCommonScenes();
+const cacheInfo = ensureVersionedCache(
+  (typeof Switch !== 'undefined')
+    ? {
+      mkdirSync: typeof Switch.mkdirSync === 'function' ? Switch.mkdirSync.bind(Switch) : undefined,
+      writeFileSync: typeof Switch.writeFileSync === 'function' ? Switch.writeFileSync.bind(Switch) : undefined,
+      readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
+    }
+    : null,
+  { version: APP_VERSION, prewarmed, scale: 0.5 },
+);
+diagLog.boot(
+  bootElapsedMs(),
+  `loading concluido: ${prewarmed.length} estados preparados | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
+  diagMemoryText(),
+);
 
 // Contadores de operações de desenho (v1.1.2): embrulha os métodos do ctx
 // uma única vez para o log mostrar o que cada frame aloca nativamente.

@@ -9,6 +9,7 @@ import {
 } from './diagnostics.js';
 import { setBackgroundDirectMode, setEconomyRenderMode, getBackgroundStats } from '../render/ui-components.js';
 import { setSwitchFontMode } from '../render/theme.js';
+import { ensureVersionedCache } from './cache-store.js';
 
 // v1.1.2 anti-vazamento: fundo pintado direto no Switch (sem canvas
 // offscreen 1280x720 nem drawImage de tela cheia por frame).
@@ -162,13 +163,46 @@ diagLog.boot(
 );
 
 const app = new ResistanceApp({ platform });
-app.setScreenCacheEnabled(true);
+// v1.1.5: pool maior (18 estados) em meia resolucao (640x360).
+app.setScreenCacheEnabled(true, 18, 0.5);
 if (app.sprites && typeof app.sprites.setVectorOnly === 'function') {
   app.sprites.setVectorOnly(true);
 }
 diagLog.boot(bootElapsedMs(), 'app criado (engine/input/audio/animator/sprites)', diagMemoryText());
 app.init();
 diagLog.boot(bootElapsedMs(), 'app.init concluido (save lido, sprites agendados p/ 2,5s)', diagMemoryText());
+
+// Loading + cache versionado (v1.1.5, pedido do dono): tela simples
+// desenhada uma vez, prepara os estados frequentes do menu e registra
+// o cache em sdmc:/switch/the-resistance/cache/v<versao>/ (invalidado
+// a cada atualizacao/tema). Depois disso navegar e so hit de cache.
+try {
+  ctx.fillStyle = '#0B1220';
+  ctx.fillRect(0, 0, screen.width || 1280, screen.height || 720);
+  ctx.fillStyle = '#FDE68A';
+  ctx.font = '700 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('THE RESISTANCE', (screen.width || 1280) / 2, (screen.height || 720) / 2 - 20);
+  ctx.font = '400 22px sans-serif';
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillText('Carregando... preparando o cache do jogo', (screen.width || 1280) / 2, (screen.height || 720) / 2 + 24);
+} catch { /* loading e cosmetico */ }
+const prewarmed = app.prewarmCommonScenes();
+const cacheInfo = ensureVersionedCache(
+  (typeof Switch !== 'undefined')
+    ? {
+      mkdirSync: typeof Switch.mkdirSync === 'function' ? Switch.mkdirSync.bind(Switch) : undefined,
+      writeFileSync: typeof Switch.writeFileSync === 'function' ? Switch.writeFileSync.bind(Switch) : undefined,
+      readFileSync: typeof Switch.readFileSync === 'function' ? Switch.readFileSync.bind(Switch) : undefined,
+    }
+    : null,
+  { version: APP_VERSION, prewarmed, scale: 0.5 },
+);
+diagLog.boot(
+  bootElapsedMs(),
+  `loading concluido: ${prewarmed.length} estados preparados | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
+  diagMemoryText(),
+);
 
 // Contadores de operações de desenho (v1.1.2): embrulha os métodos do ctx
 // uma única vez para o log mostrar o que cada frame aloca nativamente.

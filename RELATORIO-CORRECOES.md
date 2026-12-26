@@ -460,3 +460,66 @@ parar de subir ao revisitar estados.
 4. Se fechar/travar ou a memória continuar subindo sem parar, mande o
    `the-resistance-diagnostico.log` inteiro: as linhas `desenho#N`
    mostram o custo por desenho e por camada.
+
+---
+
+## v1.1.5 — loading + cache versionado + meia resolução (26/12/2026)
+
+### Teste real da v1.1.4
+
+100+ cliques navegando e a memória chegou a 1835 MiB: o cache de telas
+reduziu o ritmo, mas cada estado novo/cópia ainda acumulava. O dono
+propôs o desenho certo: loading inicial lendo tudo, pasta de cache do
+jogo dentro da pasta `switch` (tipo shader cache), memória estável e
+baixa, atualizar só pelo console a partir da v1.1.5/1.1.6 e, depois,
+trocar tema/interface com o cache sendo refeito.
+
+### Pesquisa (fontes)
+
+- Documentação do nx.js (https://nxjs.n8.io/runtime/configuration):
+  ~3 GiB em modo aplicação, ~380 MiB em applet; `heap_limit` e
+  `gpu_cache` configuráveis no `nxjs.ini` — o cache GPU automático em
+  modo aplicação chega a 512 MiB, exagero para jogo de tabuleiro.
+- Outro jogo nx.js (Your Turn To Die, GameBrew) morreu igual e forçou
+  GC periodicamente — contenção, não arquitetura (nossos logs provaram
+  que GC não devolve o arena acumulado por desenho).
+- Releases do nx.js (github.com/TooTallNate/nx.js): motor beta, com
+  correções contínuas de vazamento em desenho/texto.
+
+### O que mudou na v1.1.5
+
+1. **Loading inicial**: tela simples desenhada uma vez ("Carregando...
+   preparando o cache do jogo") enquanto o jogo pré-renderiza os
+   estados frequentes (5 focos do menu + 3 abas de regras). Depois
+   disso, navegar entre eles é só hit de cache.
+2. **Cache versionado no SD**: `sdmc:/switch/the-resistance/cache/v1.1.5/manifest.json`
+   (poucos KB, sem imagens pesadas). Versão ou tema mudou, o manifest
+   antigo não valida e o cache é refeito — pronto para a troca de
+   interface futura. Tudo best-effort: SD falhando não trava o boot.
+3. **Telas em meia resolução**: bitmaps do cache em 640x360 (1/4 da
+   superfície) com pool de 18 estados, exibidos escalados. Menos
+   memória por tela guardada e por cópia.
+4. **`gpu_cache=32`** no `nxjs.ini`: mesmo se um dia voltar para GPU,
+   o cache gráfico fica limitado a 32 MiB.
+5. Log mantido, com `escala=0.5,preparo=8` e a linha de boot do
+   loading/cache para provar o comportamento no aparelho.
+
+Testes: 114/114 (5 novos em `tests/memory-v115.test.mjs`).
+`.nro` v1.1.5: 57.169.974 bytes, SHA-256
+`ffc347a0be6c4724f40897fe094ff6406df3fb1e3401e5d3e90250df2b5c3849`.
+HTML offline: 876.923 bytes.
+
+### Como testar a v1.1.5
+
+1. Instale por cima em `sdmc:/switch/the-resistance-switch.nro` e
+   confira no Sphaira se está **1.1.5** (esta ainda vai na mão).
+2. Ao abrir, deve aparecer o **loading** por um instante e cair no
+   menu. Confira no cartão a pasta
+   `switch/the-resistance/cache/v1.1.5/`.
+3. **Navegue 100+ cliques** entre menu, regras, configurações e
+   atualizações. Meta: memória estável e baixa (ideal abaixo de
+   ~400-600 MiB), sem subir a cada clique.
+4. Depois **ATUALIZAÇÕES → Verificar**: tem que responder sem fechar;
+   havendo versão nova, atualizar só pelo botão.
+5. Se a memória continuar subindo, mande o
+   `the-resistance-diagnostico.log` inteiro.
