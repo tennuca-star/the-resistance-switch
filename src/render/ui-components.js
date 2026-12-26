@@ -1,4 +1,4 @@
-import { THEME, font, displayFont } from './theme.js';
+import { THEME, font, displayFont, setFont } from './theme.js';
 import { FACTIONS, MISSION_TABLE, ROLE_META } from '../core/rules.js';
 
 export const VIRTUAL_KB_ROWS = Object.freeze([
@@ -17,28 +17,83 @@ export const IP_KB_ROWS = Object.freeze([
 
 export const HUD_HEADER_BOTTOM = 148;
 
+// v1.1.4: Path2D em cache por geometria (limitado). Construir o path de
+// novo a cada desenho cria objetos nativos mortos que o GC nao devolve
+// (log real: +~70MiB por desenho completo). Geometria igual = mesmo path.
+const roundedPathCache = new Map();
+const ROUNDED_PATH_CACHE_MAX = 160;
+let roundedPathBroken = false;
+
+function roundedRectPath(x, y, w, h, radius) {
+  if (roundedPathBroken || typeof Path2D === 'undefined') return null;
+  const key = `${x}|${y}|${w}|${h}|${radius}`;
+  let path = roundedPathCache.get(key);
+  if (path) return path;
+  try {
+    path = new Path2D();
+    path.moveTo(x + radius, y);
+    path.lineTo(x + w - radius, y);
+    path.quadraticCurveTo(x + w, y, x + w, y + radius);
+    path.lineTo(x + w, y + h - radius);
+    path.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    path.lineTo(x + radius, y + h);
+    path.quadraticCurveTo(x, y + h, x, y + h - radius);
+    path.lineTo(x, y + radius);
+    path.quadraticCurveTo(x, y, x + radius, y);
+    path.closePath();
+  } catch {
+    return null;
+  }
+  if (roundedPathCache.size >= ROUNDED_PATH_CACHE_MAX) roundedPathCache.clear();
+  roundedPathCache.set(key, path);
+  return path;
+}
+
 export function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, lineWidth = 2) {
   backgroundStats.roundedRects++;
   const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-  if (fill) {
-    ctx.fillStyle = fill;
-    ctx.fill();
+  const path = roundedRectPath(x, y, w, h, radius);
+  if (!path) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
   }
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = lineWidth;
-    ctx.stroke();
+  try {
+    if (fill) {
+      ctx.fillStyle = fill;
+      if (path) ctx.fill(path); else ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      if (path) ctx.stroke(path); else ctx.stroke();
+    }
+  } catch {
+    // Motor sem fill(Path2D): desliga o cache de paths e desenha do
+    // jeito classico, sem quebrar a tela.
+    roundedPathBroken = true;
+    roundedPathCache.clear();
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
   }
 }
 
@@ -47,7 +102,6 @@ export function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = n
 // Gradientes são reutilizados por chave (geometria + cores); o fundo é
 // pré-renderizado 1x num canvas offscreen e por frame vira só drawImage.
 // ---------------------------------------------------------------------------
-const gradientObjectCache = new Map();
 
 const CARD_GRADIENT_STOPS = Object.freeze({
   normal: Object.freeze([[0, THEME.COLORS.cardBgTop], [1, THEME.COLORS.cardBg]]),
@@ -70,26 +124,54 @@ export function getBackgroundStats() {
   return { ...backgroundStats };
 }
 
+// v1.1.4: cache por (ctx, chave) via WeakMap — com o pool de canvases do
+// cache de telas, alternar de ctx nao recria gradiente a cada desenho.
+const gradientsByCtx = new WeakMap();
+function gradientCacheFor(ctx) {
+  let cache = gradientsByCtx.get(ctx);
+  if (!cache) {
+    cache = new Map();
+    gradientsByCtx.set(ctx, cache);
+  }
+  return cache;
+}
+
 function cachedLinearGradient(ctx, key, x0, y0, x1, y1, stops) {
-  const hit = gradientObjectCache.get(key);
-  if (hit && hit.owner === ctx) return hit.gradient;
+  const cache = gradientCacheFor(ctx);
+  const hit = cache.get(key);
+  if (hit) return hit;
   const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
   backgroundStats.gradientsCreated++;
   for (const [offset, color] of stops) gradient.addColorStop(offset, color);
-  if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
-  gradientObjectCache.set(key, { owner: ctx, gradient });
+  if (cache.size >= 64) cache.clear();
+  cache.set(key, gradient);
   return gradient;
 }
 
 function cachedRadialGradient(ctx, key, x, y, r0, r1, stops) {
-  const hit = gradientObjectCache.get(key);
-  if (hit && hit.owner === ctx) return hit.gradient;
+  const cache = gradientCacheFor(ctx);
+  const hit = cache.get(key);
+  if (hit) return hit;
   const gradient = ctx.createRadialGradient(x, y, r0, x, y, r1);
   backgroundStats.gradientsCreated++;
   for (const [offset, color] of stops) gradient.addColorStop(offset, color);
-  if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
-  gradientObjectCache.set(key, { owner: ctx, gradient });
+  if (cache.size >= 64) cache.clear();
+  cache.set(key, gradient);
   return gradient;
+}
+
+// ---------------------------------------------------------------------------
+// Modo economico (v1.1.4, Switch): cada desenho completo acumulava dezenas
+// de MiB nativos permanentes. No console: fundo chapado (1 fillRect, sem
+// gradiente/dot/faixa), glow unico (sem 3 fills empilhados) e fills solidos
+// no lugar de gradientes em HUD/cards/barra. Preview web mantem o visual.
+// ---------------------------------------------------------------------------
+let economyRenderMode = false;
+export function setEconomyRenderMode(enabled) {
+  economyRenderMode = !!enabled;
+}
+export function isEconomyRenderMode() {
+  return economyRenderMode;
 }
 
 // Glow de foco SEM blur de sombra (caríssimo no nx.js): retângulos
@@ -101,6 +183,10 @@ const FOCUS_GLOW_FILLS = Object.freeze([
 ]);
 
 export function drawFocusGlowRect(ctx, x, y, w, h, r = 14, spread = 12) {
+  if (economyRenderMode) {
+    drawRoundedRect(ctx, x - 6, y - 6, w + 12, h + 12, r + 6, FOCUS_GLOW_FILLS[1], null, 0);
+    return;
+  }
   for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
     const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
     drawRoundedRect(
@@ -118,6 +204,13 @@ export function drawFocusGlowRect(ctx, x, y, w, h, r = 14, spread = 12) {
 }
 
 export function drawFocusGlowCircle(ctx, cx, cy, radius, spread = 10) {
+  if (economyRenderMode) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 6, 0, Math.PI * 2);
+    ctx.fillStyle = FOCUS_GLOW_FILLS[1];
+    ctx.fill();
+    return;
+  }
   for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
     const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
     ctx.beginPath();
@@ -132,6 +225,12 @@ export function drawFocusGlowCircle(ctx, cx, cy, radius, spread = 10) {
 // v1.1.2: gradientes em cache (objetos reutilizados entre frames) para o
 // modo direto no Switch não criar gradiente novo a cada desenho.
 function paintStaticBackground(ctx, highQuality) {
+  if (economyRenderMode) {
+    // Fundo chapado: 1 fillRect solido, sem gradiente/dot/faixa diagonal.
+    ctx.fillStyle = '#070B14';
+    ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
+    return;
+  }
   // Rich midnight obsidian gradient (no generic wireframe grid)
   const bgGrad = cachedLinearGradient(ctx, 'bg|main', 0, 0, 0, THEME.HEIGHT, [
     [0, '#070B14'],
@@ -217,7 +316,7 @@ export function drawBackground(ctx, animator, highQuality = true) {
   if (backgroundDirectMode) {
     backgroundStats.directPaints++;
     paintStaticBackground(ctx, highQuality);
-    if (highQuality && animator && animator.ambientDots) {
+    if (!economyRenderMode && highQuality && animator && animator.ambientDots) {
       drawAmbientDots(ctx, animator.ambientDots);
     }
     return;
@@ -327,7 +426,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const y = safe.top;
   const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
 
-  const headerGrad = cachedLinearGradient(ctx, `hud|${y}|${h}`, 0, y, 0, y + h, [
+  const headerGrad = economyRenderMode ? '#0D1524' : cachedLinearGradient(ctx, `hud|${y}|${h}`, 0, y, 0, y + h, [
     [0, '#101828'],
     [1, '#0A0F1A'],
   ]);
@@ -340,12 +439,12 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   // Left score: Resistance
   drawRoundedRect(ctx, safe.left + 16, y + 12, 214, 54, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = displayFont(14, '800');
+  setFont(ctx, displayFont(14, '800'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('RESISTÊNCIA', safe.left + 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(32, '900');
+  setFont(ctx, displayFont(32, '900'));
   ctx.textAlign = 'right';
   ctx.fillText(String(gameState.resistanceScore), safe.left + 212, y + 40);
 
@@ -353,11 +452,11 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const rightBoxX = safe.right - 230;
   drawRoundedRect(ctx, rightBoxX, y + 12, 214, 54, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
   ctx.fillStyle = '#FCA5A5';
-  ctx.font = displayFont(14, '800');
+  setFont(ctx, displayFont(14, '800'));
   ctx.textAlign = 'right';
   ctx.fillText('ESPIÕES', safe.right - 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(32, '900');
+  setFont(ctx, displayFont(32, '900'));
   ctx.textAlign = 'left';
   ctx.fillText(String(gameState.spyScore), rightBoxX + 18, y + 40);
 
@@ -408,7 +507,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.stroke();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(22, '900');
+    setFont(ctx, displayFont(22, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(tableRow.missions[i]), mx, medY + 1);
@@ -416,7 +515,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     if (tableRow.failsRequired[i] >= 2) {
       drawRoundedRect(ctx, mx - 46, y + 3, 92, 16, 5, '#7C2D12', '#F97316', 1.5);
       ctx.fillStyle = '#FFEDD5';
-      ctx.font = font(9, '800');
+      setFont(ctx, font(9, '800'));
       ctx.fillText('2 SABOTAGENS', mx, y + 11);
     }
   }
@@ -424,7 +523,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   // Bottom sub-bar inside header: Rejections Track + Mode + Discussion Timer
   const trackY = y + 90;
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(12, '700');
+  setFont(ctx, font(12, '700'));
   ctx.textAlign = 'left';
   ctx.fillText('REJEIÇÕES:', safe.left + 20, trackY);
 
@@ -448,7 +547,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
 
   const modeText = gameState.config.mode === 'COMPLETE' ? 'MODO COMPLETO' : 'MODO CLÁSSICO';
   ctx.fillStyle = '#94A3B8';
-  ctx.font = displayFont(14, '700');
+  setFont(ctx, displayFont(14, '700'));
   ctx.textAlign = 'center';
   ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1} DE 5`, centerX, trackY);
 
@@ -461,7 +560,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const borderColor = timerState.paused ? '#64748B' : urgent ? '#EF4444' : '#38BDF8';
     drawRoundedRect(ctx, safe.right - 224, y + 76, 208, 28, 8, pillColor, borderColor, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(14, '800');
+    setFont(ctx, displayFont(14, '800'));
     ctx.textAlign = 'center';
     const status = timerState.paused ? 'PAUSADO' : 'TEMPO';
     ctx.fillText(`${status}  ${mm}:${ss}`, safe.right - 120, y + 91);
@@ -501,7 +600,8 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     cardVariant = 'focused';
   }
   const cardStops = CARD_GRADIENT_STOPS[cardVariant];
-  const cardGrad = cachedLinearGradient(
+  const cardSolid = { normal: '#141E30', focused: '#18253D', spy: '#3A0D16', resistance: '#0A2947' }[cardVariant];
+  const cardGrad = economyRenderMode ? cardSolid : cachedLinearGradient(
     ctx,
     `card|${rect.y}|${rect.h}|${cardVariant}`,
     0,
@@ -553,7 +653,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     ctx.stroke();
 
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(26, '900');
+    setFont(ctx, displayFont(26, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const initial = (player.name || '?').trim().charAt(0).toUpperCase();
@@ -564,14 +664,14 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
   if (player.isBot) {
     drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 42, 20, 6, '#1E293B', '#64748B', 1.5);
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = font(10, '800');
+    setFont(ctx, font(10, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('CPU', rect.x + 31, rect.y + 22);
   } else if (padBadge) {
     drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 40, 20, 6, '#0F2A44', THEME.COLORS.commander, 1.5);
     ctx.fillStyle = THEME.COLORS.commander;
-    ctx.font = font(10, '900');
+    setFont(ctx, font(10, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(padBadge, rect.x + 30, rect.y + 22);
@@ -584,7 +684,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     }
     drawRoundedRect(ctx, cx - 44, rect.y + 34, 88, 17, 5, '#422006', THEME.COLORS.focus, 1.5);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(10, '900');
+    setFont(ctx, font(10, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('LÍDER', cx, rect.y + 43);
@@ -598,7 +698,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     ctx.fillStyle = vColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = font(13, '900');
+    setFont(ctx, font(13, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(player.lastVote ? '✓' : '✕', rect.x + rect.w - 20, rect.y + 23);
@@ -606,7 +706,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
 
   // Player Name
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(21, '800');
+  setFont(ctx, displayFont(21, '800'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const displayName = (player.name || '').length > 12 ? `${player.name.slice(0, 11)}…` : player.name;
@@ -637,7 +737,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
       }
       drawRoundedRect(ctx, px, trailY, pillW, 18, 5, fill, border, 1.2);
       ctx.fillStyle = txt;
-      ctx.font = font(10, '900');
+      setFont(ctx, font(10, '900'));
       ctx.fillText(`M${m + 1}`, px + pillW / 2, trailY + 9.5);
     }
   }
@@ -647,7 +747,7 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     const meta = ROLE_META[player.role];
     drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, 'rgba(5,7,12,0.75)', meta.color, 1.5);
     ctx.fillStyle = meta.color;
-    ctx.font = displayFont(13, '800');
+    setFont(ctx, displayFont(13, '800'));
     ctx.fillText(meta.shortName.toUpperCase(), cx, rect.y + rect.h - 24);
   } else if (voteState !== null) {
     const bg = voteState ? '#14532D' : '#7F1D1D';
@@ -655,12 +755,12 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     const label = voteState ? '✓ APROVAR' : '✕ REJEITAR';
     drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, bg, fg, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(13, '800');
+    setFont(ctx, displayFont(13, '800'));
     ctx.fillText(label, cx, rect.y + rect.h - 24);
   } else if (selected) {
     drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, THEME.COLORS.resistance, '#BAE6FD', 1.5);
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(13, '900');
+    setFont(ctx, displayFont(13, '900'));
     ctx.fillText('★ NA MISSÃO', cx, rect.y + rect.h - 24);
   }
 
@@ -682,7 +782,7 @@ export function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
   const barH = 54;
-  const grad = cachedLinearGradient(ctx, `bar|${barY}|${barH}`, 0, barY, 0, barY + barH, [
+  const grad = economyRenderMode ? '#0C1320' : cachedLinearGradient(ctx, `bar|${barY}|${barH}`, 0, barY, 0, barY + barH, [
     [0, '#101828'],
     [1, '#080C15'],
   ]);
@@ -712,13 +812,13 @@ export function drawControlBar(ctx, hints = []) {
 
     drawRoundedRect(ctx, cursorX, cy - 14, pillW, 28, 14, pillColor, 'rgba(255,255,255,0.28)', 1.5);
     ctx.fillStyle = ['Y', '+', 'A'].includes(btnText) ? '#05070C' : '#F8FAFC';
-    ctx.font = displayFont(13, '900');
+    setFont(ctx, displayFont(13, '900'));
     ctx.textAlign = 'center';
     ctx.fillText(btnText, cursorX + pillW / 2, cy + 0.5);
 
     cursorX += pillW + 8;
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(14, '700');
+    setFont(ctx, font(14, '700'));
     ctx.textAlign = 'left';
     ctx.fillText(item.label, cursorX, cy + 0.5);
 
@@ -753,14 +853,14 @@ export function drawHoldRing(ctx, cx, cy, radius, progress, label, color = THEME
   }
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(30, '900');
+  setFont(ctx, displayFont(30, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('A', cx, cy);
 
   if (label) {
     ctx.fillStyle = color;
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText(label, cx, cy + radius + 30);
   }
   ctx.restore();
@@ -782,7 +882,7 @@ export function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = nu
   drawRoundedRect(ctx, px, py, panelW, panelH, 18, '#0F172A', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = displayFont(16, '800');
+  setFont(ctx, displayFont(16, '800'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(
@@ -793,11 +893,11 @@ export function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = nu
 
   drawRoundedRect(ctx, px + 30, py + 58, panelW - 60, 56, 12, '#05070C', THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(28, '800');
+  setFont(ctx, displayFont(28, '800'));
   ctx.fillText(`${kbState.value || ''}_`, px + 48, py + 87);
 
   ctx.fillStyle = THEME.COLORS.textMuted;
-  ctx.font = font(14, '600');
+  setFont(ctx, font(14, '600'));
   ctx.textAlign = 'right';
   ctx.fillText(`${(kbState.value || '').length}/${maxLen}`, px + panelW - 44, py + 87);
 
@@ -822,7 +922,7 @@ export function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = nu
       const stroke = focused ? '#FEF08A' : isOk ? '#22C55E' : '#334155';
       drawRoundedRect(ctx, kx, ky, keyW, rowH, 10, fill, stroke, focused ? 3 : 1.5);
       ctx.fillStyle = focused ? '#05070C' : THEME.COLORS.textPrimary;
-      ctx.font = displayFont(keyLabel.length > 2 ? 15 : 22, '800');
+      setFont(ctx, displayFont(keyLabel.length > 2 ? 15 : 22, '800'));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(keyLabel, kx + keyW / 2, ky + rowH / 2 + 1);

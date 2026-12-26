@@ -2410,6 +2410,17 @@ function displayFont(size, weight = '800') {
   return cached;
 }
 
+// v1.1.4: atribuir ctx.font reparseia a string e pode recriar typeface no
+// motor nativo; textos seguidos com a mesma fonte nao reatribuem. WeakMap
+// por ctx (tela + canvases do cache) sem vazar referencia.
+const lastFontByCtx = new WeakMap();
+function setFont(ctx, value) {
+  if (!ctx) return;
+  if (lastFontByCtx.get(ctx) === value) return;
+  lastFontByCtx.set(ctx, value);
+  ctx.font = value;
+}
+
 
 // === src/render/animator.js ===
 function easeOutCubic(t) {
@@ -2848,28 +2859,83 @@ const IP_KB_ROWS = Object.freeze([
 
 const HUD_HEADER_BOTTOM = 148;
 
+// v1.1.4: Path2D em cache por geometria (limitado). Construir o path de
+// novo a cada desenho cria objetos nativos mortos que o GC nao devolve
+// (log real: +~70MiB por desenho completo). Geometria igual = mesmo path.
+const roundedPathCache = new Map();
+const ROUNDED_PATH_CACHE_MAX = 160;
+let roundedPathBroken = false;
+
+function roundedRectPath(x, y, w, h, radius) {
+  if (roundedPathBroken || typeof Path2D === 'undefined') return null;
+  const key = `${x}|${y}|${w}|${h}|${radius}`;
+  let path = roundedPathCache.get(key);
+  if (path) return path;
+  try {
+    path = new Path2D();
+    path.moveTo(x + radius, y);
+    path.lineTo(x + w - radius, y);
+    path.quadraticCurveTo(x + w, y, x + w, y + radius);
+    path.lineTo(x + w, y + h - radius);
+    path.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    path.lineTo(x + radius, y + h);
+    path.quadraticCurveTo(x, y + h, x, y + h - radius);
+    path.lineTo(x, y + radius);
+    path.quadraticCurveTo(x, y, x + radius, y);
+    path.closePath();
+  } catch {
+    return null;
+  }
+  if (roundedPathCache.size >= ROUNDED_PATH_CACHE_MAX) roundedPathCache.clear();
+  roundedPathCache.set(key, path);
+  return path;
+}
+
 function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, lineWidth = 2) {
   backgroundStats.roundedRects++;
   const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-  if (fill) {
-    ctx.fillStyle = fill;
-    ctx.fill();
+  const path = roundedRectPath(x, y, w, h, radius);
+  if (!path) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
   }
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = lineWidth;
-    ctx.stroke();
+  try {
+    if (fill) {
+      ctx.fillStyle = fill;
+      if (path) ctx.fill(path); else ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth;
+      if (path) ctx.stroke(path); else ctx.stroke();
+    }
+  } catch {
+    // Motor sem fill(Path2D): desliga o cache de paths e desenha do
+    // jeito classico, sem quebrar a tela.
+    roundedPathBroken = true;
+    roundedPathCache.clear();
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
   }
 }
 
@@ -2878,7 +2944,6 @@ function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, li
 // Gradientes são reutilizados por chave (geometria + cores); o fundo é
 // pré-renderizado 1x num canvas offscreen e por frame vira só drawImage.
 // ---------------------------------------------------------------------------
-const gradientObjectCache = new Map();
 
 const CARD_GRADIENT_STOPS = Object.freeze({
   normal: Object.freeze([[0, THEME.COLORS.cardBgTop], [1, THEME.COLORS.cardBg]]),
@@ -2901,26 +2966,54 @@ function getBackgroundStats() {
   return { ...backgroundStats };
 }
 
+// v1.1.4: cache por (ctx, chave) via WeakMap — com o pool de canvases do
+// cache de telas, alternar de ctx nao recria gradiente a cada desenho.
+const gradientsByCtx = new WeakMap();
+function gradientCacheFor(ctx) {
+  let cache = gradientsByCtx.get(ctx);
+  if (!cache) {
+    cache = new Map();
+    gradientsByCtx.set(ctx, cache);
+  }
+  return cache;
+}
+
 function cachedLinearGradient(ctx, key, x0, y0, x1, y1, stops) {
-  const hit = gradientObjectCache.get(key);
-  if (hit && hit.owner === ctx) return hit.gradient;
+  const cache = gradientCacheFor(ctx);
+  const hit = cache.get(key);
+  if (hit) return hit;
   const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
   backgroundStats.gradientsCreated++;
   for (const [offset, color] of stops) gradient.addColorStop(offset, color);
-  if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
-  gradientObjectCache.set(key, { owner: ctx, gradient });
+  if (cache.size >= 64) cache.clear();
+  cache.set(key, gradient);
   return gradient;
 }
 
 function cachedRadialGradient(ctx, key, x, y, r0, r1, stops) {
-  const hit = gradientObjectCache.get(key);
-  if (hit && hit.owner === ctx) return hit.gradient;
+  const cache = gradientCacheFor(ctx);
+  const hit = cache.get(key);
+  if (hit) return hit;
   const gradient = ctx.createRadialGradient(x, y, r0, x, y, r1);
   backgroundStats.gradientsCreated++;
   for (const [offset, color] of stops) gradient.addColorStop(offset, color);
-  if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
-  gradientObjectCache.set(key, { owner: ctx, gradient });
+  if (cache.size >= 64) cache.clear();
+  cache.set(key, gradient);
   return gradient;
+}
+
+// ---------------------------------------------------------------------------
+// Modo economico (v1.1.4, Switch): cada desenho completo acumulava dezenas
+// de MiB nativos permanentes. No console: fundo chapado (1 fillRect, sem
+// gradiente/dot/faixa), glow unico (sem 3 fills empilhados) e fills solidos
+// no lugar de gradientes em HUD/cards/barra. Preview web mantem o visual.
+// ---------------------------------------------------------------------------
+let economyRenderMode = false;
+function setEconomyRenderMode(enabled) {
+  economyRenderMode = !!enabled;
+}
+function isEconomyRenderMode() {
+  return economyRenderMode;
 }
 
 // Glow de foco SEM blur de sombra (caríssimo no nx.js): retângulos
@@ -2932,6 +3025,10 @@ const FOCUS_GLOW_FILLS = Object.freeze([
 ]);
 
 function drawFocusGlowRect(ctx, x, y, w, h, r = 14, spread = 12) {
+  if (economyRenderMode) {
+    drawRoundedRect(ctx, x - 6, y - 6, w + 12, h + 12, r + 6, FOCUS_GLOW_FILLS[1], null, 0);
+    return;
+  }
   for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
     const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
     drawRoundedRect(
@@ -2949,6 +3046,13 @@ function drawFocusGlowRect(ctx, x, y, w, h, r = 14, spread = 12) {
 }
 
 function drawFocusGlowCircle(ctx, cx, cy, radius, spread = 10) {
+  if (economyRenderMode) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 6, 0, Math.PI * 2);
+    ctx.fillStyle = FOCUS_GLOW_FILLS[1];
+    ctx.fill();
+    return;
+  }
   for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
     const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
     ctx.beginPath();
@@ -2963,6 +3067,12 @@ function drawFocusGlowCircle(ctx, cx, cy, radius, spread = 10) {
 // v1.1.2: gradientes em cache (objetos reutilizados entre frames) para o
 // modo direto no Switch não criar gradiente novo a cada desenho.
 function paintStaticBackground(ctx, highQuality) {
+  if (economyRenderMode) {
+    // Fundo chapado: 1 fillRect solido, sem gradiente/dot/faixa diagonal.
+    ctx.fillStyle = '#070B14';
+    ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
+    return;
+  }
   // Rich midnight obsidian gradient (no generic wireframe grid)
   const bgGrad = cachedLinearGradient(ctx, 'bg|main', 0, 0, 0, THEME.HEIGHT, [
     [0, '#070B14'],
@@ -3048,7 +3158,7 @@ function drawBackground(ctx, animator, highQuality = true) {
   if (backgroundDirectMode) {
     backgroundStats.directPaints++;
     paintStaticBackground(ctx, highQuality);
-    if (highQuality && animator && animator.ambientDots) {
+    if (!economyRenderMode && highQuality && animator && animator.ambientDots) {
       drawAmbientDots(ctx, animator.ambientDots);
     }
     return;
@@ -3158,7 +3268,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const y = safe.top;
   const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
 
-  const headerGrad = cachedLinearGradient(ctx, `hud|${y}|${h}`, 0, y, 0, y + h, [
+  const headerGrad = economyRenderMode ? '#0D1524' : cachedLinearGradient(ctx, `hud|${y}|${h}`, 0, y, 0, y + h, [
     [0, '#101828'],
     [1, '#0A0F1A'],
   ]);
@@ -3171,12 +3281,12 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   // Left score: Resistance
   drawRoundedRect(ctx, safe.left + 16, y + 12, 214, 54, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = displayFont(14, '800');
+  setFont(ctx, displayFont(14, '800'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('RESISTÊNCIA', safe.left + 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(32, '900');
+  setFont(ctx, displayFont(32, '900'));
   ctx.textAlign = 'right';
   ctx.fillText(String(gameState.resistanceScore), safe.left + 212, y + 40);
 
@@ -3184,11 +3294,11 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const rightBoxX = safe.right - 230;
   drawRoundedRect(ctx, rightBoxX, y + 12, 214, 54, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
   ctx.fillStyle = '#FCA5A5';
-  ctx.font = displayFont(14, '800');
+  setFont(ctx, displayFont(14, '800'));
   ctx.textAlign = 'right';
   ctx.fillText('ESPIÕES', safe.right - 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(32, '900');
+  setFont(ctx, displayFont(32, '900'));
   ctx.textAlign = 'left';
   ctx.fillText(String(gameState.spyScore), rightBoxX + 18, y + 40);
 
@@ -3239,7 +3349,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.stroke();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(22, '900');
+    setFont(ctx, displayFont(22, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(tableRow.missions[i]), mx, medY + 1);
@@ -3247,7 +3357,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     if (tableRow.failsRequired[i] >= 2) {
       drawRoundedRect(ctx, mx - 46, y + 3, 92, 16, 5, '#7C2D12', '#F97316', 1.5);
       ctx.fillStyle = '#FFEDD5';
-      ctx.font = font(9, '800');
+      setFont(ctx, font(9, '800'));
       ctx.fillText('2 SABOTAGENS', mx, y + 11);
     }
   }
@@ -3255,7 +3365,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   // Bottom sub-bar inside header: Rejections Track + Mode + Discussion Timer
   const trackY = y + 90;
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(12, '700');
+  setFont(ctx, font(12, '700'));
   ctx.textAlign = 'left';
   ctx.fillText('REJEIÇÕES:', safe.left + 20, trackY);
 
@@ -3279,7 +3389,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
 
   const modeText = gameState.config.mode === 'COMPLETE' ? 'MODO COMPLETO' : 'MODO CLÁSSICO';
   ctx.fillStyle = '#94A3B8';
-  ctx.font = displayFont(14, '700');
+  setFont(ctx, displayFont(14, '700'));
   ctx.textAlign = 'center';
   ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1} DE 5`, centerX, trackY);
 
@@ -3292,7 +3402,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const borderColor = timerState.paused ? '#64748B' : urgent ? '#EF4444' : '#38BDF8';
     drawRoundedRect(ctx, safe.right - 224, y + 76, 208, 28, 8, pillColor, borderColor, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(14, '800');
+    setFont(ctx, displayFont(14, '800'));
     ctx.textAlign = 'center';
     const status = timerState.paused ? 'PAUSADO' : 'TEMPO';
     ctx.fillText(`${status}  ${mm}:${ss}`, safe.right - 120, y + 91);
@@ -3332,7 +3442,8 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
     cardVariant = 'focused';
   }
   const cardStops = CARD_GRADIENT_STOPS[cardVariant];
-  const cardGrad = cachedLinearGradient(
+  const cardSolid = { normal: '#141E30', focused: '#18253D', spy: '#3A0D16', resistance: '#0A2947' }[cardVariant];
+  const cardGrad = economyRenderMode ? cardSolid : cachedLinearGradient(
     ctx,
     `card|${rect.y}|${rect.h}|${cardVariant}`,
     0,
@@ -3384,7 +3495,7 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
     ctx.stroke();
 
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(26, '900');
+    setFont(ctx, displayFont(26, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const initial = (player.name || '?').trim().charAt(0).toUpperCase();
@@ -3395,14 +3506,14 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
   if (player.isBot) {
     drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 42, 20, 6, '#1E293B', '#64748B', 1.5);
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = font(10, '800');
+    setFont(ctx, font(10, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('CPU', rect.x + 31, rect.y + 22);
   } else if (padBadge) {
     drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 40, 20, 6, '#0F2A44', THEME.COLORS.commander, 1.5);
     ctx.fillStyle = THEME.COLORS.commander;
-    ctx.font = font(10, '900');
+    setFont(ctx, font(10, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(padBadge, rect.x + 30, rect.y + 22);
@@ -3415,7 +3526,7 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
     }
     drawRoundedRect(ctx, cx - 44, rect.y + 34, 88, 17, 5, '#422006', THEME.COLORS.focus, 1.5);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(10, '900');
+    setFont(ctx, font(10, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('LÍDER', cx, rect.y + 43);
@@ -3429,7 +3540,7 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
     ctx.fillStyle = vColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = font(13, '900');
+    setFont(ctx, font(13, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(player.lastVote ? '✓' : '✕', rect.x + rect.w - 20, rect.y + 23);
@@ -3437,7 +3548,7 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
 
   // Player Name
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(21, '800');
+  setFont(ctx, displayFont(21, '800'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const displayName = (player.name || '').length > 12 ? `${player.name.slice(0, 11)}…` : player.name;
@@ -3468,7 +3579,7 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
       }
       drawRoundedRect(ctx, px, trailY, pillW, 18, 5, fill, border, 1.2);
       ctx.fillStyle = txt;
-      ctx.font = font(10, '900');
+      setFont(ctx, font(10, '900'));
       ctx.fillText(`M${m + 1}`, px + pillW / 2, trailY + 9.5);
     }
   }
@@ -3478,7 +3589,7 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
     const meta = ROLE_META[player.role];
     drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, 'rgba(5,7,12,0.75)', meta.color, 1.5);
     ctx.fillStyle = meta.color;
-    ctx.font = displayFont(13, '800');
+    setFont(ctx, displayFont(13, '800'));
     ctx.fillText(meta.shortName.toUpperCase(), cx, rect.y + rect.h - 24);
   } else if (voteState !== null) {
     const bg = voteState ? '#14532D' : '#7F1D1D';
@@ -3486,12 +3597,12 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
     const label = voteState ? '✓ APROVAR' : '✕ REJEITAR';
     drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, bg, fg, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(13, '800');
+    setFont(ctx, displayFont(13, '800'));
     ctx.fillText(label, cx, rect.y + rect.h - 24);
   } else if (selected) {
     drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, THEME.COLORS.resistance, '#BAE6FD', 1.5);
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(13, '900');
+    setFont(ctx, displayFont(13, '900'));
     ctx.fillText('★ NA MISSÃO', cx, rect.y + rect.h - 24);
   }
 
@@ -3513,7 +3624,7 @@ function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
   const barH = 54;
-  const grad = cachedLinearGradient(ctx, `bar|${barY}|${barH}`, 0, barY, 0, barY + barH, [
+  const grad = economyRenderMode ? '#0C1320' : cachedLinearGradient(ctx, `bar|${barY}|${barH}`, 0, barY, 0, barY + barH, [
     [0, '#101828'],
     [1, '#080C15'],
   ]);
@@ -3543,13 +3654,13 @@ function drawControlBar(ctx, hints = []) {
 
     drawRoundedRect(ctx, cursorX, cy - 14, pillW, 28, 14, pillColor, 'rgba(255,255,255,0.28)', 1.5);
     ctx.fillStyle = ['Y', '+', 'A'].includes(btnText) ? '#05070C' : '#F8FAFC';
-    ctx.font = displayFont(13, '900');
+    setFont(ctx, displayFont(13, '900'));
     ctx.textAlign = 'center';
     ctx.fillText(btnText, cursorX + pillW / 2, cy + 0.5);
 
     cursorX += pillW + 8;
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(14, '700');
+    setFont(ctx, font(14, '700'));
     ctx.textAlign = 'left';
     ctx.fillText(item.label, cursorX, cy + 0.5);
 
@@ -3584,14 +3695,14 @@ function drawHoldRing(ctx, cx, cy, radius, progress, label, color = THEME.COLORS
   }
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(30, '900');
+  setFont(ctx, displayFont(30, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('A', cx, cy);
 
   if (label) {
     ctx.fillStyle = color;
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText(label, cx, cy + radius + 30);
   }
   ctx.restore();
@@ -3613,7 +3724,7 @@ function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = null) {
   drawRoundedRect(ctx, px, py, panelW, panelH, 18, '#0F172A', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = displayFont(16, '800');
+  setFont(ctx, displayFont(16, '800'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(
@@ -3624,11 +3735,11 @@ function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = null) {
 
   drawRoundedRect(ctx, px + 30, py + 58, panelW - 60, 56, 12, '#05070C', THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(28, '800');
+  setFont(ctx, displayFont(28, '800'));
   ctx.fillText(`${kbState.value || ''}_`, px + 48, py + 87);
 
   ctx.fillStyle = THEME.COLORS.textMuted;
-  ctx.font = font(14, '600');
+  setFont(ctx, font(14, '600'));
   ctx.textAlign = 'right';
   ctx.fillText(`${(kbState.value || '').length}/${maxLen}`, px + panelW - 44, py + 87);
 
@@ -3653,7 +3764,7 @@ function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = null) {
       const stroke = focused ? '#FEF08A' : isOk ? '#22C55E' : '#334155';
       drawRoundedRect(ctx, kx, ky, keyW, rowH, 10, fill, stroke, focused ? 3 : 1.5);
       ctx.fillStyle = focused ? '#05070C' : THEME.COLORS.textPrimary;
-      ctx.font = displayFont(keyLabel.length > 2 ? 15 : 22, '800');
+      setFont(ctx, displayFont(keyLabel.length > 2 ? 15 : 22, '800'));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(keyLabel, kx + keyW / 2, ky + rowH / 2 + 1);
@@ -3682,17 +3793,17 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
 
   drawRoundedRect(ctx, cx - 36, 130, 72, 44, 12, '#111827', THEME.COLORS.focus, 2);
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = displayFont(22, '900');
+  setFont(ctx, displayFont(22, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('VS', cx, 153);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(68, '900');
+  setFont(ctx, displayFont(68, '900'));
   ctx.fillText('THE RESISTANCE', cx, 264);
 
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = displayFont(19, '700');
+  setFont(ctx, displayFont(19, '700'));
   ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  30 FPS', cx, 312);
 
   const buttons = [];
@@ -3736,13 +3847,13 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
     );
 
     ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-    ctx.font = displayFont(buttons.length >= 4 ? 21 : 24, '900');
+    setFont(ctx, displayFont(buttons.length >= 4 ? 21 : 24, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(btn.label, cx, by + bh * 0.37);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(13, '600');
+    setFont(ctx, font(13, '600'));
     ctx.fillText(btn.sub, cx, by + bh * 0.73);
 
     hitBoxes.push({ x: bx, y: by, w: bw, h: bh, onTap: () => ui.onTitleTap(idx) });
@@ -3764,7 +3875,7 @@ function renderSetupScreen(ctx, gameState, engine, ui, sprites, hitBoxes) {
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 72, 16, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(23, '900');
+  setFont(ctx, displayFont(23, '900'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('PREPARAR MESA', safe.left + 22, safe.top + 36);
@@ -3787,7 +3898,7 @@ function renderSetupScreen(ctx, gameState, engine, ui, sprites, hitBoxes) {
       2,
     );
     ctx.fillStyle = active ? '#05070C' : THEME.COLORS.textPrimary;
-    ctx.font = displayFont(15, '800');
+    setFont(ctx, displayFont(15, '800'));
     ctx.textAlign = 'center';
     ctx.fillText(label, tx + tw / 2, ty + 23);
     hitBoxes.push({ x: tx, y: ty, w: tw, h: 44, onTap: () => ui.onSetupTabTap(idx) });
@@ -3797,7 +3908,7 @@ function renderSetupScreen(ctx, gameState, engine, ui, sprites, hitBoxes) {
   const startY = safe.top + 14;
   drawRoundedRect(ctx, startX, startY, 154, 44, 10, THEME.COLORS.approve, '#86EFAC', 2);
   ctx.fillStyle = '#05070C';
-  ctx.font = displayFont(15, '900');
+  setFont(ctx, displayFont(15, '900'));
   ctx.textAlign = 'center';
   ctx.fillText('(+) INICIAR', startX + 77, startY + 23);
   hitBoxes.push({ x: startX, y: startY, w: 154, h: 44, onTap: () => ui.onStartMatchTap() });
@@ -3903,13 +4014,13 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
     }
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(17, '800');
+    setFont(ctx, displayFont(17, '800'));
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(row.label, textStartX, ry + 22);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(13, '500');
+    setFont(ctx, font(13, '500'));
     ctx.fillText(row.sub, textStartX, ry + 45);
 
     const badgeW = idx <= 1 ? 390 : 140;
@@ -3927,7 +4038,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
       1.5,
     );
     ctx.fillStyle = isOn ? THEME.COLORS.textPrimary : THEME.COLORS.textMuted;
-    ctx.font = displayFont(15, '800');
+    setFont(ctx, displayFont(15, '800'));
     ctx.textAlign = 'center';
     ctx.fillText(row.value, bx + badgeW / 2, ry + 32);
     ctx.restore();
@@ -3937,7 +4048,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
 
   if (cfg.roleWarnings && cfg.roleWarnings.length > 0) {
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(14, '700');
+    setFont(ctx, font(14, '700'));
     ctx.textAlign = 'left';
     ctx.fillText(`[!] ${cfg.roleWarnings[0]}`, x + 8, y + 446);
   }
@@ -3953,7 +4064,7 @@ function renderSetupFamilyTab(ctx, engine, ui, hitBoxes, x, y, w) {
   const cardH = 62;
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(14, '600');
+  setFont(ctx, font(14, '600'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(
@@ -3992,19 +4103,19 @@ function renderSetupFamilyTab(ctx, engine, ui, hitBoxes, x, y, w) {
     ctx.fillStyle = avColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(16, '900');
+    setFont(ctx, displayFont(16, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText((member.name || '?').charAt(0).toUpperCase(), px + 28, py + cardH / 2 + 1);
     ctx.restore();
 
     ctx.fillStyle = isSelected ? THEME.COLORS.textPrimary : THEME.COLORS.textMuted;
-    ctx.font = displayFont(19, '800');
+    setFont(ctx, displayFont(19, '800'));
     ctx.textAlign = 'left';
     ctx.fillText(member.name, px + 56, py + 23);
 
     ctx.fillStyle = isSelected ? THEME.COLORS.commander : '#475569';
-    ctx.font = font(12, '700');
+    setFont(ctx, font(12, '700'));
     ctx.fillText(isSelected ? `NA MESA (#${seatPos + 1})` : 'FORA DA RODADA', px + 56, py + 44);
 
     // Right compact badges: Bot toggle + Rename hint
@@ -4023,7 +4134,7 @@ function renderSetupFamilyTab(ctx, engine, ui, hitBoxes, x, y, w) {
         1.5,
       );
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(12, '800');
+      setFont(ctx, font(12, '800'));
       ctx.textAlign = 'center';
       ctx.fillText(member.isBot ? '[CPU]' : 'HUMANO', botX + 40, botY + 17);
       hitBoxes.push({ x: botX, y: botY, w: 80, h: 32, onTap: () => ui.onFamilyBotTap(famIdx) });
@@ -4099,18 +4210,18 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
     );
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(16, '800');
+    setFont(ctx, displayFont(16, '800'));
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(row.label, x + 18, ry + 20);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(12.5, '500');
+    setFont(ctx, font(12.5, '500'));
     ctx.fillText(row.sub, x + 18, ry + 41);
 
     drawRoundedRect(ctx, x + w - 384, ry + 11, 368, 36, 8, 'rgba(14,165,233,0.16)', THEME.COLORS.commander, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(13.5, '800');
+    setFont(ctx, displayFont(13.5, '800'));
     ctx.textAlign = 'center';
     ctx.fillText(row.value, x + w - 200, ry + 30);
 
@@ -4140,7 +4251,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
     // Step indicator pill
     drawRoundedRect(ctx, cx - 180, safe.top + 28, 360, 36, 18, '#111827', step.accent, 2);
     ctx.fillStyle = step.accent;
-    ctx.font = displayFont(15, '900');
+    setFont(ctx, displayFont(15, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${step.badge}  (${nar.stepIndex + 1}/${nar.steps.length})`, cx, safe.top + 47);
@@ -4150,13 +4261,13 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
 
     // Giant readable narration headline
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(34, '900');
+    setFont(ctx, displayFont(34, '900'));
     ctx.fillText(step.title, cx, safe.top + 266);
 
     // Script box for mediator / host to read aloud
     drawRoundedRect(ctx, safe.left + 90, safe.top + 306, safe.width - 180, 120, 16, '#121A2A', '#243247', 2);
     ctx.fillStyle = '#E2E8F0';
-    ctx.font = font(21, '600');
+    setFont(ctx, font(21, '600'));
     drawCenteredWrapped(ctx, step.script, cx, safe.top + 350, safe.width - 230, 30);
 
     // Progress dots
@@ -4176,7 +4287,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
     const btnY = safe.top + 494;
     drawRoundedRect(ctx, btnX, btnY, btnW, 54, 14, isLast ? THEME.COLORS.approve : THEME.COLORS.focus, '#F8FAFC', 2);
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(19, '900');
+    setFont(ctx, displayFont(19, '900'));
     ctx.fillText(isLast ? '(+) INICIAR MISSÃO 1!' : '(+) PRÓXIMO PASSO DO RITUAL', cx, btnY + 28);
     hitBoxes.push({ x: btnX, y: btnY, w: btnW, h: 54, onTap: () => ui.onAdvanceNightTap() });
 
@@ -4198,7 +4309,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
 
     drawRoundedRect(ctx, cx - 120, safe.top + 28, 240, 34, 10, '#111827', '#334155', 1.5);
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = displayFont(14, '800');
+    setFont(ctx, displayFont(14, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(progressText, cx, safe.top + 46);
@@ -4208,23 +4319,23 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
     ctx.fillStyle = avColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(40, '900');
+    setFont(ctx, displayFont(40, '900'));
     ctx.fillText(player.name.charAt(0).toUpperCase(), cx, 170);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = displayFont(20, '700');
+    setFont(ctx, displayFont(20, '700'));
     const promptLine = gameState.config.mediatorMode
       ? 'MEDIADOR: ENTREGUE O CONTROLE APENAS PARA'
       : 'PASSE O CONTROLE PARA';
     ctx.fillText(promptLine, cx, 244);
 
     ctx.fillStyle = avColor;
-    ctx.font = displayFont(56, '900');
+    setFont(ctx, displayFont(56, '900'));
     ctx.fillText(player.name.toUpperCase(), cx, 304);
 
     drawRoundedRect(ctx, cx - 350, 346, 700, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText('[!] TODOS OS OUTROS JOGADORES: FECHEM OS OLHOS / DESVIEM O OLHAR', cx, 371);
 
     const holdRatio = Math.min(1, ui.confirmHoldSeconds / 0.8);
@@ -4253,7 +4364,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
 
   drawRoundedRect(ctx, cx - 170, safe.top + 32, 340, 36, 18, '#05070C', accent, 2);
   ctx.fillStyle = accent;
-  ctx.font = displayFont(16, '900');
+  setFont(ctx, displayFont(16, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(isSpy ? 'FACÇÃO: ESPIÕES (VERMELHO)' : 'FACÇÃO: A RESISTÊNCIA (AZUL)', cx, safe.top + 51);
@@ -4261,11 +4372,11 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
   sprites.draw(ctx, meta.spriteKey, cx - 64, safe.top + 84, 128);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(42, '900');
+  setFont(ctx, displayFont(42, '900'));
   ctx.fillText(meta.name.toUpperCase(), cx, safe.top + 244);
 
   ctx.fillStyle = '#E2E8F0';
-  ctx.font = font(18, '600');
+  setFont(ctx, font(18, '600'));
   ctx.fillText(meta.summary, cx, safe.top + 284);
 
   const kX = safe.left + 120;
@@ -4275,7 +4386,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
   drawRoundedRect(ctx, kX, kY, kW, kH, 14, 'rgba(5, 7, 12, 0.78)', accent, 2);
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = displayFont(15, '900');
+  setFont(ctx, displayFont(15, '900'));
   ctx.fillText(knowledge.headline, cx, kY + 28);
 
   if (knowledge.knownPlayers.length > 0) {
@@ -4285,21 +4396,21 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
     for (const kp of knowledge.knownPlayers) {
       drawRoundedRect(ctx, startChipX, kY + 52, chipW, 64, 10, '#111827', kp.color, 2);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = displayFont(22, '800');
+      setFont(ctx, displayFont(22, '800'));
       ctx.fillText(kp.name, startChipX + chipW / 2, kY + 75);
       ctx.fillStyle = kp.color;
-      ctx.font = font(11, '800');
+      setFont(ctx, font(11, '800'));
       ctx.fillText(kp.label, startChipX + chipW / 2, kY + 100);
       startChipX += chipW + 14;
     }
   } else {
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(20, '700');
+    setFont(ctx, font(20, '700'));
     ctx.fillText('Nenhum outro agente revelado para você.', cx, kY + 86);
   }
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(15, '600');
+  setFont(ctx, font(15, '600'));
   ctx.fillText(knowledge.note, cx, kY + 148);
 
   const btnW = 420;
@@ -4307,7 +4418,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
   const btnY = safe.top + 510;
   drawRoundedRect(ctx, btnX, btnY, btnW, 48, 12, THEME.COLORS.focus, '#FEF08A', 2);
   ctx.fillStyle = '#05070C';
-  ctx.font = displayFont(18, '900');
+  setFont(ctx, displayFont(18, '900'));
   ctx.fillText('(A) ENTENDI — OCULTAR E PASSAR CONTROLE', cx, btnY + 25);
   hitBoxes.push({ x: btnX, y: btnY, w: btnW, h: 48, onTap: () => ui.onConfirmRevealTap() });
 
@@ -4385,7 +4496,7 @@ function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxe
 
   drawRoundedRect(ctx, bannerX, bannerY, bannerW, 28, 9, bannerColor, bannerBorder, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(14, '800');
+  setFont(ctx, displayFont(14, '800'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = leader.isBot
@@ -4438,20 +4549,20 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     drawRoundedRect(ctx, bx, by, bw, bh, 18, 'rgba(5,7,12,0.95)', accent, 4);
 
     ctx.fillStyle = accent;
-    ctx.font = displayFont(42, '900');
+    setFont(ctx, displayFont(42, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(res.approved ? '✓ EQUIPE APROVADA!' : '✕ EQUIPE REJEITADA!', cx, by + 50);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(19, '700');
+    setFont(ctx, font(19, '700'));
     const detail = res.approved
       ? `Votos: ${res.approvals} Aprovar × ${res.rejections} Rejeitar — Hora da Missão!`
       : `Votos: ${res.approvals} Aprovar × ${res.rejections} Rejeitar (Empate rejeita) — Rejeições: ${gameState.consecutiveRejections}/5`;
     ctx.fillText(detail, cx, by + 98);
 
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = displayFont(16, '800');
+    setFont(ctx, displayFont(16, '800'));
     ctx.fillText('Pressione (+) ou (A) para continuar', cx, by + 134);
     hitBoxes.push({ x: bx, y: by, w: bw, h: bh, onTap: () => ui.onFinishVoteBannerTap() });
 
@@ -4470,26 +4581,26 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     const pulse = 1 + (ui.voteCountdown - Math.floor(ui.voteCountdown)) * 0.25;
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = displayFont(22, '800');
+    setFont(ctx, displayFont(22, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const teamNames = gameState.proposedTeam.map((id) => gameState.players[id].name).join('  •  ');
     ctx.fillText(`EQUIPE PROPOSTA: ${teamNames}`, cx, 246);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(24, '800');
+    setFont(ctx, displayFont(24, '800'));
     ctx.fillText('PREPAREM O JOINHA: PARA CIMA (APROVAR) OU PARA BAIXO (REJEITAR)!', cx, 298);
 
     ctx.save();
     ctx.translate(cx, 424);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = num <= 1 ? THEME.COLORS.approve : THEME.COLORS.focus;
-    ctx.font = displayFont(132, '900');
+    setFont(ctx, displayFont(132, '900'));
     ctx.fillText(String(num), 0, 0);
     ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textMuted;
-    ctx.font = font(16, '600');
+    setFont(ctx, font(16, '600'));
     ctx.fillText('Pressione (A) ou (+) para pular a contagem', cx, 540);
     hitBoxes.push({ x: safe.left + 110, y: 196, w: safe.width - 220, h: 390, onTap: () => ui.onSkipCountdownTap() });
 
@@ -4531,7 +4642,7 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     const bannerX = cx - bannerW / 2;
     drawRoundedRect(ctx, bannerX, 154, bannerW, 28, 9, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(14, '800');
+    setFont(ctx, displayFont(14, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const multiHint = isMulti
@@ -4562,12 +4673,12 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   if (voter.isBot) {
     drawRoundedRect(ctx, safe.left + 120, 210, safe.width - 240, 340, 20, '#0B111E', '#818CF8', 2.5);
     ctx.fillStyle = '#818CF8';
-    ctx.font = displayFont(20, '800');
+    setFont(ctx, displayFont(20, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('VOTO SECRETO — AGENTE CPU', cx, 320);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(38, '900');
+    setFont(ctx, displayFont(38, '900'));
     ctx.fillText(`[CPU] ${voter.name.toUpperCase()} ESTÁ VOTANDO...`, cx, 384);
     drawControlBar(ctx, [{ button: 'CPU', label: 'Registrando voto secreto...' }]);
     return;
@@ -4575,20 +4686,20 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
 
   drawRoundedRect(ctx, safe.left + 80, 186, safe.width - 160, 412, 20, '#05070C', THEME.COLORS.cardBorder, 2);
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = displayFont(18, '700');
+  setFont(ctx, displayFont(18, '700'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('VOTO SECRETO NO CONTROLE — DEMAIS JOGADORES DESVIEM O OLHAR', cx, 224);
 
   if (!ui.secretVoteCurtainOpen) {
     ctx.fillStyle = avColor;
-    ctx.font = displayFont(42, '900');
+    setFont(ctx, displayFont(42, '900'));
     ctx.fillText(voter.name.toUpperCase(), cx, 300);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(20, '700');
+    setFont(ctx, font(20, '700'));
     ctx.fillText('Passe o controle para esta pessoa.', cx, 372);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     const holdPct = Math.min(1, (ui.confirmHoldSeconds || 0) / 0.5);
     ctx.fillText(
       holdPct > 0 ? `Segurando (A)... ${Math.round(holdPct * 100)}%` : 'Segure (A) para abrir seu voto secreto',
@@ -4600,12 +4711,12 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   }
 
   ctx.fillStyle = avColor;
-  ctx.font = displayFont(42, '900');
+  setFont(ctx, displayFont(42, '900'));
   ctx.fillText(voter.name.toUpperCase(), cx, 276);
 
   const teamNames = gameState.proposedTeam.map((id) => gameState.players[id].name).join(' • ');
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(18, '600');
+  setFont(ctx, font(18, '600'));
   ctx.fillText(`Equipe proposta: ${teamNames}`, cx, 322);
 
   const cards = [
@@ -4620,13 +4731,13 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     const focused = ui.secretVoteChoice === c.approve;
     drawRoundedRect(ctx, cxCard, cyCard, cw, ch, 16, focused ? c.bg : '#121A2A', focused ? THEME.COLORS.focus : c.color, focused ? 4 : 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(28, '900');
+    setFont(ctx, displayFont(28, '900'));
     ctx.fillText(c.label, cxCard + cw / 2, cyCard + ch / 2);
     hitBoxes.push({ x: cxCard, y: cyCard, w: cw, h: ch, onTap: () => ui.onSecretVoteTap(c.approve) });
   });
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = font(16, '700');
+  setFont(ctx, font(16, '700'));
   ctx.fillText(
     ui.secretVoteChoice === null ? 'Use ← ou → para escolher e depois (A) para confirmar' : 'Pressione (A) novamente para confirmar seu voto secreto',
     cx,
@@ -4656,12 +4767,12 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
   if (agent.isBot) {
     drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#070B14', '#818CF8', 2.5);
     ctx.fillStyle = '#818CF8';
-    ctx.font = font(20, '800');
+    setFont(ctx, font(20, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`MISSÃO ${gameState.missionIndex + 1}  •  AGENTE ${gameState.missionCursor + 1} DE ${gameState.missionQueue.length}`, cx, 260);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(40, '900');
+    setFont(ctx, font(40, '900'));
     ctx.fillText(`[CPU] ${agent.name.toUpperCase()} EXECUTANDO MISSÃO...`, cx, 330);
     drawControlBar(ctx, [{ button: 'CPU', label: 'Enviando decisão secreta...' }]);
     return;
@@ -4673,13 +4784,13 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
 
     drawRoundedRect(ctx, cx - 220, safe.top + 28, 440, 36, 10, '#092B47', THEME.COLORS.resistance, 1.5);
     ctx.fillStyle = THEME.COLORS.commander;
-    ctx.font = font(15, '900');
+    setFont(ctx, font(15, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`MISSÃO ${gameState.missionIndex + 1}  •  AGENTE ${gameState.missionCursor + 1} DE ${gameState.missionQueue.length}`, cx, safe.top + 47);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(20, '700');
+    setFont(ctx, font(20, '700'));
     ctx.fillText(
       gameState.config.mediatorMode ? 'MEDIADOR: PASSE O CONTROLE APENAS PARA' : 'PASSE O CONTROLE PARA O AGENTE ESCALADO',
       cx,
@@ -4687,12 +4798,12 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
     );
 
     ctx.fillStyle = avColor;
-    ctx.font = font(56, '900');
+    setFont(ctx, font(56, '900'));
     ctx.fillText(agent.name.toUpperCase(), cx, 232);
 
     drawRoundedRect(ctx, cx - 340, 286, 680, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText('[!] DEMAIS JOGADORES: DESVIEM O OLHAR ENQUANTO O AGENTE VOTA', cx, 311);
 
     const ratio = Math.min(1, ui.confirmHoldSeconds / 0.5);
@@ -4706,13 +4817,13 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#070B14', '#334155', 2);
 
   ctx.fillStyle = avColor;
-  ctx.font = font(28, '900');
+  setFont(ctx, font(28, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`TERMINAL CONFIDENCIAL — ${agent.name.toUpperCase()}`, cx, safe.top + 42);
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(16, '600');
+  setFont(ctx, font(16, '600'));
   ctx.fillText('Use ← ou → para destacar sua carta e aperte (A) duas vezes para confirmar (lados sorteados anti-cola)', cx, safe.top + 78);
 
   const order = turn.cardOrder;
@@ -4744,11 +4855,11 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
     sprites.draw(ctx, isSuccess ? 'card_success' : 'card_sabotage', cardX + cw / 2 - 64, cardY + 34, 128);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(34, '900');
+    setFont(ctx, font(34, '900'));
     ctx.fillText(isSuccess ? 'SUCESSO' : 'SABOTAGEM', cardX + cw / 2, cardY + 206);
 
     ctx.fillStyle = isConfirming ? THEME.COLORS.focus : THEME.COLORS.textSecondary;
-    ctx.font = font(16, '700');
+    setFont(ctx, font(16, '700'));
     ctx.fillText(
       isConfirming
         ? 'APERTE (A) NOVAMENTE PARA ENVIAR!'
@@ -4768,12 +4879,12 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
   if (turn.warning) {
     drawRoundedRect(ctx, cx - 360, 512, 720, 48, 12, '#092B47', THEME.COLORS.commander, 2);
     ctx.fillStyle = '#E0F2FE';
-    ctx.font = font(16, '800');
+    setFont(ctx, font(16, '800'));
     ctx.fillText(`[!] ${turn.warning}`, cx, 537);
   } else if (!turn.selectedCard) {
     drawRoundedRect(ctx, cx - 220, 512, 440, 44, 12, '#111827', THEME.COLORS.focus, 2);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(16, '800');
+    setFont(ctx, font(16, '800'));
     ctx.fillText('◄  ESCOLHA UM LADO PARA DESTACAR  ►', cx, 535);
   }
 
@@ -4793,7 +4904,7 @@ function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator, hitBox
   drawRoundedRect(ctx, safe.left, 166, safe.width, 446, 18, '#0B101B', THEME.COLORS.cardBorder, 2);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '900');
+  setFont(ctx, font(28, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`RESULTADO DA MISSÃO ${gameState.missionIndex + 1} (CARTAS EMBARALHADAS)`, cx, 208);
@@ -4813,7 +4924,7 @@ function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator, hitBox
     if (!revealed) {
       drawRoundedRect(ctx, x, cardY, cardW, cardH, 16, '#1E293B', '#475569', 2);
       ctx.fillStyle = '#64748B';
-      ctx.font = font(48, '900');
+      setFont(ctx, font(48, '900'));
       ctx.fillText('?', x + cardW / 2, cardY + cardH / 2);
     } else {
       drawRoundedRect(
@@ -4829,7 +4940,7 @@ function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator, hitBox
       );
       sprites.draw(ctx, isSuccess ? 'card_success' : 'card_sabotage', x + cardW / 2 - 48, cardY + 34, 96);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(20, '900');
+      setFont(ctx, font(20, '900'));
       ctx.fillText(isSuccess ? 'SUCESSO' : 'SABOTAGEM', x + cardW / 2, cardY + 178);
     }
   });
@@ -4839,7 +4950,7 @@ function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator, hitBox
     const bannerColor = winRes ? THEME.COLORS.resistance : THEME.COLORS.spy;
     drawRoundedRect(ctx, cx - 350, 520, 700, 66, 14, winRes ? '#092B47' : '#3E0B14', bannerColor, 3);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(24, '900');
+    setFont(ctx, font(24, '900'));
     const title = winRes
       ? `✓ MISSÃO CUMPRIDA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'} / precisa ${rev.failsRequired})`
       : `✕ MISSÃO SABOTADA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'})`;
@@ -4847,7 +4958,7 @@ function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator, hitBox
     hitBoxes.push({ x: cx - 350, y: 520, w: 700, h: 66, onTap: () => ui.onFinishMissionRevealTap() });
   } else {
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText('Virando cartas...', cx, 550);
   }
 
@@ -4880,7 +4991,7 @@ function renderAssassinationScreen(ctx, gameState, ui, sprites, animator, hitBox
   const bannerW = 880;
   drawRoundedRect(ctx, cx - bannerW / 2, 154, bannerW, 28, 9, '#450A0A', THEME.COLORS.assassin, 2.5);
   ctx.fillStyle = '#FFE4E6';
-  ctx.font = font(14, '900');
+  setFont(ctx, font(14, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = assassin && assassin.isBot
@@ -4906,7 +5017,7 @@ function renderGameOverScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 134, 18, resWon ? THEME.COLORS.resistanceDeep : THEME.COLORS.spyDeep, accent, 3);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(42, '900');
+  setFont(ctx, font(42, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(resWon ? '★ VITÓRIA DA RESISTÊNCIA! ★' : '✕ VITÓRIA DOS ESPIÕES! ✕', cx, safe.top + 48);
@@ -4919,7 +5030,7 @@ function renderGameOverScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     ASSASSINATION_MISSED: `O Assassino errou o tiro (${gameState.assassination.targetId !== null ? gameState.players[gameState.assassination.targetId].name : ''} não era o Comandante)!`,
   };
   ctx.fillStyle = '#E2E8F0';
-  ctx.font = font(18, '700');
+  setFont(ctx, font(18, '700'));
   ctx.fillText(reasons[gameState.winReason] || '', cx, safe.top + 96);
 
   // Reveal all players' real roles in the grid
@@ -4958,7 +5069,7 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B111E', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = displayFont(26, '900');
+  setFont(ctx, displayFont(26, '900'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('HISTÓRICO DE DEDUÇÃO E VOTOS', safe.left + 28, safe.top + 38);
@@ -4968,13 +5079,13 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   const page = Math.max(0, Math.min(ui.historyPage, totalPages - 1));
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(15, '700');
+  setFont(ctx, font(15, '700'));
   ctx.textAlign = 'right';
   ctx.fillText(`Página ${page + 1} / ${totalPages}`, safe.right - 28, safe.top + 38);
 
   const headerY = safe.top + 82;
   ctx.fillStyle = '#94A3B8';
-  ctx.font = font(13, '800');
+  setFont(ctx, font(13, '800'));
   ctx.textAlign = 'left';
   ctx.fillText('MISSÃO', safe.left + 26, headerY);
   ctx.fillText('LÍDER', safe.left + 114, headerY);
@@ -4992,7 +5103,7 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
 
   if (gameState.history.length === 0) {
     ctx.fillStyle = THEME.COLORS.textMuted;
-    ctx.font = font(22, '700');
+    setFont(ctx, font(22, '700'));
     ctx.textAlign = 'center';
     ctx.fillText('Nenhuma votação registrada ainda nesta partida.', THEME.WIDTH / 2, 340);
   } else {
@@ -5004,13 +5115,13 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
       drawRoundedRect(ctx, safe.left + 20, ry - 20, safe.width - 40, 44, 8, idx % 2 === 0 ? '#121A2A' : '#0E1525', '#243247', 1);
 
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(14, '800');
+      setFont(ctx, font(14, '800'));
       ctx.textAlign = 'left';
       ctx.fillText(`M${entry.missionNumber}`, safe.left + 32, ry + 2);
       ctx.fillText(nameOf(entry.leaderId), safe.left + 114, ry + 2);
 
       ctx.fillStyle = THEME.COLORS.commander;
-      ctx.font = font(13, '700');
+      setFont(ctx, font(13, '700'));
       ctx.fillText(entry.teamIds.map(nameOf).join(', ').slice(0, 32), safe.left + 244, ry + 2);
 
       ctx.fillStyle = '#86EFAC';
@@ -5034,7 +5145,7 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
         }
       }
       ctx.fillStyle = resColor;
-      ctx.font = font(13, '900');
+      setFont(ctx, font(13, '900'));
       ctx.fillText(resText, safe.left + 1004, ry + 2);
     });
   }
@@ -5064,7 +5175,7 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     const activeBg = idx === 4 ? '#0E7490' : THEME.COLORS.resistance;
     drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? activeBg : '#1A2436', active ? '#BAE6FD' : '#334155', 2);
     ctx.fillStyle = active && idx !== 4 ? '#05070C' : THEME.COLORS.textPrimary;
-    ctx.font = displayFont(14, '900');
+    setFont(ctx, displayFont(14, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, tx + tw / 2, ty + 23);
@@ -5087,7 +5198,7 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     lines.forEach((line, idx) => {
       drawRoundedRect(ctx, bodyX, bodyY + idx * 92, safe.width - 64, 78, 12, '#121A2A', '#243247', 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(16, '600');
+      setFont(ctx, font(16, '600'));
       drawWrappedText(ctx, line, bodyX + 20, bodyY + idx * 92 + 28, safe.width - 104, 24);
     });
   } else if (ui.rulesTab === 1) {
@@ -5100,10 +5211,10 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 68, 12, '#121A2A', meta.color, 1.5);
       sprites.draw(ctx, meta.spriteKey, bodyX + 12, ry + 12, 44);
       ctx.fillStyle = meta.color;
-      ctx.font = displayFont(17, '900');
+      setFont(ctx, displayFont(17, '900'));
       ctx.fillText(meta.name.toUpperCase(), bodyX + 70, ry + 23);
       ctx.fillStyle = THEME.COLORS.textSecondary;
-      ctx.font = font(14, '600');
+      setFont(ctx, font(14, '600'));
       ctx.fillText(meta.summary, bodyX + 70, ry + 48);
     });
   } else if (ui.rulesTab === 2) {
@@ -5121,10 +5232,10 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       const ry = bodyY + idx * 56;
       drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 48, 10, '#121A2A', '#243247', 1);
       ctx.fillStyle = THEME.COLORS.focus;
-      ctx.font = displayFont(15, '800');
+      setFont(ctx, displayFont(15, '800'));
       ctx.fillText(k, bodyX + 18, ry + 25);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(15, '600');
+      setFont(ctx, font(15, '600'));
       ctx.fillText(v, bodyX + 430, ry + 25);
     });
   } else if (ui.rulesTab === 3) {
@@ -5140,7 +5251,7 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     if (ui.isMatchPaused) {
       drawRoundedRect(ctx, bodyX + 80, bodyY - 2, safe.width - 224, 34, 8, '#14532D', THEME.COLORS.approve, 1.5);
       ctx.fillStyle = '#DCFCE7';
-      ctx.font = displayFont(14, '900');
+      setFont(ctx, displayFont(14, '900'));
       ctx.textAlign = 'center';
       ctx.fillText('JOGO PAUSADO • PARTIDA SALVA AUTOMATICAMENTE (PODE ATÉ SAIR PARA ALMOÇAR!)', THEME.WIDTH / 2, bodyY + 15);
     }
@@ -5159,7 +5270,7 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       const focused = ui.pauseFocus === idx;
       drawRoundedRect(ctx, bodyX + 100, ry, safe.width - 264, 52, 11, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
       ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-      ctx.font = displayFont(17, '800');
+      setFont(ctx, displayFont(17, '800'));
       ctx.textAlign = 'center';
       ctx.fillText(act.label, THEME.WIDTH / 2, ry + 27);
       hitBoxes.push({ x: bodyX + 100, y: ry, w: safe.width - 264, h: 52, onTap: () => ui.onPauseActionTap(idx) });
@@ -5172,11 +5283,11 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
 
     drawRoundedRect(ctx, bodyX, bodyY + 4, panelW, 92, 14, '#101C2E', THEME.COLORS.commander, 2);
     ctx.fillStyle = THEME.COLORS.commander;
-    ctx.font = displayFont(20, '900');
+    setFont(ctx, displayFont(20, '900'));
     ctx.textAlign = 'left';
     ctx.fillText(`ATUALIZAÇÕES  •  VERSÃO ATUAL: v${ui.appVersion || '1.0.0'}`, bodyX + 22, bodyY + 34);
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(14, '600');
+    setFont(ctx, font(14, '600'));
     ctx.fillText('Um toque e o Switch baixa a versão nova direto do GitHub pelo Wi-Fi. Sem PC ligado!', bodyX + 22, bodyY + 66);
 
     const rows = [
@@ -5205,16 +5316,16 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       const focused = ui.updateFocus === idx;
       drawRoundedRect(ctx, bodyX, ry, panelW, 70, 12, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : row.accent, focused ? 3 : 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = displayFont(17, '800');
+      setFont(ctx, displayFont(17, '800'));
       ctx.textAlign = 'left';
       ctx.fillText(row.label, bodyX + 20, ry + 24);
       ctx.fillStyle = THEME.COLORS.textSecondary;
-      ctx.font = font(13, '600');
+      setFont(ctx, font(13, '600'));
       ctx.fillText(row.hint, bodyX + 20, ry + 48);
 
       drawRoundedRect(ctx, bodyX + panelW - 300, ry + 15, 282, 40, 8, 'rgba(14,165,233,0.16)', row.accent, 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = displayFont(15, '800');
+      setFont(ctx, displayFont(15, '800'));
       ctx.textAlign = 'center';
       ctx.fillText(row.value, bodyX + panelW - 159, ry + 36);
 
@@ -5225,11 +5336,11 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     const statusColor = upd.error ? THEME.COLORS.spy : upd.installed ? THEME.COLORS.approve : THEME.COLORS.commander;
     drawRoundedRect(ctx, bodyX, bodyY + 372, panelW, 92, 12, '#070B14', statusColor, 2);
     ctx.fillStyle = statusColor;
-    ctx.font = displayFont(15, '900');
+    setFont(ctx, displayFont(15, '900'));
     ctx.textAlign = 'left';
     ctx.fillText('STATUS DA ATUALIZAÇÃO:', bodyX + 20, bodyY + 398);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(15, '600');
+    setFont(ctx, font(15, '600'));
     drawWrappedText(ctx, upd.message || 'Pronto. Aperte (A) em "Verificar Atualização no GitHub".', bodyX + 20, bodyY + 428, panelW - 40, 22);
   }
 
@@ -5344,8 +5455,8 @@ function formatDiagHeader({ version, docked, nroPath, screenWidth, screenHeight 
     '[the-resistance] diagnostico automatico',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
     `nro=${nroPath || 'desconhecido'}`,
-    'renderer=cpu jit=off gc=exposto fundo=direto heap_limit=128MiB (v1.1.3 anti-vazamento)',
-    'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | ops acumuladas',
+    'renderer=cpu jit=off gc=exposto fundo=chapado heap_limit=128MiB cache de telas economico (v1.1.4 anti-acumulo)',
+    'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }
 
@@ -5360,7 +5471,7 @@ function formatDiagLine(info = {}) {
   const {
     elapsedMs, elapsedSeconds, phase, overlay, frames, fps, frameMsAvg, frameMsMax,
     lastButton, gamepads, errors, memory, memoryDeltaMiBPerSec,
-    gcCount, gcAvailable, gcFreedMiB, gcMsAvg, gcMsMax, emergency, spritesLoaded, ops,
+    gcCount, gcAvailable, gcFreedMiB, gcMsAvg, gcMsMax, emergency, spritesLoaded, cache, ops,
   } = info;
   const screen = overlay ? `${phase || '?'}+${overlay}` : (phase || '?');
   let line = `t=${formatDiagSeconds(elapsedMs, elapsedSeconds)} tela=${screen} frames=${frames || 0}`;
@@ -5379,6 +5490,7 @@ function formatDiagLine(info = {}) {
   if (typeof gcMsAvg === 'number') line += ` gcMs=${Math.round(gcMsAvg)}/${Math.round(gcMsMax || gcMsAvg)}`;
   if (emergency !== undefined) line += ` emergencia=${emergency ? 'SIM' : 'nao'}`;
   if (typeof spritesLoaded === 'number') line += ` sprites=${spritesLoaded}`;
+  if (cache) line += ` cache=${cache}`;
   if (ops) line += ` ops=${ops}`;
   return line;
 }
@@ -5522,7 +5634,7 @@ class DiagnosticLog {
 
   // Registra um erro/evento fora do ritmo do heartbeat (com stack, limitado).
   note(text) {
-    if (this._disabled || this._notes >= 20) return false;
+    if (this._disabled || this._notes >= 90) return false; // v1.1.4: notas por desenho/camada
     this._notes++;
     try {
       const body = String(text).slice(0, 900);
@@ -5538,7 +5650,7 @@ class DiagnosticLog {
 
 
 // === src/platform/updater.js ===
-const APP_VERSION = '1.1.3';
+const APP_VERSION = '1.1.4';
 const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -5583,6 +5695,16 @@ function compareSemver(a, b) {
     if (da < db) return -1;
   }
   return 0;
+}
+
+// Progresso do download (v1.1.4): redesenhar a tela acumula memoria
+// nativa no Switch, entao o progresso so e reportado a cada 500ms ou
+// +5% (100% sempre). Quem chama decide a mensagem; aqui so o ritmo.
+function shouldReportProgress(last, nowMs, pct) {
+  if (!last) return true;
+  if (typeof pct === 'number' && pct >= 100) return true;
+  if (typeof pct === 'number' && typeof last.pct === 'number' && pct - last.pct >= 5) return true;
+  return nowMs - last.atMs >= 500;
 }
 
 function isValidNroBuffer(arrayBuffer) {
@@ -5795,7 +5917,41 @@ async function downloadAndInstallUpdate({
     if (!res || !res.ok) {
       return { ok: false, error: `Falha ao baixar a atualização (HTTP ${res ? res.status : '?'}). O jogo atual não foi mexido.` };
     }
-    const buf = await res.arrayBuffer();
+    // Download em fluxo com progresso limitado (v1.1.4): le em pedacos
+    // para um buffer pre-alocado (sem copias extras do arquivo inteiro)
+    // e reporta % no maximo a cada 500ms/5%. Sem stream, arrayBuffer.
+    let buf = null;
+    const expectedTotal = Number(manifest.sizeBytes || 0);
+    if (res.body && typeof res.body.getReader === 'function' && expectedTotal > 0) {
+      try {
+        const reader = res.body.getReader();
+        const data = new Uint8Array(expectedTotal);
+        let received = 0;
+        let lastReport = null;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.length > 0) {
+            const room = expectedTotal - received;
+            if (room <= 0) break;
+            data.set(value.subarray(0, room), received);
+            received += Math.min(value.length, room);
+            if (onProgress) {
+              const pct = Math.floor((received / expectedTotal) * 100);
+              const nowMs = Date.now();
+              if (shouldReportProgress(lastReport, nowMs, pct)) {
+                lastReport = { atMs: nowMs, pct };
+                onProgress('baixando', pct);
+              }
+            }
+          }
+        }
+        buf = data.buffer.slice(0, received);
+      } catch {
+        buf = null; // cai para arrayBuffer abaixo
+      }
+    }
+    if (!buf) buf = await res.arrayBuffer();
     const expectedSize = Number(manifest.sizeBytes || 0);
     if (expectedSize > 0 && buf.byteLength !== expectedSize) {
       return {
@@ -5919,6 +6075,15 @@ class ResistanceApp {
     this._diagMemoryMiB = null;
     // Emergência de memória v1.1.2: desenho mínimo para não fechar.
     this._emergencyMode = false;
+    // Cache de telas v1.1.4: bitmap reutilizável por estado de cena.
+    // Revisitar um estado = 1 drawImage + contador, sem redesenho
+    // completo (cada desenho completo acumulava dezenas de MiB).
+    this._screenCacheEnabled = false;
+    this._screenCacheMax = 6;
+    this._screenCache = new Map();
+    this._screenCacheStats = { hits: 0, misses: 0, bypass: 0, drawImages: 0, fullRenders: 0 };
+    this._sceneKeyCache = null;
+    this._lastProgressReport = null;
     this._hitBoxes = [];
     this._lastPhase = null;
     this._fadeAlpha = 0;
@@ -6022,6 +6187,7 @@ class ResistanceApp {
     // pesado sufocava os primeiros segundos no Switch. O fallback vetorial
     // cobre a tela inicial até os sprites chegarem.
     const loadSprites = () => {
+      if (this.platform.disableSprites) return;
       try {
         this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
       } catch {
@@ -6090,6 +6256,7 @@ class ResistanceApp {
   }
 
   handlePointerTap(canvasX, canvasY) {
+    this._invalidateFrameKey();
     this._diagLastButton = 'TOQUE';
     this.sfx.unlock();
     for (let i = this._hitBoxes.length - 1; i >= 0; i--) {
@@ -6189,6 +6356,7 @@ class ResistanceApp {
   }
 
   update(dt, gamepads = []) {
+    this._invalidateFrameKey();
     const step = Math.min(Math.max(dt || 0, 0), 0.05);
     this._diagElapsedSeconds += Math.min(Math.max(dt || 0, 0), 1);
     this.animator.update(step);
@@ -6339,6 +6507,7 @@ class ResistanceApp {
     upd.message = source === 'github'
       ? 'Procurando atualização no GitHub pelo Wi-Fi...'
       : 'Conectando ao computador na rede Wi-Fi...';
+    this._invalidateFrameKey();
     this.sfx.play('move');
 
     const res = await checkForUpdate(
@@ -6347,6 +6516,7 @@ class ResistanceApp {
         : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION },
     );
     upd.busy = false;
+    this._invalidateFrameKey();
     if (!res.ok) {
       upd.checked = false;
       upd.hasUpdate = false;
@@ -6364,6 +6534,7 @@ class ResistanceApp {
     upd.message = res.hasUpdate
       ? `Nova versão v${res.remoteVersion} disponível! (${res.changelog}) Aperte (A) em "Baixar e Instalar".`
       : `Você já está na versão mais recente (v${APP_VERSION}).`;
+    this._invalidateFrameKey();
     this.sfx.play(res.hasUpdate ? 'success' : 'confirm');
   }
 
@@ -6392,15 +6563,10 @@ class ResistanceApp {
       writeBinary: this.platform.writeBinary,
       renameSync: this.platform.renameSync,
       removeSync: this.platform.removeSync,
-      onProgress: (stage) => {
-        upd.message = stage === 'conferindo'
-          ? 'Conferindo o arquivo baixado (integridade)...'
-          : stage === 'gravando'
-            ? 'Gravando no cartão SD... não desligue o Switch.'
-            : upd.message;
-      },
+      onProgress: (stage, pct) => this._reportUpdateProgress(stage, pct),
     });
     upd.busy = false;
+    this._invalidateFrameKey();
     if (!res.ok) {
       upd.error = true;
       upd.message = res.error;
@@ -6413,6 +6579,26 @@ class ResistanceApp {
     const kb = Math.round(res.bytes / 1024);
     upd.message = `SUCESSO! v${res.version} instalada (${kb} KB). Feche o jogo e abra de novo pelo seu atalho para jogar a versão nova!`;
     this.sfx.play('victory');
+  }
+
+  // Progresso do download sem redesenhar a tela a cada chunk (v1.1.4):
+  // cada redesenho acumula memoria nativa, entao a mensagem so muda a
+  // cada 500ms ou 5% (troca de etapa sempre mostra).
+  _reportUpdateProgress(stage, pct) {
+    const upd = this.ui.updater;
+    const nowMs = Date.now();
+    const last = this._lastProgressReport;
+    const stageChanged = !last || last.stage !== stage;
+    if (!stageChanged && !shouldReportProgress(last, nowMs, pct)) return;
+    this._lastProgressReport = { atMs: nowMs, pct: typeof pct === 'number' ? pct : (last ? last.pct : 0), stage };
+    if (stage === 'conferindo') {
+      upd.message = 'Conferindo o arquivo baixado (integridade)...';
+    } else if (stage === 'gravando') {
+      upd.message = 'Gravando no cartão SD... não desligue o Switch.';
+    } else if (typeof pct === 'number') {
+      upd.message = `Baixando v${upd.remoteVersion}... ${Math.round(pct)}% — não desligue o Switch.`;
+    }
+    this._invalidateFrameKey();
   }
 
   _cycleVolume(dir = 1) {
@@ -7256,6 +7442,7 @@ class ResistanceApp {
   // partículas/brilhos/dots, sprites vetoriais, sem fade de tela cheia.
   setEmergencyMode(enabled) {
     this._emergencyMode = !!enabled;
+    this._invalidateFrameKey();
     if (this.sprites && typeof this.sprites.setVectorOnly === 'function') {
       this.sprites.setVectorOnly(this._emergencyMode);
     }
@@ -7269,60 +7456,93 @@ class ResistanceApp {
     this._diagMemoryMiB = typeof miB === 'number' && Number.isFinite(miB) ? Math.round(miB) : null;
   }
 
-  // Chave do frame (v1.1.2): o switch-entry só redesenha quando a chave
-  // muda. Animação quantizada em passos de 200ms (500ms na emergência;
-  // v1.1.3, era 100/250ms) — metade dos redesenhos = metade da alocação
-  // nativa por segundo. Foco/botão muda a chave e redesenha na hora, então
-  // a navegação continua responsiva; só o movimento ambiente fica em 5fps.
-  renderFrameKey() {
-    const state = this.engine.state;
+  _invalidateFrameKey() {
+    this._sceneKeyCache = null;
+  }
+
+  _isTransientAnim() {
     const ui = this.ui;
-    const animStepMs = this._emergencyMode ? 500 : 200;
-    // v1.1.3 (log real v1.1.2): CADA frame desenhado somava ~70MiB ao arena
-    // nativo, GC nao devolvia, e sem desenhar a memoria ficava plana
-    // (frames=9 parado, arena estavel). Entao tela parada NAO redesenha:
-    // animacao ambiente (bob/dots) e contador de diagnostico nao entram
-    // mais na chave. So redesenha por mudanca real ou animacao transiente
-    // (particulas/aneis/shake/fade/virada/segurar), que dura pouco.
-    const transientAnim = this.animator.particles.length > 0
+    return this.animator.particles.length > 0
       || this.animator.rings.length > 0
       || this.animator.shakeTimer > 0
       || this._fadeAlpha > 0
       || (ui.cardFlipTimer || 0) > 0
-      || (ui.confirmHoldSeconds || 0) > 0;
-    const animStep = transientAnim
+      || (ui.confirmHoldSeconds || 0) > 0
+      || (ui.voteCountdown || 0) > 0;
+  }
+
+  // Chave completa da cena (v1.1.4): tudo que aparece na tela entra —
+  // estado do jogo, foco, overlay, teclado, atualizador, audio. Serve
+  // para (a) nao redesenhar tela parada e (b) cache de bitmap por
+  // estado: mesma chave = mesma imagem. Cacheada entre updates para
+  // nao serializar a cada rAF.
+  _sceneKey() {
+    // Sem cache entre chamadas: JSON.stringify e nativo e barato, e chave
+    // velha mostraria tela errada. _invalidateFrameKey fica como marco
+    // explicito nos pontos de mutacao assincrona.
+    const ui = this.ui;
+    let key;
+    try {
+      key = JSON.stringify({
+        s: this.engine.state,
+        o: this.overlay,
+        ui: {
+          titleFocus: ui.titleFocus, setupTab: ui.setupTab, setupFocus: ui.setupFocus,
+          boardFocus: ui.boardFocus, historyPage: ui.historyPage, rulesTab: ui.rulesTab,
+          pauseFocus: ui.pauseFocus, updateFocus: ui.updateFocus,
+          hasSavedMatch: ui.hasSavedMatch, savedMatchLabel: ui.savedMatchLabel,
+          isMatchPaused: ui.isMatchPaused, connectedGamepads: ui.connectedGamepads,
+          secretVoteCurtainOpen: ui.secretVoteCurtainOpen,
+          secretVoteChoice: ui.secretVoteChoice,
+          assassinConfirmTarget: ui.assassinConfirmTarget,
+          keyboard: ui.keyboard,
+          timer: ui.timer && ui.timer.enabled
+            ? [Math.ceil(ui.timer.remaining), ui.timer.paused ? 1 : 0]
+            : null,
+          updater: {
+            busy: ui.updater.busy, checked: ui.updater.checked,
+            hasUpdate: ui.updater.hasUpdate, remoteVersion: ui.updater.remoteVersion,
+            installed: ui.updater.installed, error: ui.updater.error,
+            message: ui.updater.message,
+          },
+        },
+        e: this._emergencyMode ? 1 : 0,
+        audio: [this.sfx.volume, this.sfx.muted ? 1 : 0, this.sfx.rumbleEnabled ? 1 : 0],
+      });
+    } catch {
+      key = `sem-chave|${Date.now()}|${Math.random()}`;
+    }
+    return key;
+  }
+
+  // Chave do frame: cena + passo de animacao transiente. Tela parada
+  // nao redesenha (v1.1.3); animacao curta redesenha em passos de
+  // 200ms (500ms na emergencia).
+  renderFrameKey() {
+    const animStepMs = this._emergencyMode ? 500 : 200;
+    const animStep = this._isTransientAnim()
       ? Math.floor((this.animator.time * 1000) / animStepMs)
       : 0;
-    const diagSec = 0;
-    return [
-      state.phase,
-      this.overlay || '',
-      ui.titleFocus, ui.setupTab, ui.setupFocus, ui.boardFocus,
-      ui.pauseFocus, ui.updateFocus, ui.rulesTab, ui.historyPage,
-      ui.hasSavedMatch ? 1 : 0,
-      ui.keyboard.open ? `${ui.keyboard.row}:${ui.keyboard.col}:${ui.keyboard.value}` : '',
-      ui.timer && ui.timer.enabled ? Math.ceil(ui.timer.remaining) : '',
-      Math.round((ui.confirmHoldSeconds || 0) * 20),
-      Math.round((ui.cardFlipTimer || 0) * 10),
-      Math.ceil(ui.voteCountdown || 0),
-      ui.secretVoteCurtainOpen ? 1 : 0,
-      ui.secretVoteChoice === null ? '' : ui.secretVoteChoice,
-      state.leaderIndex, state.missionIndex, state.consecutiveRejections,
-      state.resistanceScore, state.spyScore,
-      state.players ? state.players.length : 0,
-      state.config.playerCount, state.config.mode, state.config.graphicsQuality,
-      this.animator.particles.length, this.animator.rings.length,
-      this.animator.shakeTimer > 0 ? animStep : 0,
-      Math.round(this._fadeAlpha * 20),
-      this._emergencyMode ? 1 : 0,
-      this.sprites && typeof this.sprites.loadedCount === 'function' ? this.sprites.loadedCount() : 0,
-      diagSec,
-      animStep,
-    ].join('|');
+    return `${this._sceneKey()}|anim=${animStep}`;
+  }
+
+  setScreenCacheEnabled(enabled, maxEntries = 6) {
+    this._screenCacheEnabled = !!enabled;
+    this._screenCacheMax = Math.max(1, maxEntries | 0);
+    if (!enabled) this._screenCache.clear();
+  }
+
+  getScreenCacheStats() {
+    return {
+      ...this._screenCacheStats,
+      size: this._screenCache.size,
+      enabled: this._screenCacheEnabled,
+    };
   }
 
   // Estado para o log automático (switch-entry) e para o contador na tela.
   getDiagnostics() {
+    const cache = this.getScreenCacheStats();
     return {
       elapsedSeconds: this._diagElapsedSeconds,
       phase: this.engine.state.phase,
@@ -7334,6 +7554,7 @@ class ResistanceApp {
       spritesLoaded: this.sprites && typeof this.sprites.loadedCount === 'function'
         ? this.sprites.loadedCount()
         : 0,
+      cache: `hit=${cache.hits},miss=${cache.misses},drawImg=${cache.drawImages},completo=${cache.fullRenders},tam=${cache.size}`,
     };
   }
 
@@ -7342,33 +7563,35 @@ class ResistanceApp {
     const mem = this._diagMemoryMiB === null ? '' : ` mem=${this._diagMemoryMiB}MiB`;
     const emerg = this._emergencyMode ? ' EMERGENCIA' : '';
     const label = `diag ${sec}s${mem} botao: ${diagActionLabel(this._diagLastButton)}${emerg}`;
-    ctx.save();
-    ctx.font = font(15, '700');
-    const w = 360; // largura fixa: sem measureText por frame (v1.1.3)
+    setFont(ctx, font(15, '700'));
     const x = THEME.SAFE.left;
     const y = THEME.SAFE.top;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
-    ctx.fillRect(x, y, w, 28);
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 27);
+    ctx.fillRect(x, y, 360, 28);
     ctx.fillStyle = '#FDE68A';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, x + 12, y + 15);
-    ctx.restore();
   }
 
-  render(ctx) {
-    this._diagFrames++;
+  _wantsDiagCounter() {
+    return this.engine.state.phase === STATES.TITLE || this.overlay === 'RULES';
+  }
+
+  // Desenho completo da cena. hooks.onLayer(nome) e chamado entre as
+  // camadas (fundo/tela/overlay/diag) para a bissecao de memoria no log.
+  _renderScene(ctx, hooks, includeDiag) {
+    this._screenCacheStats.fullRenders++;
     this._hitBoxes = [];
     const state = this.engine.state;
     const highQuality = !this._emergencyMode && state.config.graphicsQuality !== 'PERFORMANCE';
     const shake = this._emergencyMode ? { x: 0, y: 0 } : this.animator.getShakeOffset();
+    const onLayer = hooks && typeof hooks.onLayer === 'function' ? hooks.onLayer : null;
 
     ctx.save();
     ctx.translate(shake.x, shake.y);
     drawBackground(ctx, this.animator, highQuality);
+    if (onLayer) onLayer('fundo');
 
     this.ui.requiredTeamSize = this.engine.getCurrentMissionConfig().teamSize;
     this.ui.currentSecretVoter = this.engine.getCurrentSecretVoter();
@@ -7400,6 +7623,7 @@ class ResistanceApp {
     } else if (state.phase === STATES.GAME_OVER) {
       renderGameOverScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
     }
+    if (onLayer) onLayer('tela');
 
     if (!this._emergencyMode) this.animator.renderParticles(ctx);
 
@@ -7422,9 +7646,9 @@ class ResistanceApp {
         this._applyVirtualKey(key);
       });
     }
+    if (onLayer) onLayer('overlay');
 
-    // Contador de diagnóstico: tela inicial e configurações (overlay RULES).
-    if (state.phase === STATES.TITLE || this.overlay === 'RULES') {
+    if (includeDiag && this._wantsDiagCounter()) {
       this._drawDiagCounter(ctx);
     }
 
@@ -7432,8 +7656,86 @@ class ResistanceApp {
       ctx.fillStyle = `rgba(5, 7, 12, ${this._fadeAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
     }
+    if (onLayer) onLayer('diag');
 
     ctx.restore();
+  }
+
+  _acquireCacheCanvas() {
+    // Pool limitado: ao encher, evicta o estado menos recente e REUTILIZA
+    // o canvas dele (superficie nova a cada estado tambem acumularia).
+    if (this._screenCache.size >= this._screenCacheMax) {
+      const oldestKey = this._screenCache.keys().next().value;
+      const oldest = this._screenCache.get(oldestKey);
+      this._screenCache.delete(oldestKey);
+      if (oldest && oldest.canvas) return oldest.canvas;
+    }
+    if (typeof OffscreenCanvas === 'undefined') return null;
+    try {
+      return new OffscreenCanvas(THEME.WIDTH, THEME.HEIGHT);
+    } catch {
+      return null;
+    }
+  }
+
+  render(ctx, hooks = null) {
+    this._diagFrames++;
+    const onLayer = hooks && typeof hooks.onLayer === 'function' ? hooks.onLayer : null;
+
+    // Cache de telas (v1.1.4): estado ja desenhado = 1 drawImage +
+    // contador ao vivo. Animacao transiente desenha direto (duracao
+    // curta). Sem OffscreenCanvas, cai para o desenho direto de sempre.
+    if (this._screenCacheEnabled && !this._isTransientAnim()) {
+      try {
+        if (this._renderCached(ctx, hooks, onLayer)) return;
+      } catch {
+        // OffscreenCanvas/drawImage falhou neste motor: desliga o cache
+        // e desenha direto, sem congelar a tela.
+        this._screenCacheEnabled = false;
+        this._screenCache.clear();
+      }
+    } else if (this._screenCacheEnabled) {
+      this._screenCacheStats.bypass++;
+    }
+    this._renderScene(ctx, hooks, true);
+  }
+
+  // Retorna true se desenhou via cache (hit ou miss); false se nao ha
+  // offscreen utilizavel (quem chama desenha direto).
+  _renderCached(ctx, hooks, onLayer) {
+      const key = this._sceneKey();
+      const entry = this._screenCache.get(key);
+      if (entry) {
+        this._screenCache.delete(key);
+        this._screenCache.set(key, entry); // LRU: vira o mais recente
+        this._screenCacheStats.hits++;
+        this._screenCacheStats.drawImages++;
+        ctx.drawImage(entry.canvas, 0, 0);
+        this._hitBoxes = entry.hitBoxes.slice();
+        if (onLayer) onLayer('cache-hit');
+        if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
+        if (onLayer) onLayer('diag');
+        return true;
+      }
+      const canvas = this._acquireCacheCanvas();
+      const offCtx = canvas && typeof canvas.getContext === 'function'
+        ? canvas.getContext('2d')
+        : null;
+      if (canvas && offCtx) {
+        this._screenCacheStats.misses++;
+        this._renderScene(offCtx, hooks, false);
+        const hitBoxes = this._hitBoxes.slice();
+        this._screenCache.set(key, { canvas, hitBoxes });
+        this._screenCacheStats.drawImages++;
+        ctx.drawImage(canvas, 0, 0);
+        this._hitBoxes = hitBoxes.slice();
+        if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
+        return true;
+      }
+      // Sem offscreen neste ambiente: desliga o cache e desenha direto.
+      this._screenCacheEnabled = false;
+      this._screenCache.clear();
+      return false;
   }
 }
 
@@ -7450,6 +7752,10 @@ class ResistanceApp {
 setBackgroundDirectMode(true);
 // v1.1.3: sem familia de fonte inexistente no console (fallback por frame).
 setSwitchFontMode(true);
+// v1.1.4: render economico (fundo chapado, sem gradiente/glow empilhado)
+// + cache de telas em bitmap: cada desenho completo acumulava dezenas de
+// MiB permanentes; revisitar estado vira 1 drawImage + contador.
+setEconomyRenderMode(true);
 
 const bootStartedAt = performance.now();
 function bootElapsedMs() {
@@ -7546,6 +7852,9 @@ const platform = {
     if (typeof info.size === 'number') return info.size;
     return null;
   },
+  // v1.1.4: sprites PNG desligados no console (decode + drawImage tambem
+  // alocam nativo); icones vetoriais cobrem tudo.
+  disableSprites: true,
   spriteBaseUrl: 'romfs:/sprites',
   embeddedSprites: null,
 };
@@ -7585,11 +7894,15 @@ function diagMemoryText() {
 diagLog.boot(bootElapsedMs(), 'entry iniciado, ctx obtido', diagMemoryText());
 diagLog.boot(
   bootElapsedMs(),
-  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo direto: sim | fonte: sans-serif do sistema | tela parada nao redesenha`,
+  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo chapado | fonte do sistema | tela parada nao redesenha | cache de telas: sim | sprites: vetoriais`,
   null,
 );
 
 const app = new ResistanceApp({ platform });
+app.setScreenCacheEnabled(true);
+if (app.sprites && typeof app.sprites.setVectorOnly === 'function') {
+  app.sprites.setVectorOnly(true);
+}
 diagLog.boot(bootElapsedMs(), 'app criado (engine/input/audio/animator/sprites)', diagMemoryText());
 app.init();
 diagLog.boot(bootElapsedMs(), 'app.init concluido (save lido, sprites agendados p/ 2,5s)', diagMemoryText());
@@ -7821,6 +8134,22 @@ let cachedScaleY = 1;
 // aloca nada nativo — era ~70 MiB por frame repetido no log real.
 let lastRenderedFrameKey = null;
 let firstFrameLogged = false;
+// Bissecao por camada (v1.1.4): nos primeiros desenhos e no primeiro de
+// cada tela, amostra a memoria entre fundo/tela/overlay/diag para o log
+// apontar qual camada acumula. Depois disso, so o heartbeat.
+let drawCount = 0;
+const layerLoggedScreens = new Set();
+function nativeHeapMiB() {
+  const usage = diagMemoryUsage();
+  return usage && typeof usage.nativeHeapUsed === 'number'
+    ? usage.nativeHeapUsed / 1048576
+    : null;
+}
+function fmtDeltaMiB(delta) {
+  if (delta === null || !Number.isFinite(delta)) return '?';
+  const rounded = Math.round(delta * 10) / 10;
+  return `${rounded >= 0 ? '+' : ''}${rounded}MiB`;
+}
 
 function loop(now) {
   try {
@@ -7848,13 +8177,43 @@ function loop(now) {
         cachedScaleY = screenH / 720;
       }
       const renderStartedAt = performance.now();
+      drawCount++;
+      const drawInfo = app.getDiagnostics();
+      const screenName = drawInfo.overlay
+        ? `${drawInfo.phase}+${drawInfo.overlay}`
+        : drawInfo.phase;
+      const wantLayers = drawCount <= 24 || !layerLoggedScreens.has(screenName);
+      const drawStartMiB = wantLayers ? nativeHeapMiB() : null;
+      let layerLastMiB = drawStartMiB;
+      const layerParts = [];
+      const renderHooks = wantLayers
+        ? {
+          onLayer: (name) => {
+            const nowMiB = nativeHeapMiB();
+            if (nowMiB !== null && layerLastMiB !== null) {
+              layerParts.push(`${name}=${fmtDeltaMiB(nowMiB - layerLastMiB)}`);
+            }
+            layerLastMiB = nowMiB;
+          },
+        }
+        : null;
       try {
         ctx.save();
         try {
           ctx.scale(cachedScaleX, cachedScaleY);
-          app.render(ctx);
+          app.render(ctx, renderHooks);
         } finally {
           ctx.restore();
+        }
+        if (wantLayers) {
+          layerLoggedScreens.add(screenName);
+          const drawEndMiB = nativeHeapMiB();
+          diagLog.note(
+            `desenho#${drawCount} tela=${screenName} `
+            + `delta=${drawStartMiB !== null && drawEndMiB !== null ? fmtDeltaMiB(drawEndMiB - drawStartMiB) : '?'} `
+            + `camadas ${layerParts.join(' ') || '(sem amostra)'} `
+            + `cache=${app.getDiagnostics().cache}`,
+          );
         }
         consecutiveRenderErrors = 0;
         if (!firstFrameLogged) {

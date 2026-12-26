@@ -1,4 +1,4 @@
-import { THEME, font, displayFont } from '../theme.js';
+import { THEME, font, displayFont, setFont } from '../theme.js';
 import { drawRoundedRect, drawControlBar, drawHoldRing } from '../ui-components.js';
 import { FACTIONS, ROLE_META } from '../../core/rules.js';
 import { easeOutBack } from '../animator.js';
@@ -18,7 +18,7 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
     // Step indicator pill
     drawRoundedRect(ctx, cx - 180, safe.top + 28, 360, 36, 18, '#111827', step.accent, 2);
     ctx.fillStyle = step.accent;
-    ctx.font = displayFont(15, '900');
+    setFont(ctx, displayFont(15, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`${step.badge}  (${nar.stepIndex + 1}/${nar.steps.length})`, cx, safe.top + 47);
@@ -28,13 +28,13 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
 
     // Giant readable narration headline
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(34, '900');
+    setFont(ctx, displayFont(34, '900'));
     ctx.fillText(step.title, cx, safe.top + 266);
 
     // Script box for mediator / host to read aloud
     drawRoundedRect(ctx, safe.left + 90, safe.top + 306, safe.width - 180, 120, 16, '#121A2A', '#243247', 2);
     ctx.fillStyle = '#E2E8F0';
-    ctx.font = font(21, '600');
+    setFont(ctx, font(21, '600'));
     drawCenteredWrapped(ctx, step.script, cx, safe.top + 350, safe.width - 230, 30);
 
     // Progress dots
@@ -54,7 +54,7 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
     const btnY = safe.top + 494;
     drawRoundedRect(ctx, btnX, btnY, btnW, 54, 14, isLast ? THEME.COLORS.approve : THEME.COLORS.focus, '#F8FAFC', 2);
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(19, '900');
+    setFont(ctx, displayFont(19, '900'));
     ctx.fillText(isLast ? '(+) INICIAR MISSÃO 1!' : '(+) PRÓXIMO PASSO DO RITUAL', cx, btnY + 28);
     hitBoxes.push({ x: btnX, y: btnY, w: btnW, h: 54, onTap: () => ui.onAdvanceNightTap() });
 
@@ -76,7 +76,7 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
 
     drawRoundedRect(ctx, cx - 120, safe.top + 28, 240, 34, 10, '#111827', '#334155', 1.5);
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = displayFont(14, '800');
+    setFont(ctx, displayFont(14, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(progressText, cx, safe.top + 46);
@@ -86,23 +86,23 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
     ctx.fillStyle = avColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = displayFont(40, '900');
+    setFont(ctx, displayFont(40, '900'));
     ctx.fillText(player.name.charAt(0).toUpperCase(), cx, 170);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = displayFont(20, '700');
+    setFont(ctx, displayFont(20, '700'));
     const promptLine = gameState.config.mediatorMode
       ? 'MEDIADOR: ENTREGUE O CONTROLE APENAS PARA'
       : 'PASSE O CONTROLE PARA';
     ctx.fillText(promptLine, cx, 244);
 
     ctx.fillStyle = avColor;
-    ctx.font = displayFont(56, '900');
+    setFont(ctx, displayFont(56, '900'));
     ctx.fillText(player.name.toUpperCase(), cx, 304);
 
     drawRoundedRect(ctx, cx - 350, 346, 700, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText('[!] TODOS OS OUTROS JOGADORES: FECHEM OS OLHOS / DESVIEM O OLHAR', cx, 371);
 
     const holdRatio = Math.min(1, ui.confirmHoldSeconds / 0.8);
@@ -131,7 +131,7 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
 
   drawRoundedRect(ctx, cx - 170, safe.top + 32, 340, 36, 18, '#05070C', accent, 2);
   ctx.fillStyle = accent;
-  ctx.font = displayFont(16, '900');
+  setFont(ctx, displayFont(16, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(isSpy ? 'FACÇÃO: ESPIÕES (VERMELHO)' : 'FACÇÃO: A RESISTÊNCIA (AZUL)', cx, safe.top + 51);
@@ -139,11 +139,11 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
   sprites.draw(ctx, meta.spriteKey, cx - 64, safe.top + 84, 128);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(42, '900');
+  setFont(ctx, displayFont(42, '900'));
   ctx.fillText(meta.name.toUpperCase(), cx, safe.top + 244);
 
   ctx.fillStyle = '#E2E8F0';
-  ctx.font = font(18, '600');
+  setFont(ctx, font(18, '600'));
   ctx.fillText(meta.summary, cx, safe.top + 284);
 
   const kX = safe.left + 120;
@@ -153,7 +153,7 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
   drawRoundedRect(ctx, kX, kY, kW, kH, 14, 'rgba(5, 7, 12, 0.78)', accent, 2);
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = displayFont(15, '900');
+  setFont(ctx, displayFont(15, '900'));
   ctx.fillText(knowledge.headline, cx, kY + 28);
 
   if (knowledge.knownPlayers.length > 0) {
@@ -163,21 +163,21 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
     for (const kp of knowledge.knownPlayers) {
       drawRoundedRect(ctx, startChipX, kY + 52, chipW, 64, 10, '#111827', kp.color, 2);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = displayFont(22, '800');
+      setFont(ctx, displayFont(22, '800'));
       ctx.fillText(kp.name, startChipX + chipW / 2, kY + 75);
       ctx.fillStyle = kp.color;
-      ctx.font = font(11, '800');
+      setFont(ctx, font(11, '800'));
       ctx.fillText(kp.label, startChipX + chipW / 2, kY + 100);
       startChipX += chipW + 14;
     }
   } else {
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(20, '700');
+    setFont(ctx, font(20, '700'));
     ctx.fillText('Nenhum outro agente revelado para você.', cx, kY + 86);
   }
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(15, '600');
+  setFont(ctx, font(15, '600'));
   ctx.fillText(knowledge.note, cx, kY + 148);
 
   const btnW = 420;
@@ -185,7 +185,7 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
   const btnY = safe.top + 510;
   drawRoundedRect(ctx, btnX, btnY, btnW, 48, 12, THEME.COLORS.focus, '#FEF08A', 2);
   ctx.fillStyle = '#05070C';
-  ctx.font = displayFont(18, '900');
+  setFont(ctx, displayFont(18, '900'));
   ctx.fillText('(A) ENTENDI — OCULTAR E PASSAR CONTROLE', cx, btnY + 25);
   hitBoxes.push({ x: btnX, y: btnY, w: btnW, h: 48, onTap: () => ui.onConfirmRevealTap() });
 

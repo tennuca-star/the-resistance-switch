@@ -1,4 +1,4 @@
-import { THEME, font, displayFont } from '../theme.js';
+import { THEME, font, displayFont, setFont } from '../theme.js';
 import {
   computePlayerGridLayout,
   drawHudHeader,
@@ -52,7 +52,7 @@ export function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, 
 
   drawRoundedRect(ctx, bannerX, bannerY, bannerW, 28, 9, bannerColor, bannerBorder, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = displayFont(14, '800');
+  setFont(ctx, displayFont(14, '800'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = leader.isBot
@@ -105,20 +105,20 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     drawRoundedRect(ctx, bx, by, bw, bh, 18, 'rgba(5,7,12,0.95)', accent, 4);
 
     ctx.fillStyle = accent;
-    ctx.font = displayFont(42, '900');
+    setFont(ctx, displayFont(42, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(res.approved ? '✓ EQUIPE APROVADA!' : '✕ EQUIPE REJEITADA!', cx, by + 50);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(19, '700');
+    setFont(ctx, font(19, '700'));
     const detail = res.approved
       ? `Votos: ${res.approvals} Aprovar × ${res.rejections} Rejeitar — Hora da Missão!`
       : `Votos: ${res.approvals} Aprovar × ${res.rejections} Rejeitar (Empate rejeita) — Rejeições: ${gameState.consecutiveRejections}/5`;
     ctx.fillText(detail, cx, by + 98);
 
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = displayFont(16, '800');
+    setFont(ctx, displayFont(16, '800'));
     ctx.fillText('Pressione (+) ou (A) para continuar', cx, by + 134);
     hitBoxes.push({ x: bx, y: by, w: bw, h: bh, onTap: () => ui.onFinishVoteBannerTap() });
 
@@ -137,26 +137,26 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     const pulse = 1 + (ui.voteCountdown - Math.floor(ui.voteCountdown)) * 0.25;
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = displayFont(22, '800');
+    setFont(ctx, displayFont(22, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const teamNames = gameState.proposedTeam.map((id) => gameState.players[id].name).join('  •  ');
     ctx.fillText(`EQUIPE PROPOSTA: ${teamNames}`, cx, 246);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(24, '800');
+    setFont(ctx, displayFont(24, '800'));
     ctx.fillText('PREPAREM O JOINHA: PARA CIMA (APROVAR) OU PARA BAIXO (REJEITAR)!', cx, 298);
 
     ctx.save();
     ctx.translate(cx, 424);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = num <= 1 ? THEME.COLORS.approve : THEME.COLORS.focus;
-    ctx.font = displayFont(132, '900');
+    setFont(ctx, displayFont(132, '900'));
     ctx.fillText(String(num), 0, 0);
     ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textMuted;
-    ctx.font = font(16, '600');
+    setFont(ctx, font(16, '600'));
     ctx.fillText('Pressione (A) ou (+) para pular a contagem', cx, 540);
     hitBoxes.push({ x: safe.left + 110, y: 196, w: safe.width - 220, h: 390, onTap: () => ui.onSkipCountdownTap() });
 
@@ -198,7 +198,7 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     const bannerX = cx - bannerW / 2;
     drawRoundedRect(ctx, bannerX, 154, bannerW, 28, 9, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(14, '800');
+    setFont(ctx, displayFont(14, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const multiHint = isMulti
@@ -229,12 +229,12 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
   if (voter.isBot) {
     drawRoundedRect(ctx, safe.left + 120, 210, safe.width - 240, 340, 20, '#0B111E', '#818CF8', 2.5);
     ctx.fillStyle = '#818CF8';
-    ctx.font = displayFont(20, '800');
+    setFont(ctx, displayFont(20, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('VOTO SECRETO — AGENTE CPU', cx, 320);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(38, '900');
+    setFont(ctx, displayFont(38, '900'));
     ctx.fillText(`[CPU] ${voter.name.toUpperCase()} ESTÁ VOTANDO...`, cx, 384);
     drawControlBar(ctx, [{ button: 'CPU', label: 'Registrando voto secreto...' }]);
     return;
@@ -242,20 +242,20 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
 
   drawRoundedRect(ctx, safe.left + 80, 186, safe.width - 160, 412, 20, '#05070C', THEME.COLORS.cardBorder, 2);
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = displayFont(18, '700');
+  setFont(ctx, displayFont(18, '700'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('VOTO SECRETO NO CONTROLE — DEMAIS JOGADORES DESVIEM O OLHAR', cx, 224);
 
   if (!ui.secretVoteCurtainOpen) {
     ctx.fillStyle = avColor;
-    ctx.font = displayFont(42, '900');
+    setFont(ctx, displayFont(42, '900'));
     ctx.fillText(voter.name.toUpperCase(), cx, 300);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(20, '700');
+    setFont(ctx, font(20, '700'));
     ctx.fillText('Passe o controle para esta pessoa.', cx, 372);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     const holdPct = Math.min(1, (ui.confirmHoldSeconds || 0) / 0.5);
     ctx.fillText(
       holdPct > 0 ? `Segurando (A)... ${Math.round(holdPct * 100)}%` : 'Segure (A) para abrir seu voto secreto',
@@ -267,12 +267,12 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
   }
 
   ctx.fillStyle = avColor;
-  ctx.font = displayFont(42, '900');
+  setFont(ctx, displayFont(42, '900'));
   ctx.fillText(voter.name.toUpperCase(), cx, 276);
 
   const teamNames = gameState.proposedTeam.map((id) => gameState.players[id].name).join(' • ');
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(18, '600');
+  setFont(ctx, font(18, '600'));
   ctx.fillText(`Equipe proposta: ${teamNames}`, cx, 322);
 
   const cards = [
@@ -287,13 +287,13 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     const focused = ui.secretVoteChoice === c.approve;
     drawRoundedRect(ctx, cxCard, cyCard, cw, ch, 16, focused ? c.bg : '#121A2A', focused ? THEME.COLORS.focus : c.color, focused ? 4 : 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = displayFont(28, '900');
+    setFont(ctx, displayFont(28, '900'));
     ctx.fillText(c.label, cxCard + cw / 2, cyCard + ch / 2);
     hitBoxes.push({ x: cxCard, y: cyCard, w: cw, h: ch, onTap: () => ui.onSecretVoteTap(c.approve) });
   });
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = font(16, '700');
+  setFont(ctx, font(16, '700'));
   ctx.fillText(
     ui.secretVoteChoice === null ? 'Use ← ou → para escolher e depois (A) para confirmar' : 'Pressione (A) novamente para confirmar seu voto secreto',
     cx,

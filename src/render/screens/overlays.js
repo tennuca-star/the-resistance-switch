@@ -1,4 +1,4 @@
-import { THEME, font, displayFont } from '../theme.js';
+import { THEME, font, displayFont, setFont } from '../theme.js';
 import { drawRoundedRect, drawControlBar } from '../ui-components.js';
 import { FACTIONS, MODES, ROLE_META, ROLES } from '../../core/rules.js';
 import { CONTROL_MODES } from '../../core/game-engine.js';
@@ -12,7 +12,7 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B111E', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = displayFont(26, '900');
+  setFont(ctx, displayFont(26, '900'));
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('HISTÓRICO DE DEDUÇÃO E VOTOS', safe.left + 28, safe.top + 38);
@@ -22,13 +22,13 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   const page = Math.max(0, Math.min(ui.historyPage, totalPages - 1));
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(15, '700');
+  setFont(ctx, font(15, '700'));
   ctx.textAlign = 'right';
   ctx.fillText(`Página ${page + 1} / ${totalPages}`, safe.right - 28, safe.top + 38);
 
   const headerY = safe.top + 82;
   ctx.fillStyle = '#94A3B8';
-  ctx.font = font(13, '800');
+  setFont(ctx, font(13, '800'));
   ctx.textAlign = 'left';
   ctx.fillText('MISSÃO', safe.left + 26, headerY);
   ctx.fillText('LÍDER', safe.left + 114, headerY);
@@ -46,7 +46,7 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
 
   if (gameState.history.length === 0) {
     ctx.fillStyle = THEME.COLORS.textMuted;
-    ctx.font = font(22, '700');
+    setFont(ctx, font(22, '700'));
     ctx.textAlign = 'center';
     ctx.fillText('Nenhuma votação registrada ainda nesta partida.', THEME.WIDTH / 2, 340);
   } else {
@@ -58,13 +58,13 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
       drawRoundedRect(ctx, safe.left + 20, ry - 20, safe.width - 40, 44, 8, idx % 2 === 0 ? '#121A2A' : '#0E1525', '#243247', 1);
 
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(14, '800');
+      setFont(ctx, font(14, '800'));
       ctx.textAlign = 'left';
       ctx.fillText(`M${entry.missionNumber}`, safe.left + 32, ry + 2);
       ctx.fillText(nameOf(entry.leaderId), safe.left + 114, ry + 2);
 
       ctx.fillStyle = THEME.COLORS.commander;
-      ctx.font = font(13, '700');
+      setFont(ctx, font(13, '700'));
       ctx.fillText(entry.teamIds.map(nameOf).join(', ').slice(0, 32), safe.left + 244, ry + 2);
 
       ctx.fillStyle = '#86EFAC';
@@ -88,7 +88,7 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
         }
       }
       ctx.fillStyle = resColor;
-      ctx.font = font(13, '900');
+      setFont(ctx, font(13, '900'));
       ctx.fillText(resText, safe.left + 1004, ry + 2);
     });
   }
@@ -118,7 +118,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     const activeBg = idx === 4 ? '#0E7490' : THEME.COLORS.resistance;
     drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? activeBg : '#1A2436', active ? '#BAE6FD' : '#334155', 2);
     ctx.fillStyle = active && idx !== 4 ? '#05070C' : THEME.COLORS.textPrimary;
-    ctx.font = displayFont(14, '900');
+    setFont(ctx, displayFont(14, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, tx + tw / 2, ty + 23);
@@ -141,7 +141,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     lines.forEach((line, idx) => {
       drawRoundedRect(ctx, bodyX, bodyY + idx * 92, safe.width - 64, 78, 12, '#121A2A', '#243247', 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(16, '600');
+      setFont(ctx, font(16, '600'));
       drawWrappedText(ctx, line, bodyX + 20, bodyY + idx * 92 + 28, safe.width - 104, 24);
     });
   } else if (ui.rulesTab === 1) {
@@ -154,10 +154,10 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 68, 12, '#121A2A', meta.color, 1.5);
       sprites.draw(ctx, meta.spriteKey, bodyX + 12, ry + 12, 44);
       ctx.fillStyle = meta.color;
-      ctx.font = displayFont(17, '900');
+      setFont(ctx, displayFont(17, '900'));
       ctx.fillText(meta.name.toUpperCase(), bodyX + 70, ry + 23);
       ctx.fillStyle = THEME.COLORS.textSecondary;
-      ctx.font = font(14, '600');
+      setFont(ctx, font(14, '600'));
       ctx.fillText(meta.summary, bodyX + 70, ry + 48);
     });
   } else if (ui.rulesTab === 2) {
@@ -175,10 +175,10 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       const ry = bodyY + idx * 56;
       drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 48, 10, '#121A2A', '#243247', 1);
       ctx.fillStyle = THEME.COLORS.focus;
-      ctx.font = displayFont(15, '800');
+      setFont(ctx, displayFont(15, '800'));
       ctx.fillText(k, bodyX + 18, ry + 25);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(15, '600');
+      setFont(ctx, font(15, '600'));
       ctx.fillText(v, bodyX + 430, ry + 25);
     });
   } else if (ui.rulesTab === 3) {
@@ -194,7 +194,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     if (ui.isMatchPaused) {
       drawRoundedRect(ctx, bodyX + 80, bodyY - 2, safe.width - 224, 34, 8, '#14532D', THEME.COLORS.approve, 1.5);
       ctx.fillStyle = '#DCFCE7';
-      ctx.font = displayFont(14, '900');
+      setFont(ctx, displayFont(14, '900'));
       ctx.textAlign = 'center';
       ctx.fillText('JOGO PAUSADO • PARTIDA SALVA AUTOMATICAMENTE (PODE ATÉ SAIR PARA ALMOÇAR!)', THEME.WIDTH / 2, bodyY + 15);
     }
@@ -213,7 +213,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       const focused = ui.pauseFocus === idx;
       drawRoundedRect(ctx, bodyX + 100, ry, safe.width - 264, 52, 11, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
       ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-      ctx.font = displayFont(17, '800');
+      setFont(ctx, displayFont(17, '800'));
       ctx.textAlign = 'center';
       ctx.fillText(act.label, THEME.WIDTH / 2, ry + 27);
       hitBoxes.push({ x: bodyX + 100, y: ry, w: safe.width - 264, h: 52, onTap: () => ui.onPauseActionTap(idx) });
@@ -226,11 +226,11 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
 
     drawRoundedRect(ctx, bodyX, bodyY + 4, panelW, 92, 14, '#101C2E', THEME.COLORS.commander, 2);
     ctx.fillStyle = THEME.COLORS.commander;
-    ctx.font = displayFont(20, '900');
+    setFont(ctx, displayFont(20, '900'));
     ctx.textAlign = 'left';
     ctx.fillText(`ATUALIZAÇÕES  •  VERSÃO ATUAL: v${ui.appVersion || '1.0.0'}`, bodyX + 22, bodyY + 34);
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(14, '600');
+    setFont(ctx, font(14, '600'));
     ctx.fillText('Um toque e o Switch baixa a versão nova direto do GitHub pelo Wi-Fi. Sem PC ligado!', bodyX + 22, bodyY + 66);
 
     const rows = [
@@ -259,16 +259,16 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       const focused = ui.updateFocus === idx;
       drawRoundedRect(ctx, bodyX, ry, panelW, 70, 12, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : row.accent, focused ? 3 : 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = displayFont(17, '800');
+      setFont(ctx, displayFont(17, '800'));
       ctx.textAlign = 'left';
       ctx.fillText(row.label, bodyX + 20, ry + 24);
       ctx.fillStyle = THEME.COLORS.textSecondary;
-      ctx.font = font(13, '600');
+      setFont(ctx, font(13, '600'));
       ctx.fillText(row.hint, bodyX + 20, ry + 48);
 
       drawRoundedRect(ctx, bodyX + panelW - 300, ry + 15, 282, 40, 8, 'rgba(14,165,233,0.16)', row.accent, 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = displayFont(15, '800');
+      setFont(ctx, displayFont(15, '800'));
       ctx.textAlign = 'center';
       ctx.fillText(row.value, bodyX + panelW - 159, ry + 36);
 
@@ -279,11 +279,11 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     const statusColor = upd.error ? THEME.COLORS.spy : upd.installed ? THEME.COLORS.approve : THEME.COLORS.commander;
     drawRoundedRect(ctx, bodyX, bodyY + 372, panelW, 92, 12, '#070B14', statusColor, 2);
     ctx.fillStyle = statusColor;
-    ctx.font = displayFont(15, '900');
+    setFont(ctx, displayFont(15, '900'));
     ctx.textAlign = 'left';
     ctx.fillText('STATUS DA ATUALIZAÇÃO:', bodyX + 20, bodyY + 398);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(15, '600');
+    setFont(ctx, font(15, '600'));
     drawWrappedText(ctx, upd.message || 'Pronto. Aperte (A) em "Verificar Atualização no GitHub".', bodyX + 20, bodyY + 428, panelW - 40, 22);
   }
 

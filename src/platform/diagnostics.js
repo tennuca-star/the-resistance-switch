@@ -82,8 +82,8 @@ export function formatDiagHeader({ version, docked, nroPath, screenWidth, screen
     '[the-resistance] diagnostico automatico',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
     `nro=${nroPath || 'desconhecido'}`,
-    'renderer=cpu jit=off gc=exposto fundo=direto heap_limit=128MiB (v1.1.3 anti-vazamento)',
-    'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | ops acumuladas',
+    'renderer=cpu jit=off gc=exposto fundo=chapado heap_limit=128MiB cache de telas economico (v1.1.4 anti-acumulo)',
+    'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }
 
@@ -98,7 +98,7 @@ export function formatDiagLine(info = {}) {
   const {
     elapsedMs, elapsedSeconds, phase, overlay, frames, fps, frameMsAvg, frameMsMax,
     lastButton, gamepads, errors, memory, memoryDeltaMiBPerSec,
-    gcCount, gcAvailable, gcFreedMiB, gcMsAvg, gcMsMax, emergency, spritesLoaded, ops,
+    gcCount, gcAvailable, gcFreedMiB, gcMsAvg, gcMsMax, emergency, spritesLoaded, cache, ops,
   } = info;
   const screen = overlay ? `${phase || '?'}+${overlay}` : (phase || '?');
   let line = `t=${formatDiagSeconds(elapsedMs, elapsedSeconds)} tela=${screen} frames=${frames || 0}`;
@@ -117,6 +117,7 @@ export function formatDiagLine(info = {}) {
   if (typeof gcMsAvg === 'number') line += ` gcMs=${Math.round(gcMsAvg)}/${Math.round(gcMsMax || gcMsAvg)}`;
   if (emergency !== undefined) line += ` emergencia=${emergency ? 'SIM' : 'nao'}`;
   if (typeof spritesLoaded === 'number') line += ` sprites=${spritesLoaded}`;
+  if (cache) line += ` cache=${cache}`;
   if (ops) line += ` ops=${ops}`;
   return line;
 }
@@ -260,7 +261,7 @@ export class DiagnosticLog {
 
   // Registra um erro/evento fora do ritmo do heartbeat (com stack, limitado).
   note(text) {
-    if (this._disabled || this._notes >= 20) return false;
+    if (this._disabled || this._notes >= 90) return false; // v1.1.4: notas por desenho/camada
     this._notes++;
     try {
       const body = String(text).slice(0, 900);

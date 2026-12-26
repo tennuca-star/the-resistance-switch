@@ -1,4 +1,4 @@
-import { THEME, font } from '../theme.js';
+import { THEME, font, setFont } from '../theme.js';
 import {
   computePlayerGridLayout,
   drawHudHeader,
@@ -21,12 +21,12 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
   if (agent.isBot) {
     drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#070B14', '#818CF8', 2.5);
     ctx.fillStyle = '#818CF8';
-    ctx.font = font(20, '800');
+    setFont(ctx, font(20, '800'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`MISSÃO ${gameState.missionIndex + 1}  •  AGENTE ${gameState.missionCursor + 1} DE ${gameState.missionQueue.length}`, cx, 260);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(40, '900');
+    setFont(ctx, font(40, '900'));
     ctx.fillText(`[CPU] ${agent.name.toUpperCase()} EXECUTANDO MISSÃO...`, cx, 330);
     drawControlBar(ctx, [{ button: 'CPU', label: 'Enviando decisão secreta...' }]);
     return;
@@ -38,13 +38,13 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
 
     drawRoundedRect(ctx, cx - 220, safe.top + 28, 440, 36, 10, '#092B47', THEME.COLORS.resistance, 1.5);
     ctx.fillStyle = THEME.COLORS.commander;
-    ctx.font = font(15, '900');
+    setFont(ctx, font(15, '900'));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`MISSÃO ${gameState.missionIndex + 1}  •  AGENTE ${gameState.missionCursor + 1} DE ${gameState.missionQueue.length}`, cx, safe.top + 47);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(20, '700');
+    setFont(ctx, font(20, '700'));
     ctx.fillText(
       gameState.config.mediatorMode ? 'MEDIADOR: PASSE O CONTROLE APENAS PARA' : 'PASSE O CONTROLE PARA O AGENTE ESCALADO',
       cx,
@@ -52,12 +52,12 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
     );
 
     ctx.fillStyle = avColor;
-    ctx.font = font(56, '900');
+    setFont(ctx, font(56, '900'));
     ctx.fillText(agent.name.toUpperCase(), cx, 232);
 
     drawRoundedRect(ctx, cx - 340, 286, 680, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText('[!] DEMAIS JOGADORES: DESVIEM O OLHAR ENQUANTO O AGENTE VOTA', cx, 311);
 
     const ratio = Math.min(1, ui.confirmHoldSeconds / 0.5);
@@ -71,13 +71,13 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#070B14', '#334155', 2);
 
   ctx.fillStyle = avColor;
-  ctx.font = font(28, '900');
+  setFont(ctx, font(28, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`TERMINAL CONFIDENCIAL — ${agent.name.toUpperCase()}`, cx, safe.top + 42);
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(16, '600');
+  setFont(ctx, font(16, '600'));
   ctx.fillText('Use ← ou → para destacar sua carta e aperte (A) duas vezes para confirmar (lados sorteados anti-cola)', cx, safe.top + 78);
 
   const order = turn.cardOrder;
@@ -109,11 +109,11 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
     sprites.draw(ctx, isSuccess ? 'card_success' : 'card_sabotage', cardX + cw / 2 - 64, cardY + 34, 128);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(34, '900');
+    setFont(ctx, font(34, '900'));
     ctx.fillText(isSuccess ? 'SUCESSO' : 'SABOTAGEM', cardX + cw / 2, cardY + 206);
 
     ctx.fillStyle = isConfirming ? THEME.COLORS.focus : THEME.COLORS.textSecondary;
-    ctx.font = font(16, '700');
+    setFont(ctx, font(16, '700'));
     ctx.fillText(
       isConfirming
         ? 'APERTE (A) NOVAMENTE PARA ENVIAR!'
@@ -133,12 +133,12 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
   if (turn.warning) {
     drawRoundedRect(ctx, cx - 360, 512, 720, 48, 12, '#092B47', THEME.COLORS.commander, 2);
     ctx.fillStyle = '#E0F2FE';
-    ctx.font = font(16, '800');
+    setFont(ctx, font(16, '800'));
     ctx.fillText(`[!] ${turn.warning}`, cx, 537);
   } else if (!turn.selectedCard) {
     drawRoundedRect(ctx, cx - 220, 512, 440, 44, 12, '#111827', THEME.COLORS.focus, 2);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(16, '800');
+    setFont(ctx, font(16, '800'));
     ctx.fillText('◄  ESCOLHA UM LADO PARA DESTACAR  ►', cx, 535);
   }
 
@@ -158,7 +158,7 @@ export function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator,
   drawRoundedRect(ctx, safe.left, 166, safe.width, 446, 18, '#0B101B', THEME.COLORS.cardBorder, 2);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '900');
+  setFont(ctx, font(28, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`RESULTADO DA MISSÃO ${gameState.missionIndex + 1} (CARTAS EMBARALHADAS)`, cx, 208);
@@ -178,7 +178,7 @@ export function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator,
     if (!revealed) {
       drawRoundedRect(ctx, x, cardY, cardW, cardH, 16, '#1E293B', '#475569', 2);
       ctx.fillStyle = '#64748B';
-      ctx.font = font(48, '900');
+      setFont(ctx, font(48, '900'));
       ctx.fillText('?', x + cardW / 2, cardY + cardH / 2);
     } else {
       drawRoundedRect(
@@ -194,7 +194,7 @@ export function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator,
       );
       sprites.draw(ctx, isSuccess ? 'card_success' : 'card_sabotage', x + cardW / 2 - 48, cardY + 34, 96);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(20, '900');
+      setFont(ctx, font(20, '900'));
       ctx.fillText(isSuccess ? 'SUCESSO' : 'SABOTAGEM', x + cardW / 2, cardY + 178);
     }
   });
@@ -204,7 +204,7 @@ export function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator,
     const bannerColor = winRes ? THEME.COLORS.resistance : THEME.COLORS.spy;
     drawRoundedRect(ctx, cx - 350, 520, 700, 66, 14, winRes ? '#092B47' : '#3E0B14', bannerColor, 3);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(24, '900');
+    setFont(ctx, font(24, '900'));
     const title = winRes
       ? `✓ MISSÃO CUMPRIDA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'} / precisa ${rev.failsRequired})`
       : `✕ MISSÃO SABOTADA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'})`;
@@ -212,7 +212,7 @@ export function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator,
     hitBoxes.push({ x: cx - 350, y: 520, w: 700, h: 66, onTap: () => ui.onFinishMissionRevealTap() });
   } else {
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(18, '700');
+    setFont(ctx, font(18, '700'));
     ctx.fillText('Virando cartas...', cx, 550);
   }
 
@@ -245,7 +245,7 @@ export function renderAssassinationScreen(ctx, gameState, ui, sprites, animator,
   const bannerW = 880;
   drawRoundedRect(ctx, cx - bannerW / 2, 154, bannerW, 28, 9, '#450A0A', THEME.COLORS.assassin, 2.5);
   ctx.fillStyle = '#FFE4E6';
-  ctx.font = font(14, '900');
+  setFont(ctx, font(14, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = assassin && assassin.isBot
@@ -271,7 +271,7 @@ export function renderGameOverScreen(ctx, gameState, ui, sprites, animator, hitB
   drawRoundedRect(ctx, safe.left, safe.top, safe.width, 134, 18, resWon ? THEME.COLORS.resistanceDeep : THEME.COLORS.spyDeep, accent, 3);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(42, '900');
+  setFont(ctx, font(42, '900'));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(resWon ? '★ VITÓRIA DA RESISTÊNCIA! ★' : '✕ VITÓRIA DOS ESPIÕES! ✕', cx, safe.top + 48);
@@ -284,7 +284,7 @@ export function renderGameOverScreen(ctx, gameState, ui, sprites, animator, hitB
     ASSASSINATION_MISSED: `O Assassino errou o tiro (${gameState.assassination.targetId !== null ? gameState.players[gameState.assassination.targetId].name : ''} não era o Comandante)!`,
   };
   ctx.fillStyle = '#E2E8F0';
-  ctx.font = font(18, '700');
+  setFont(ctx, font(18, '700'));
   ctx.fillText(reasons[gameState.winReason] || '', cx, safe.top + 96);
 
   // Reveal all players' real roles in the grid

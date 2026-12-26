@@ -12,7 +12,7 @@ import { InputManager, ACTIONS } from './input/input-manager.js';
 import { SoundFX } from './audio/sound-fx.js';
 import { Animator } from './render/animator.js';
 import { SpriteBank } from './render/sprites.js';
-import { THEME, font } from './render/theme.js';
+import { THEME, font, setFont } from './render/theme.js';
 import { diagActionLabel } from './platform/diagnostics.js';
 import { drawBackground, VIRTUAL_KB_ROWS, IP_KB_ROWS, drawVirtualKeyboard, computePlayerGridLayout } from './render/ui-components.js';
 import { renderTitleScreen, renderSetupScreen } from './render/screens/title-setup.js';
@@ -29,6 +29,7 @@ import {
   APP_VERSION,
   checkForUpdate,
   downloadAndInstallUpdate,
+  shouldReportProgress,
 } from './platform/updater.js';
 
 const TIMER_CHOICES = [0, 120, 180, 300];
@@ -63,6 +64,15 @@ export class ResistanceApp {
     this._diagMemoryMiB = null;
     // Emergência de memória v1.1.2: desenho mínimo para não fechar.
     this._emergencyMode = false;
+    // Cache de telas v1.1.4: bitmap reutilizável por estado de cena.
+    // Revisitar um estado = 1 drawImage + contador, sem redesenho
+    // completo (cada desenho completo acumulava dezenas de MiB).
+    this._screenCacheEnabled = false;
+    this._screenCacheMax = 6;
+    this._screenCache = new Map();
+    this._screenCacheStats = { hits: 0, misses: 0, bypass: 0, drawImages: 0, fullRenders: 0 };
+    this._sceneKeyCache = null;
+    this._lastProgressReport = null;
     this._hitBoxes = [];
     this._lastPhase = null;
     this._fadeAlpha = 0;
@@ -166,6 +176,7 @@ export class ResistanceApp {
     // pesado sufocava os primeiros segundos no Switch. O fallback vetorial
     // cobre a tela inicial até os sprites chegarem.
     const loadSprites = () => {
+      if (this.platform.disableSprites) return;
       try {
         this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
       } catch {
@@ -234,6 +245,7 @@ export class ResistanceApp {
   }
 
   handlePointerTap(canvasX, canvasY) {
+    this._invalidateFrameKey();
     this._diagLastButton = 'TOQUE';
     this.sfx.unlock();
     for (let i = this._hitBoxes.length - 1; i >= 0; i--) {
@@ -333,6 +345,7 @@ export class ResistanceApp {
   }
 
   update(dt, gamepads = []) {
+    this._invalidateFrameKey();
     const step = Math.min(Math.max(dt || 0, 0), 0.05);
     this._diagElapsedSeconds += Math.min(Math.max(dt || 0, 0), 1);
     this.animator.update(step);
@@ -483,6 +496,7 @@ export class ResistanceApp {
     upd.message = source === 'github'
       ? 'Procurando atualização no GitHub pelo Wi-Fi...'
       : 'Conectando ao computador na rede Wi-Fi...';
+    this._invalidateFrameKey();
     this.sfx.play('move');
 
     const res = await checkForUpdate(
@@ -491,6 +505,7 @@ export class ResistanceApp {
         : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION },
     );
     upd.busy = false;
+    this._invalidateFrameKey();
     if (!res.ok) {
       upd.checked = false;
       upd.hasUpdate = false;
@@ -508,6 +523,7 @@ export class ResistanceApp {
     upd.message = res.hasUpdate
       ? `Nova versão v${res.remoteVersion} disponível! (${res.changelog}) Aperte (A) em "Baixar e Instalar".`
       : `Você já está na versão mais recente (v${APP_VERSION}).`;
+    this._invalidateFrameKey();
     this.sfx.play(res.hasUpdate ? 'success' : 'confirm');
   }
 
@@ -536,15 +552,10 @@ export class ResistanceApp {
       writeBinary: this.platform.writeBinary,
       renameSync: this.platform.renameSync,
       removeSync: this.platform.removeSync,
-      onProgress: (stage) => {
-        upd.message = stage === 'conferindo'
-          ? 'Conferindo o arquivo baixado (integridade)...'
-          : stage === 'gravando'
-            ? 'Gravando no cartão SD... não desligue o Switch.'
-            : upd.message;
-      },
+      onProgress: (stage, pct) => this._reportUpdateProgress(stage, pct),
     });
     upd.busy = false;
+    this._invalidateFrameKey();
     if (!res.ok) {
       upd.error = true;
       upd.message = res.error;
@@ -557,6 +568,26 @@ export class ResistanceApp {
     const kb = Math.round(res.bytes / 1024);
     upd.message = `SUCESSO! v${res.version} instalada (${kb} KB). Feche o jogo e abra de novo pelo seu atalho para jogar a versão nova!`;
     this.sfx.play('victory');
+  }
+
+  // Progresso do download sem redesenhar a tela a cada chunk (v1.1.4):
+  // cada redesenho acumula memoria nativa, entao a mensagem so muda a
+  // cada 500ms ou 5% (troca de etapa sempre mostra).
+  _reportUpdateProgress(stage, pct) {
+    const upd = this.ui.updater;
+    const nowMs = Date.now();
+    const last = this._lastProgressReport;
+    const stageChanged = !last || last.stage !== stage;
+    if (!stageChanged && !shouldReportProgress(last, nowMs, pct)) return;
+    this._lastProgressReport = { atMs: nowMs, pct: typeof pct === 'number' ? pct : (last ? last.pct : 0), stage };
+    if (stage === 'conferindo') {
+      upd.message = 'Conferindo o arquivo baixado (integridade)...';
+    } else if (stage === 'gravando') {
+      upd.message = 'Gravando no cartão SD... não desligue o Switch.';
+    } else if (typeof pct === 'number') {
+      upd.message = `Baixando v${upd.remoteVersion}... ${Math.round(pct)}% — não desligue o Switch.`;
+    }
+    this._invalidateFrameKey();
   }
 
   _cycleVolume(dir = 1) {
@@ -1400,6 +1431,7 @@ export class ResistanceApp {
   // partículas/brilhos/dots, sprites vetoriais, sem fade de tela cheia.
   setEmergencyMode(enabled) {
     this._emergencyMode = !!enabled;
+    this._invalidateFrameKey();
     if (this.sprites && typeof this.sprites.setVectorOnly === 'function') {
       this.sprites.setVectorOnly(this._emergencyMode);
     }
@@ -1413,60 +1445,93 @@ export class ResistanceApp {
     this._diagMemoryMiB = typeof miB === 'number' && Number.isFinite(miB) ? Math.round(miB) : null;
   }
 
-  // Chave do frame (v1.1.2): o switch-entry só redesenha quando a chave
-  // muda. Animação quantizada em passos de 200ms (500ms na emergência;
-  // v1.1.3, era 100/250ms) — metade dos redesenhos = metade da alocação
-  // nativa por segundo. Foco/botão muda a chave e redesenha na hora, então
-  // a navegação continua responsiva; só o movimento ambiente fica em 5fps.
-  renderFrameKey() {
-    const state = this.engine.state;
+  _invalidateFrameKey() {
+    this._sceneKeyCache = null;
+  }
+
+  _isTransientAnim() {
     const ui = this.ui;
-    const animStepMs = this._emergencyMode ? 500 : 200;
-    // v1.1.3 (log real v1.1.2): CADA frame desenhado somava ~70MiB ao arena
-    // nativo, GC nao devolvia, e sem desenhar a memoria ficava plana
-    // (frames=9 parado, arena estavel). Entao tela parada NAO redesenha:
-    // animacao ambiente (bob/dots) e contador de diagnostico nao entram
-    // mais na chave. So redesenha por mudanca real ou animacao transiente
-    // (particulas/aneis/shake/fade/virada/segurar), que dura pouco.
-    const transientAnim = this.animator.particles.length > 0
+    return this.animator.particles.length > 0
       || this.animator.rings.length > 0
       || this.animator.shakeTimer > 0
       || this._fadeAlpha > 0
       || (ui.cardFlipTimer || 0) > 0
-      || (ui.confirmHoldSeconds || 0) > 0;
-    const animStep = transientAnim
+      || (ui.confirmHoldSeconds || 0) > 0
+      || (ui.voteCountdown || 0) > 0;
+  }
+
+  // Chave completa da cena (v1.1.4): tudo que aparece na tela entra —
+  // estado do jogo, foco, overlay, teclado, atualizador, audio. Serve
+  // para (a) nao redesenhar tela parada e (b) cache de bitmap por
+  // estado: mesma chave = mesma imagem. Cacheada entre updates para
+  // nao serializar a cada rAF.
+  _sceneKey() {
+    // Sem cache entre chamadas: JSON.stringify e nativo e barato, e chave
+    // velha mostraria tela errada. _invalidateFrameKey fica como marco
+    // explicito nos pontos de mutacao assincrona.
+    const ui = this.ui;
+    let key;
+    try {
+      key = JSON.stringify({
+        s: this.engine.state,
+        o: this.overlay,
+        ui: {
+          titleFocus: ui.titleFocus, setupTab: ui.setupTab, setupFocus: ui.setupFocus,
+          boardFocus: ui.boardFocus, historyPage: ui.historyPage, rulesTab: ui.rulesTab,
+          pauseFocus: ui.pauseFocus, updateFocus: ui.updateFocus,
+          hasSavedMatch: ui.hasSavedMatch, savedMatchLabel: ui.savedMatchLabel,
+          isMatchPaused: ui.isMatchPaused, connectedGamepads: ui.connectedGamepads,
+          secretVoteCurtainOpen: ui.secretVoteCurtainOpen,
+          secretVoteChoice: ui.secretVoteChoice,
+          assassinConfirmTarget: ui.assassinConfirmTarget,
+          keyboard: ui.keyboard,
+          timer: ui.timer && ui.timer.enabled
+            ? [Math.ceil(ui.timer.remaining), ui.timer.paused ? 1 : 0]
+            : null,
+          updater: {
+            busy: ui.updater.busy, checked: ui.updater.checked,
+            hasUpdate: ui.updater.hasUpdate, remoteVersion: ui.updater.remoteVersion,
+            installed: ui.updater.installed, error: ui.updater.error,
+            message: ui.updater.message,
+          },
+        },
+        e: this._emergencyMode ? 1 : 0,
+        audio: [this.sfx.volume, this.sfx.muted ? 1 : 0, this.sfx.rumbleEnabled ? 1 : 0],
+      });
+    } catch {
+      key = `sem-chave|${Date.now()}|${Math.random()}`;
+    }
+    return key;
+  }
+
+  // Chave do frame: cena + passo de animacao transiente. Tela parada
+  // nao redesenha (v1.1.3); animacao curta redesenha em passos de
+  // 200ms (500ms na emergencia).
+  renderFrameKey() {
+    const animStepMs = this._emergencyMode ? 500 : 200;
+    const animStep = this._isTransientAnim()
       ? Math.floor((this.animator.time * 1000) / animStepMs)
       : 0;
-    const diagSec = 0;
-    return [
-      state.phase,
-      this.overlay || '',
-      ui.titleFocus, ui.setupTab, ui.setupFocus, ui.boardFocus,
-      ui.pauseFocus, ui.updateFocus, ui.rulesTab, ui.historyPage,
-      ui.hasSavedMatch ? 1 : 0,
-      ui.keyboard.open ? `${ui.keyboard.row}:${ui.keyboard.col}:${ui.keyboard.value}` : '',
-      ui.timer && ui.timer.enabled ? Math.ceil(ui.timer.remaining) : '',
-      Math.round((ui.confirmHoldSeconds || 0) * 20),
-      Math.round((ui.cardFlipTimer || 0) * 10),
-      Math.ceil(ui.voteCountdown || 0),
-      ui.secretVoteCurtainOpen ? 1 : 0,
-      ui.secretVoteChoice === null ? '' : ui.secretVoteChoice,
-      state.leaderIndex, state.missionIndex, state.consecutiveRejections,
-      state.resistanceScore, state.spyScore,
-      state.players ? state.players.length : 0,
-      state.config.playerCount, state.config.mode, state.config.graphicsQuality,
-      this.animator.particles.length, this.animator.rings.length,
-      this.animator.shakeTimer > 0 ? animStep : 0,
-      Math.round(this._fadeAlpha * 20),
-      this._emergencyMode ? 1 : 0,
-      this.sprites && typeof this.sprites.loadedCount === 'function' ? this.sprites.loadedCount() : 0,
-      diagSec,
-      animStep,
-    ].join('|');
+    return `${this._sceneKey()}|anim=${animStep}`;
+  }
+
+  setScreenCacheEnabled(enabled, maxEntries = 6) {
+    this._screenCacheEnabled = !!enabled;
+    this._screenCacheMax = Math.max(1, maxEntries | 0);
+    if (!enabled) this._screenCache.clear();
+  }
+
+  getScreenCacheStats() {
+    return {
+      ...this._screenCacheStats,
+      size: this._screenCache.size,
+      enabled: this._screenCacheEnabled,
+    };
   }
 
   // Estado para o log automático (switch-entry) e para o contador na tela.
   getDiagnostics() {
+    const cache = this.getScreenCacheStats();
     return {
       elapsedSeconds: this._diagElapsedSeconds,
       phase: this.engine.state.phase,
@@ -1478,6 +1543,7 @@ export class ResistanceApp {
       spritesLoaded: this.sprites && typeof this.sprites.loadedCount === 'function'
         ? this.sprites.loadedCount()
         : 0,
+      cache: `hit=${cache.hits},miss=${cache.misses},drawImg=${cache.drawImages},completo=${cache.fullRenders},tam=${cache.size}`,
     };
   }
 
@@ -1486,33 +1552,35 @@ export class ResistanceApp {
     const mem = this._diagMemoryMiB === null ? '' : ` mem=${this._diagMemoryMiB}MiB`;
     const emerg = this._emergencyMode ? ' EMERGENCIA' : '';
     const label = `diag ${sec}s${mem} botao: ${diagActionLabel(this._diagLastButton)}${emerg}`;
-    ctx.save();
-    ctx.font = font(15, '700');
-    const w = 360; // largura fixa: sem measureText por frame (v1.1.3)
+    setFont(ctx, font(15, '700'));
     const x = THEME.SAFE.left;
     const y = THEME.SAFE.top;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
-    ctx.fillRect(x, y, w, 28);
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 27);
+    ctx.fillRect(x, y, 360, 28);
     ctx.fillStyle = '#FDE68A';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, x + 12, y + 15);
-    ctx.restore();
   }
 
-  render(ctx) {
-    this._diagFrames++;
+  _wantsDiagCounter() {
+    return this.engine.state.phase === STATES.TITLE || this.overlay === 'RULES';
+  }
+
+  // Desenho completo da cena. hooks.onLayer(nome) e chamado entre as
+  // camadas (fundo/tela/overlay/diag) para a bissecao de memoria no log.
+  _renderScene(ctx, hooks, includeDiag) {
+    this._screenCacheStats.fullRenders++;
     this._hitBoxes = [];
     const state = this.engine.state;
     const highQuality = !this._emergencyMode && state.config.graphicsQuality !== 'PERFORMANCE';
     const shake = this._emergencyMode ? { x: 0, y: 0 } : this.animator.getShakeOffset();
+    const onLayer = hooks && typeof hooks.onLayer === 'function' ? hooks.onLayer : null;
 
     ctx.save();
     ctx.translate(shake.x, shake.y);
     drawBackground(ctx, this.animator, highQuality);
+    if (onLayer) onLayer('fundo');
 
     this.ui.requiredTeamSize = this.engine.getCurrentMissionConfig().teamSize;
     this.ui.currentSecretVoter = this.engine.getCurrentSecretVoter();
@@ -1544,6 +1612,7 @@ export class ResistanceApp {
     } else if (state.phase === STATES.GAME_OVER) {
       renderGameOverScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
     }
+    if (onLayer) onLayer('tela');
 
     if (!this._emergencyMode) this.animator.renderParticles(ctx);
 
@@ -1566,9 +1635,9 @@ export class ResistanceApp {
         this._applyVirtualKey(key);
       });
     }
+    if (onLayer) onLayer('overlay');
 
-    // Contador de diagnóstico: tela inicial e configurações (overlay RULES).
-    if (state.phase === STATES.TITLE || this.overlay === 'RULES') {
+    if (includeDiag && this._wantsDiagCounter()) {
       this._drawDiagCounter(ctx);
     }
 
@@ -1576,7 +1645,85 @@ export class ResistanceApp {
       ctx.fillStyle = `rgba(5, 7, 12, ${this._fadeAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
     }
+    if (onLayer) onLayer('diag');
 
     ctx.restore();
+  }
+
+  _acquireCacheCanvas() {
+    // Pool limitado: ao encher, evicta o estado menos recente e REUTILIZA
+    // o canvas dele (superficie nova a cada estado tambem acumularia).
+    if (this._screenCache.size >= this._screenCacheMax) {
+      const oldestKey = this._screenCache.keys().next().value;
+      const oldest = this._screenCache.get(oldestKey);
+      this._screenCache.delete(oldestKey);
+      if (oldest && oldest.canvas) return oldest.canvas;
+    }
+    if (typeof OffscreenCanvas === 'undefined') return null;
+    try {
+      return new OffscreenCanvas(THEME.WIDTH, THEME.HEIGHT);
+    } catch {
+      return null;
+    }
+  }
+
+  render(ctx, hooks = null) {
+    this._diagFrames++;
+    const onLayer = hooks && typeof hooks.onLayer === 'function' ? hooks.onLayer : null;
+
+    // Cache de telas (v1.1.4): estado ja desenhado = 1 drawImage +
+    // contador ao vivo. Animacao transiente desenha direto (duracao
+    // curta). Sem OffscreenCanvas, cai para o desenho direto de sempre.
+    if (this._screenCacheEnabled && !this._isTransientAnim()) {
+      try {
+        if (this._renderCached(ctx, hooks, onLayer)) return;
+      } catch {
+        // OffscreenCanvas/drawImage falhou neste motor: desliga o cache
+        // e desenha direto, sem congelar a tela.
+        this._screenCacheEnabled = false;
+        this._screenCache.clear();
+      }
+    } else if (this._screenCacheEnabled) {
+      this._screenCacheStats.bypass++;
+    }
+    this._renderScene(ctx, hooks, true);
+  }
+
+  // Retorna true se desenhou via cache (hit ou miss); false se nao ha
+  // offscreen utilizavel (quem chama desenha direto).
+  _renderCached(ctx, hooks, onLayer) {
+      const key = this._sceneKey();
+      const entry = this._screenCache.get(key);
+      if (entry) {
+        this._screenCache.delete(key);
+        this._screenCache.set(key, entry); // LRU: vira o mais recente
+        this._screenCacheStats.hits++;
+        this._screenCacheStats.drawImages++;
+        ctx.drawImage(entry.canvas, 0, 0);
+        this._hitBoxes = entry.hitBoxes.slice();
+        if (onLayer) onLayer('cache-hit');
+        if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
+        if (onLayer) onLayer('diag');
+        return true;
+      }
+      const canvas = this._acquireCacheCanvas();
+      const offCtx = canvas && typeof canvas.getContext === 'function'
+        ? canvas.getContext('2d')
+        : null;
+      if (canvas && offCtx) {
+        this._screenCacheStats.misses++;
+        this._renderScene(offCtx, hooks, false);
+        const hitBoxes = this._hitBoxes.slice();
+        this._screenCache.set(key, { canvas, hitBoxes });
+        this._screenCacheStats.drawImages++;
+        ctx.drawImage(canvas, 0, 0);
+        this._hitBoxes = hitBoxes.slice();
+        if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
+        return true;
+      }
+      // Sem offscreen neste ambiente: desliga o cache e desenha direto.
+      this._screenCacheEnabled = false;
+      this._screenCache.clear();
+      return false;
   }
 }

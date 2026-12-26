@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.1.3';
+export const APP_VERSION = '1.1.4';
 export const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -43,6 +43,16 @@ export function compareSemver(a, b) {
     if (da < db) return -1;
   }
   return 0;
+}
+
+// Progresso do download (v1.1.4): redesenhar a tela acumula memoria
+// nativa no Switch, entao o progresso so e reportado a cada 500ms ou
+// +5% (100% sempre). Quem chama decide a mensagem; aqui so o ritmo.
+export function shouldReportProgress(last, nowMs, pct) {
+  if (!last) return true;
+  if (typeof pct === 'number' && pct >= 100) return true;
+  if (typeof pct === 'number' && typeof last.pct === 'number' && pct - last.pct >= 5) return true;
+  return nowMs - last.atMs >= 500;
 }
 
 export function isValidNroBuffer(arrayBuffer) {
@@ -255,7 +265,41 @@ export async function downloadAndInstallUpdate({
     if (!res || !res.ok) {
       return { ok: false, error: `Falha ao baixar a atualização (HTTP ${res ? res.status : '?'}). O jogo atual não foi mexido.` };
     }
-    const buf = await res.arrayBuffer();
+    // Download em fluxo com progresso limitado (v1.1.4): le em pedacos
+    // para um buffer pre-alocado (sem copias extras do arquivo inteiro)
+    // e reporta % no maximo a cada 500ms/5%. Sem stream, arrayBuffer.
+    let buf = null;
+    const expectedTotal = Number(manifest.sizeBytes || 0);
+    if (res.body && typeof res.body.getReader === 'function' && expectedTotal > 0) {
+      try {
+        const reader = res.body.getReader();
+        const data = new Uint8Array(expectedTotal);
+        let received = 0;
+        let lastReport = null;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.length > 0) {
+            const room = expectedTotal - received;
+            if (room <= 0) break;
+            data.set(value.subarray(0, room), received);
+            received += Math.min(value.length, room);
+            if (onProgress) {
+              const pct = Math.floor((received / expectedTotal) * 100);
+              const nowMs = Date.now();
+              if (shouldReportProgress(lastReport, nowMs, pct)) {
+                lastReport = { atMs: nowMs, pct };
+                onProgress('baixando', pct);
+              }
+            }
+          }
+        }
+        buf = data.buffer.slice(0, received);
+      } catch {
+        buf = null; // cai para arrayBuffer abaixo
+      }
+    }
+    if (!buf) buf = await res.arrayBuffer();
     const expectedSize = Number(manifest.sizeBytes || 0);
     if (expectedSize > 0 && buf.byteLength !== expectedSize) {
       return {

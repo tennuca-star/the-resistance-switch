@@ -388,3 +388,75 @@ contador pode parecer parado (é o esperado agora); aperte Baixo/Cima
 algumas vezes para ver o foco mover e o contador atualizar, e confira
 no log que `frames` ficou baixo e a memória plana. Depois navegue e
 teste ATUALIZAÇÕES.
+
+---
+
+## v1.1.4 — atacar o acúmulo por desenho na raiz (26/12/2026)
+
+### Teste real da v1.1.3
+
+Estabilizou parado: 54s na tela inicial sem fechar. Mas o contador já
+mostrava `mem=1030MiB EMERGENCIA` e cada interação acumulava mais
+(abrir regras/configurações: 1030 → 1228 MiB). Leitura do dono, correta:
+a memória só acumula como uma sacola, nunca esquece o desenho anterior;
+com cliques suficientes estoura — inclusive no meio da tela de progresso
+da atualização, se ela redesenhar sem parar.
+
+### O que mudou na v1.1.4
+
+1. **Cache de telas em bitmap reutilizável** (defesa principal): cada
+   estado de cena é desenhado uma única vez num `OffscreenCanvas` de um
+   pool limitado (6 canvases 1280x720, LRU com reuso do canvas evictado —
+   superfície nova por estado também acumularia). Revisitar um estado
+   (foco pra cima/baixo, abrir/fechar regras e configurações, voltar de
+   tela) vira **1 drawImage + contador de diagnóstico ao vivo**, sem
+   redesenho completo. Animação transiente (partículas/anéis/shake/
+   fade/virada/segurar/contagem) desenha direto, como antes. Se
+   OffscreenCanvas/drawImage falhar no motor, o cache desliga sozinho e
+   volta ao desenho direto. A chave de cena é completa (estado do jogo +
+   foco + overlay + teclado + atualizador + áudio), então não mostra
+   tela velha; de quebra, seleção de equipe/voto e mensagem do
+   atualizador agora também disparam redesenho (faltavam na chave).
+2. **Render econômico no Switch**: fundo chapado (1 fillRect sólido, sem
+   gradientes radiais/faixa/dots), glow de foco único (era 3 fills
+   empilhados), fills sólidos no lugar de gradientes em HUD/cards/barra,
+   sprites só vetoriais (sem decode nem drawImage de PNG), Path2D em
+   cache por geometria (limitado, com fallback se o motor não aceitar
+   `fill(path)`) e `ctx.font` sem reatribuir a mesma fonte. Preview web
+   mantém o visual aprovado.
+3. **Bisseção por camada no log**: nos primeiros 24 desenhos e no
+   primeiro de cada tela, o log registra
+   `desenho#N tela=X delta=+YMiB camadas fundo=.. tela=.. overlay=.. diag=.. cache=hit=..,miss=..`
+   — se ainda acumular, o próximo log aponta a camada/operação culpada e
+   quanto custa um hit de cache (drawImage) vs um desenho completo.
+4. **Atualizador sem redesenho por chunk**: download em fluxo para
+   buffer pré-alocado, progresso reportado no máximo a cada 500ms ou
+   +5% (troca de etapa sempre), e a mensagem na tela só muda nesse
+   ritmo — a tela de progresso não acumula memória durante o download.
+
+Testes: 109/109 (10 novos em `tests/memory-v114.test.mjs`).
+`.nro` v1.1.4: 57.162.694 bytes, SHA-256
+`c783f8c07ec7539ec2fd7c6828684e11bcb8c5044d9ff24d4bde4821a4b4ff77`.
+HTML offline: 871.452 bytes.
+
+Incerteza honesta: sem o aparelho, não dá para provar se o drawImage de
+tela cheia também acumula (e quanto). Se acumular, o log mostra o delta
+dos hits de cache separado do desenho completo, e a próxima defesa seria
+redesenho parcial (só a região do foco) ou renderer GPU. O aquecimento
+do cache (primeira visita a cada estado) ainda custa um desenho completo
+por estado distinto — por isso a memória pode subir no começo e deve
+parar de subir ao revisitar estados.
+
+### Como testar a v1.1.4
+
+1. Instale por cima em `sdmc:/switch/the-resistance-switch.nro` e
+   confira no Sphaira se está **1.1.4** (esta ainda vai na mão).
+2. Portátil, pelo atalho: **navegue muito — 50+ cliques** entre tela
+   inicial, regras, configurações e atualizações, subindo e descendo o
+   foco. A memória no contador pode subir nas primeiras visitas a cada
+   tela, mas tem que **parar de subir** ao revisitar as mesmas telas.
+3. Depois teste **ATUALIZAÇÕES → Verificar** e, havendo versão nova,
+   **Baixar e Instalar** — o progresso anda de 5% em 5% sem fechar.
+4. Se fechar/travar ou a memória continuar subindo sem parar, mande o
+   `the-resistance-diagnostico.log` inteiro: as linhas `desenho#N`
+   mostram o custo por desenho e por camada.

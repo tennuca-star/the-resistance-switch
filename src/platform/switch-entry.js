@@ -7,7 +7,7 @@ import {
   formatDiagHeader,
   formatMemoryUsage,
 } from './diagnostics.js';
-import { setBackgroundDirectMode, getBackgroundStats } from '../render/ui-components.js';
+import { setBackgroundDirectMode, setEconomyRenderMode, getBackgroundStats } from '../render/ui-components.js';
 import { setSwitchFontMode } from '../render/theme.js';
 
 // v1.1.2 anti-vazamento: fundo pintado direto no Switch (sem canvas
@@ -15,6 +15,10 @@ import { setSwitchFontMode } from '../render/theme.js';
 setBackgroundDirectMode(true);
 // v1.1.3: sem familia de fonte inexistente no console (fallback por frame).
 setSwitchFontMode(true);
+// v1.1.4: render economico (fundo chapado, sem gradiente/glow empilhado)
+// + cache de telas em bitmap: cada desenho completo acumulava dezenas de
+// MiB permanentes; revisitar estado vira 1 drawImage + contador.
+setEconomyRenderMode(true);
 
 const bootStartedAt = performance.now();
 function bootElapsedMs() {
@@ -111,6 +115,9 @@ const platform = {
     if (typeof info.size === 'number') return info.size;
     return null;
   },
+  // v1.1.4: sprites PNG desligados no console (decode + drawImage tambem
+  // alocam nativo); icones vetoriais cobrem tudo.
+  disableSprites: true,
   spriteBaseUrl: 'romfs:/sprites',
   embeddedSprites: null,
 };
@@ -150,11 +157,15 @@ function diagMemoryText() {
 diagLog.boot(bootElapsedMs(), 'entry iniciado, ctx obtido', diagMemoryText());
 diagLog.boot(
   bootElapsedMs(),
-  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo direto: sim | fonte: sans-serif do sistema | tela parada nao redesenha`,
+  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo chapado | fonte do sistema | tela parada nao redesenha | cache de telas: sim | sprites: vetoriais`,
   null,
 );
 
 const app = new ResistanceApp({ platform });
+app.setScreenCacheEnabled(true);
+if (app.sprites && typeof app.sprites.setVectorOnly === 'function') {
+  app.sprites.setVectorOnly(true);
+}
 diagLog.boot(bootElapsedMs(), 'app criado (engine/input/audio/animator/sprites)', diagMemoryText());
 app.init();
 diagLog.boot(bootElapsedMs(), 'app.init concluido (save lido, sprites agendados p/ 2,5s)', diagMemoryText());
@@ -386,6 +397,22 @@ let cachedScaleY = 1;
 // aloca nada nativo — era ~70 MiB por frame repetido no log real.
 let lastRenderedFrameKey = null;
 let firstFrameLogged = false;
+// Bissecao por camada (v1.1.4): nos primeiros desenhos e no primeiro de
+// cada tela, amostra a memoria entre fundo/tela/overlay/diag para o log
+// apontar qual camada acumula. Depois disso, so o heartbeat.
+let drawCount = 0;
+const layerLoggedScreens = new Set();
+function nativeHeapMiB() {
+  const usage = diagMemoryUsage();
+  return usage && typeof usage.nativeHeapUsed === 'number'
+    ? usage.nativeHeapUsed / 1048576
+    : null;
+}
+function fmtDeltaMiB(delta) {
+  if (delta === null || !Number.isFinite(delta)) return '?';
+  const rounded = Math.round(delta * 10) / 10;
+  return `${rounded >= 0 ? '+' : ''}${rounded}MiB`;
+}
 
 function loop(now) {
   try {
@@ -413,13 +440,43 @@ function loop(now) {
         cachedScaleY = screenH / 720;
       }
       const renderStartedAt = performance.now();
+      drawCount++;
+      const drawInfo = app.getDiagnostics();
+      const screenName = drawInfo.overlay
+        ? `${drawInfo.phase}+${drawInfo.overlay}`
+        : drawInfo.phase;
+      const wantLayers = drawCount <= 24 || !layerLoggedScreens.has(screenName);
+      const drawStartMiB = wantLayers ? nativeHeapMiB() : null;
+      let layerLastMiB = drawStartMiB;
+      const layerParts = [];
+      const renderHooks = wantLayers
+        ? {
+          onLayer: (name) => {
+            const nowMiB = nativeHeapMiB();
+            if (nowMiB !== null && layerLastMiB !== null) {
+              layerParts.push(`${name}=${fmtDeltaMiB(nowMiB - layerLastMiB)}`);
+            }
+            layerLastMiB = nowMiB;
+          },
+        }
+        : null;
       try {
         ctx.save();
         try {
           ctx.scale(cachedScaleX, cachedScaleY);
-          app.render(ctx);
+          app.render(ctx, renderHooks);
         } finally {
           ctx.restore();
+        }
+        if (wantLayers) {
+          layerLoggedScreens.add(screenName);
+          const drawEndMiB = nativeHeapMiB();
+          diagLog.note(
+            `desenho#${drawCount} tela=${screenName} `
+            + `delta=${drawStartMiB !== null && drawEndMiB !== null ? fmtDeltaMiB(drawEndMiB - drawStartMiB) : '?'} `
+            + `camadas ${layerParts.join(' ') || '(sem amostra)'} `
+            + `cache=${app.getDiagnostics().cache}`,
+          );
         }
         consecutiveRenderErrors = 0;
         if (!firstFrameLogged) {

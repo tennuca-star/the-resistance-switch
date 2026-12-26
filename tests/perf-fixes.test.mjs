@@ -116,7 +116,7 @@ test('perf: drawBackground pré-renderiza 1x e reutiliza o bitmap (sem gradiente
 test('perf: loop do switch-entry é blindado (try/catch, finally com rAF, teto de erros, log único)', () => {
   const src = readSrc('src/platform/switch-entry.js');
   assert.match(src, /try\s*\{[^}]*app\.update\(dt, readPads\(\)\)/s, 'update dentro de try/catch');
-  assert.match(src, /app\.render\(ctx\)/, 'render presente');
+  assert.match(src, /app\.render\(ctx[,)]/, 'render presente');
   assert.match(src, /finally\s*\{\s*requestAnimationFrame\(loop\);/, 'rAF sempre reagendado no finally');
   assert.match(src, /MAX_CONSECUTIVE_RENDER_ERRORS\s*=\s*120/, 'teto de 120 erros seguidos');
   assert.match(src, /renderDisabled\s*=\s*true/, 'desliga render após o teto, mantendo update');

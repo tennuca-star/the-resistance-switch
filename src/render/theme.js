@@ -87,3 +87,14 @@ export function displayFont(size, weight = '800') {
   }
   return cached;
 }
+
+// v1.1.4: atribuir ctx.font reparseia a string e pode recriar typeface no
+// motor nativo; textos seguidos com a mesma fonte nao reatribuem. WeakMap
+// por ctx (tela + canvases do cache) sem vazar referencia.
+const lastFontByCtx = new WeakMap();
+export function setFont(ctx, value) {
+  if (!ctx) return;
+  if (lastFontByCtx.get(ctx) === value) return;
+  lastFontByCtx.set(ctx, value);
+  ctx.font = value;
+}
