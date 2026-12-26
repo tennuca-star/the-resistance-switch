@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Resistance — Nintendo Switch OLED Preview</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: radial-gradient(circle at top, #111827 0%, #030509 70%);
+      color: #F9FAFB;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 14px;
+      overflow-x: hidden;
+    }
+    .topbar {
+      width: min(1180px, 98vw);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: #9CA3AF;
+    }
+    .topbar strong { color: #F9FAFB; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      background: #111827;
+      color: #F9FAFB;
+      border: 1.5px solid #334155;
+      border-radius: 10px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: #FACC15; color: #FACC15; }
+    .btn.active { background: #0EA5E9; border-color: #BAE6FD; color: #05070C; }
+
+    /* Nintendo Switch OLED Handheld Frame */
+    .switch-shell {
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      width: min(1180px, 98vw);
+      filter: drop-shadow(0 28px 50px rgba(0, 0, 0, 0.78));
+      transition: width 0.2s ease;
+    }
+    .joycon {
+      width: 96px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 10px;
+      position: relative;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+    }
+    .joycon-left {
+      background: linear-gradient(180deg, #00B8E6 0%, #008FC4 100%);
+      border-radius: 42px 0 0 42px;
+      border-right: none;
+    }
+    .joycon-right {
+      background: linear-gradient(180deg, #FF5547 0%, #DB3429 100%);
+      border-radius: 0 42px 42px 0;
+      border-left: none;
+    }
+    .jc-stick {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #374151, #111827 72%);
+      border: 3px solid #090D14;
+      box-shadow: inset 0 2px 6px rgba(255,255,255,0.16), 0 4px 10px rgba(0,0,0,0.45);
+    }
+    .jc-cluster {
+      display: grid;
+      grid-template-columns: repeat(3, 22px);
+      grid-template-rows: repeat(3, 22px);
+      gap: 3px;
+      align-items: center;
+      justify-items: center;
+    }
+    .jc-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #181D26;
+      color: #E5E7EB;
+      border: 1.5px solid #05070C;
+      font-size: 10px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    }
+    .jc-btn:active { transform: scale(0.9); background: #FACC15; color: #05070C; }
+    .jc-small {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: #181D26;
+      color: #F9FAFB;
+      border: 1.5px solid #05070C;
+      font-size: 12px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .oled-bezel {
+      flex: 1;
+      background: #080A0F;
+      padding: 14px;
+      border-top: 3px solid #222938;
+      border-bottom: 3px solid #141923;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas#game {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #05070C;
+      border-radius: 8px;
+      border: 1px solid #1E293B;
+      display: block;
+      cursor: pointer;
+    }
+
+    .switch-shell.tv-mode {
+      width: min(1280px, 98vw);
+    }
+    .switch-shell.tv-mode .joycon { display: none; }
+    .switch-shell.tv-mode .oled-bezel {
+      padding: 6px;
+      border-radius: 14px;
+      border: 2px solid #1F2937;
+    }
+
+    .cheat-bar {
+      width: min(1180px, 98vw);
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid #1F2937;
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: center;
+      font-size: 12.5px;
+      color: #CBD5E1;
+    }
+    .cheat-bar kbd {
+      background: #1E293B;
+      border: 1px solid #475569;
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-weight: 800;
+      color: #FACC15;
+      font-family: inherit;
+    }
+    @media (max-width: 820px) {
+      .joycon { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <strong>THE RESISTANCE</strong> • Nintendo Switch OLED (Canvas 2D 1280×720) •
+      <span id="status-pill">60 FPS • Modo Portátil</span>
+    </div>
+    <div class="toolbar">
+      <button class="btn active" id="btn-handheld">Modo Portátil OLED</button>
+      <button class="btn" id="btn-tv">Modo TV / Dock</button>
+      <button class="btn" id="btn-fullscreen">Tela Cheia</button>
+    </div>
+  </div>
+
+  <div class="switch-shell" id="switch-shell">
+    <div class="joycon joycon-left">
+      <button class="jc-small" data-key="KeyM" title="Minus (-) Regras/Pausa">−</button>
+      <div class="jc-stick" title="Analógico Esquerdo (Setas / WASD)"></div>
+      <div class="jc-cluster">
+        <span></span><button class="jc-btn" data-key="ArrowUp">▲</button><span></span>
+        <button class="jc-btn" data-key="ArrowLeft">◄</button><span></span><button class="jc-btn" data-key="ArrowRight">►</button>
+        <span></span><button class="jc-btn" data-key="ArrowDown">▼</button><span></span>
+      </div>
+      <button class="jc-small" data-key="KeyQ" title="L / SL">L</button>
+    </div>
+
+    <div class="oled-bezel">
+      <canvas id="game" width="1280" height="720"></canvas>
+    </div>
+
+    <div class="joycon joycon-right">
+      <button class="jc-small" data-key="ShiftLeft" title="Plus (+) Avançar / Confirmar">+</button>
+      <div class="jc-cluster">
+        <span></span><button class="jc-btn" data-key="KeyX">X</button><span></span>
+        <button class="jc-btn" data-key="KeyY">Y</button><span></span><button class="jc-btn" data-key="Enter">A</button>
+        <span></span><button class="jc-btn" data-key="Escape">B</button><span></span>
+      </div>
+      <div class="jc-stick" title="Analógico Direito"></div>
+      <button class="jc-small" data-key="KeyE" title="R / SR">R</button>
+    </div>
+  </div>
+
+  <div class="cheat-bar">
+    <span><kbd>Setas</kbd> / <kbd>WASD</kbd> Mover</span>
+    <span><kbd>Enter</kbd> / <kbd>Espaço</kbd> Botão (A) — <em>segure para revelar papel</em></span>
+    <span><kbd>Esc</kbd> / <kbd>Backspace</kbd> Botão (B)</span>
+    <span><kbd>X</kbd> Botão (X)</span>
+    <span><kbd>Y</kbd> / <kbd>H</kbd> Histórico</span>
+    <span><kbd>Q</kbd> / <kbd>E</kbd> Abas (L/R)</span>
+    <span><kbd>Shift</kbd> / <kbd>F</kbd> Botão (+)</span>
+    <span><kbd>M</kbd> / <kbd>P</kbd> Regras / Pausa (-)</span>
+  </div>
+
+  <script type="module">
+    import { bootBrowserGame } from './src/platform/browser-entry.js';
+
+    const canvas = document.getElementById('game');
+    const shell = document.getElementById('switch-shell');
+    const statusPill = document.getElementById('status-pill');
+    const btnHandheld = document.getElementById('btn-handheld');
+    const btnTv = document.getElementById('btn-tv');
+    const btnFullscreen = document.getElementById('btn-fullscreen');
+
+    const game = bootBrowserGame({
+      canvas,
+      onStatusUpdate({ fps, docked, gamepadCount }) {
+        const mode = docked ? 'Modo TV / Dock' : 'Modo Portátil OLED';
+        const pad = gamepadCount > 0 ? ` • Controle Conectado (${gamepadCount})` : '';
+        statusPill.textContent = `${fps} FPS • ${mode}${pad}`;
+      },
+    });
+
+    btnHandheld.addEventListener('click', () => {
+      shell.classList.remove('tv-mode');
+      btnHandheld.classList.add('active');
+      btnTv.classList.remove('active');
+      game.setDockedSim(false);
+    });
+
+    btnTv.addEventListener('click', () => {
+      shell.classList.add('tv-mode');
+      btnTv.classList.add('active');
+      btnHandheld.classList.remove('active');
+      game.setDockedSim(true);
+    });
+
+    btnFullscreen.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        canvas.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    // Interactive Joy-Con bezel buttons (supports hold for A button!)
+    document.querySelectorAll('[data-key]').forEach((el) => {
+      const code = el.getAttribute('data-key');
+      const down = (e) => { e.preventDefault(); game.triggerVirtualButton(code, true); };
+      const up = (e) => { e.preventDefault(); game.triggerVirtualButton(code, false); };
+      el.addEventListener('pointerdown', down);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointerleave', up);
+      el.addEventListener('pointercancel', up);
+    });
+  </script>
+</body>
+</html>
