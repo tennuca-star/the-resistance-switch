@@ -710,3 +710,13 @@ NACP 0.3.5, magic NRO0. Staging pronto. NÃO publicado.
 - **Setup em 3 abas (`PREPARAR MESA`):** `1. MODO & PAPÉIS`, `2. PRIMOS (N/10)` em grade 3×6 com avatar + badge `HUMANO`/`[CPU]`, `3. SALA & CONFIG` (controles, votação, cronômetro, tema e vibração), mais botão verde **`(+) INICIAR`** acessível de qualquer aba.
 - **Cards verticais centralizados (estilo LoL):** fileiras centralizadas com largura máx. `212px × 200px`, bevel superior sutil e barra de status full-width (`CONVOCADO`, `APROVOU`, `REJEITOU`, `VOTOU`).
 - **Build:** `the-resistance-nativo.nro` **10.328.146 bytes**, NACP `0.5.1`, magic `NRO0`, SHA-256 `e92e50209713aa0a906392914719a11f7254713e4f9db38b75a65f5361a3933e`.
+
+## v0.6.0 — Visual Console Pro: Arte de Estúdio, Anti-Aliasing GPU, Menu Vertical com Motion e Novo Ícone (26/12/2026)
+- **Nome e Ícone oficiais do aplicativo:** título alterado de `The Resistance (Nativo)` para **`The Resistance`** no NACP e novo ícone `native/icon.jpg` em arte de estúdio (escudo ciano × máscara carmesim com raio dourado).
+- **Zero pixelação (Anti-Aliasing real via GPU em `ui_gfx.h`):** círculos, anéis e cantos arredondados renderizados por texturas anti-aliased (`g_circleTex`/`g_ringTex` 128×128), eliminando todo serrilhado na TV e acelerando o desenho a 60 fps.
+- **Emblemas de estúdio + 4× Supersampling:** novos `resistance_shield`, `spy_mask`, `leader_crown`, `card_success` e `card_sabotage` em arte de estúdio, e demais ícones de papéis renderizados em 1024→256 (`LANCZOS`).
+- **Menu Inicial em Cards Verticais com Motion:** cards verticais lado a lado com topo colorido, arte de estúdio flutuante e elevação elástica (`-18px`) ao navegar com Esquerda/Direita.
+- **Regras em 4 Cards Visuais Verticais:** `Passo 1: Objetivo`, `Passo 2: Equipe & Voto`, `Passo 3: Missão Secreta` e `Passo 4: Missão 4 & Tiro`.
+- **Rodapé Console Pro:** pílulas limpas centralizadas com badges circulares anti-aliased coloridos (sem a cruz pixelada antiga).
+- **Menu de Pausa completo:** adicionado botão vermelho **`ENCERRAR PARTIDA`** (apaga o save atual e volta ao menu sem precisar fechar o app), além de `CONTINUAR PARTIDA`, `REGRAS E CONFIGURAÇÕES` e `SALVAR E IR AO MENU`.
+- **Build:** `the-resistance-nativo.nro` **11.024.671 bytes**, NACP **`The Resistance`** `0.6.0`, magic `NRO0`, SHA-256 `3c1a3f93911876064f04c3f6b1f23eeeffa16b22a2089f4631a3645e74ae3963`.

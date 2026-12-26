@@ -31,7 +31,7 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "ui_gfx.h"
 #include "vibration.h"
 
-static const char* kVersion = "0.5.1";
+static const char* kVersion = "0.6.0";
 static SoundEngine g_sfx;
 static Vibration g_vib;
 
@@ -290,110 +290,143 @@ static void drawScoreBar(double t = 0.0) {
     }
 }
 
-// ---------- HOME: layout centralizado fiel ao HTML Preview OLED ----------
-struct HomeItem { std::string label; std::string sub; Color color; int action; };
+// ---------- HOME: cards VERTICAIS lado a lado com motion elástico (v0.6.0) ----------
+struct HomeItem { std::string label; std::string sub; std::string sprite; Color accent; Color headerBg; int action; };
 static std::vector<HomeItem> homeItems() {
     std::vector<HomeItem> v;
     if (g_hasSave) {
-        v.push_back({"CONTINUAR PARTIDA SALVA",
-                     "Retoma exatamente de onde vocês pausaram (mesmos papéis e placar)",
-                     C_GREEN, 5});
+        v.push_back({"CONTINUAR",
+                     "Retoma a partida salva com os mesmos papéis e placar.",
+                     "card_success", C_GREEN, hex(0x0B2E22), 5});
     }
     v.push_back({"NOVA PARTIDA",
-                 "Elenco da Família  •  Modo Clássico & Completo (Papéis Especiais)",
-                 C_RES, 0});
-    v.push_back({"REGRAS E CONFIGURAÇÕES",
-                 "Guia rápido, controles (até 8 controles), temas, cronômetro e vibração",
-                 hex(0x475569), 1});
-    v.push_back({std::string("ATUALIZAÇÕES & REDE  •  v") + kVersion,
-                 "Buscar versão nova direto no Switch pelo Wi-Fi  •  (-) Diagnóstico",
-                 hex(0x0E7490), 2});
+                 "Escolha o elenco, o modo e comece na TV.",
+                 "resistance_shield", C_RES, hex(0x0A2742), 0});
+    v.push_back({"REGRAS & CONFIG",
+                 "Guia visual rápido, 8 controles, temas e vibração.",
+                 "leader_crown", C_AMBER, hex(0x2E2109), 1});
+    v.push_back({"ATUALIZAÇÕES",
+                 std::string("v") + kVersion + "  •  Baixar versão nova pelo Wi-Fi.",
+                 "commander_star", hex(0x38BDF8), hex(0x0C2A3B), 2});
     return v;
 }
-static double easeOut(double x) { return 1 - pow(1 - std::min(1.0, std::max(0.0, x)), 3); }
 static void drawTitle(double t) {
     const int cx = W / 2;
-    int bob = int(sin(t * 2.4) * 5);
+    int bob = int(sin(t * 2.2) * 4);
 
-    // Pill discreta de status Wi-Fi no canto superior direito
+    // Pílula discreta de status Wi-Fi no canto superior direito
     int net = updateNetState();
     Color netCol = net == 1 ? C_GREEN : net == 3 ? C_SPY : C_AMBER;
     if (net == 0 || net == 2) netCol.a = Uint8(255 * (0.65 + 0.35 * sin(t * 4.0)));
     std::string st = updateNetStatus();
-    int pillW = std::min(340, textWidth(g_fontBodyBold, st, 15) + 64);
-    int pillX = 1216 - pillW, pillY = 40;
-    roundedRect(pillX, pillY, pillW, 34, 17, C_HEADER, C_BORDER, 1);
-    drawWifiIcon(pillX + 24, pillY + 13, netCol, net == 3);
-    drawText(g_fontBodyBold, st, 15, net == 1 ? C_GREEN : C_TEXT2, pillX + 48, pillY + 18);
+    int pillW = std::min(310, textWidth(g_fontBodyBold, st, 14) + 56);
+    int pillX = 1216 - pillW, pillY = 38;
+    roundedRect(pillX, pillY, pillW, 32, 16, C_HEADER, C_BORDER, 1);
+    drawWifiIcon(pillX + 22, pillY + 12, netCol, net == 3);
+    drawText(g_fontBodyBold, st, 14, net == 1 ? C_GREEN : C_TEXT2, pillX + 44, pillY + 17);
 
-    // Emblemas centrais + VS (exatamente como no HTML Preview!)
-    drawSprite("resistance_shield", cx - 230, 74 + bob, 122);
-    drawSprite("spy_mask", cx + 108, 74 - bob, 122);
-    roundedRect(cx - 36, 112, 72, 44, 12, C_CARD, C_FOCUS, 2);
-    drawText(g_fontDisplay, "VS", 24, C_FOCUS, cx, 135, 1);
+    // Cabeçalho compacto com emblemas de estúdio + título forte
+    drawSprite("resistance_shield", cx - 356, 52 + bob, 98);
+    drawSprite("spy_mask", cx + 258, 52 - bob, 98);
+    drawText(g_fontDisplay, "THE RESISTANCE", 56, hex(0x075985), cx - 3, 98, 1);
+    drawText(g_fontDisplay, "THE RESISTANCE", 56, hex(0x7F1D1D), cx + 3, 98, 1);
+    drawText(g_fontDisplay, "THE RESISTANCE", 56, C_TEXT, cx, 96, 1);
+    drawText(g_fontDisplay, "5 A 10 JOGADORES  •  DEDUÇÃO SOCIAL NA TV  •  60 FPS",
+             16, C_CMD, cx, 146, 1);
 
-    // Titulo gigante centralizado com leve sombra ciano/vermelha
-    drawText(g_fontDisplay, "THE RESISTANCE", 66, hex(0x075985), cx - 3, 240, 1);
-    drawText(g_fontDisplay, "THE RESISTANCE", 66, hex(0x7F1D1D), cx + 3, 240, 1);
-    drawText(g_fontDisplay, "THE RESISTANCE", 66, C_TEXT, cx, 238, 1);
-    drawText(g_fontDisplay, "EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  60 FPS",
-             18, C_CMD, cx, 286, 1);
-
-    // Botoes largos centralizados (680px) com foco dourado brilhante
+    // Cards VERTICAIS lado a lado (estilo Mario Party / League of Legends) com elevação suave!
     auto items = homeItems();
-    bool four = items.size() >= 4;
-    int bh = four ? 66 : 78;
-    int gap = four ? 12 : 16;
-    int startY = four ? 314 : 330;
-    int bw = 680;
-    int bx = cx - bw / 2;
-    for (int i = 0; i < int(items.size()); i++) {
-        int by = startY + i * (bh + gap);
+    int count = int(items.size());
+    int gap = count >= 4 ? 22 : 28;
+    int cw = count >= 4 ? 264 : 334;
+    int ch = 376;
+    int totalW = count * cw + (count - 1) * gap;
+    int startX = (W - totalW) / 2;
+    int baseY = 204;
+
+    static double cardLift[4] = {};
+    for (int i = 0; i < count; i++) {
         bool f = g_titleFocus == i;
+        double targetLift = f ? -18.0 : 0.0;
+        cardLift[i] += (targetLift - cardLift[i]) * 0.22;
+        int bx = startX + i * (cw + gap);
+        int by = baseY + int(cardLift[i]);
+
         if (f) {
-            double pulse = 0.75 + 0.25 * sin(t * 3.2);
-            for (int k = 2; k >= 1; k--) {
-                Color c = C_FOCUS; c.a = Uint8(26 * k * pulse);
-                roundedRect(bx - 4 * k, by - 4 * k, bw + 8 * k, bh + 8 * k, 14 + 4 * k, c, c, 0);
-            }
+            double pulse = 0.78 + 0.22 * sin(t * 3.6);
+            Color glow = C_FOCUS; glow.a = Uint8(52 * pulse);
+            roundedRect(bx - 8, by - 8, cw + 16, ch + 16, 24, glow, glow, 0);
         }
-        roundedRect(bx, by, bw, bh, 14, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : items[i].color, f ? 3 : 2);
-        // Faixa lateral sutil da cor da acao
-        roundedRect(bx + 2, by + 2, 10, bh - 4, 4, items[i].color, items[i].color, 0);
-        drawText(g_fontDisplay, items[i].label, four ? 22 : 25,
-                 f ? C_FOCUS : C_TEXT, cx, by + int(bh * 0.37), 1);
-        drawText(g_fontBody, items[i].sub, 14, C_TEXT2, cx, by + int(bh * 0.74), 1);
-        if (f) drawButtonCross(bx + bw - 42, by + bh / 2, 'A', 13, C_GREEN);
-        addHit(bx, by, bw, bh, HIT_TITLE_ITEM, i);
+
+        // Corpo vertical da carta
+        roundedRect(bx, by, cw, ch, 20, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : items[i].accent, f ? 4 : 2);
+        // Topo colorido da carta (área da arte)
+        roundedRect(bx + 3, by + 3, cw - 6, 166, 17, items[i].headerBg, items[i].headerBg, 0);
+        // Faixa de acento brilhante no topo
+        roundedRect(bx + 24, by + 3, cw - 48, 6, 3, items[i].accent, items[i].accent, 0);
+
+        // Arte de estúdio centralizada com leve flutuação quando focado
+        int artSz = 122;
+        int artBob = f ? int(sin(t * 3.4) * 5) : 0;
+        drawSprite(items[i].sprite, bx + (cw - artSz) / 2, by + 26 + artBob, artSz);
+
+        // Título + descrição limpa
+        drawText(g_fontDisplay, items[i].label, count >= 4 ? 22 : 25,
+                 f ? C_FOCUS : C_TEXT, bx + cw / 2, by + 206, 1);
+        drawWrapped(g_fontBody, items[i].sub, 15, C_TEXT2, bx + cw / 2, by + 244, cw - 36, 22, 1);
+
+        // Botão inferior da carta
+        int btnY = by + ch - 54;
+        roundedRect(bx + 22, btnY, cw - 44, 38, 19,
+                    f ? items[i].accent : hex(0x162236),
+                    f ? C_TEXT : C_BORDER, f ? 2 : 1);
+        drawText(g_fontDisplay, f ? "ABRIR  (A)" : "SELECIONAR", 15,
+                 f ? C_DARK : C_TEXT2, bx + cw / 2, btnY + 20, 1);
+
+        addHit(bx, by, cw, ch, HIT_TITLE_ITEM, i);
     }
-    drawFooter({{"D-Pad", "Navegar"}, {"A", "Confirmar"}, {"+", "Começar Rápido"}, {"-", "Rede / Diagnóstico"}, {"B", "Sair"}});
+    drawFooter({{"D-Pad", "Escolher"}, {"A", "Abrir"}, {"+", "Começar Rápido"}, {"-", "Rede"}, {"B", "Sair"}});
 }
 static void drawRules() {
-    drawPanelShell("Regras e configurações", "L e R trocam de aba. B volta. (Touch funciona no portátil!)");
+    drawPanelShell("Regras e configurações", "L e R trocam de aba. B volta.");
     const char* tabs[4] = {"REGRAS", "PAPÉIS", "CONTROLES", "CONFIGURAÇÕES"};
     for (int i = 0; i < 4; i++) {
-        int tw = 262, tx = 96 + i * (tw + 14), ty = 146;
+        int tw = 262, tx = 96 + i * (tw + 14), ty = 138;
         bool active = g_rulesTab == i;
-        roundedRect(tx, ty, tw, 48, 12, active ? C_RES : C_TAB, active ? C_RES : C_LINE, 1);
-        drawText(g_fontDisplay, tabs[i], 19, active ? C_DARK : C_TEXT2, tx + tw / 2, ty + 25, 1);
-        addHit(tx, ty, tw, 48, HIT_RULES_TAB, i);
+        roundedRect(tx, ty, tw, 46, 12, active ? C_RES : C_TAB, active ? hex(0xBAE6FD) : C_LINE, 2);
+        drawText(g_fontDisplay, tabs[i], 18, active ? C_DARK : C_TEXT2, tx + tw / 2, ty + 24, 1);
+        addHit(tx, ty, tw, 46, HIT_RULES_TAB, i);
     }
-    int bx = 96, by = 214, bw = 1088;
+    int bx = 96, by = 204, bw = 1088;
     if (g_rulesTab == 0) {
-        struct R { const char* t; const char* d; Color c; };
-        R rows[5] = {
-            {"Objetivo", "Azul completa 3 missões. Vermelho sabota 3 ou força 5 rejeições seguidas.", C_RES},
-            {"Equipe e voto", "O líder monta a equipe. Maioria aprova; empate rejeita e o líder passa.", C_CMD},
-            {"Missão secreta", "Quem foi à missão joga carta escondida. Um sabotador já derruba a missão.", C_SPY},
-            {"Missão 4", "Com 7 a 10 jogadores, a 4ª missão precisa de 2 sabotagens para falhar.", C_AMBER},
-            {"Modo Completo", "Comandante conhece os espiões. Se o azul vencer, o Assassino tem 1 tiro.", hex(0xA855F7)},
+        // 4 cards VERTICAIS visuais lado a lado — legíveis a 3m da TV, zero muro de texto!
+        struct RuleCard { const char* num; const char* title; const char* desc; const char* spr; Color accent; Color topBg; };
+        RuleCard cards[4] = {
+            {"PASSO 1", "OBJETIVO",
+             "Time Azul vence 3 missões. Time Vermelho sabota 3 missões ou força 5 rejeições seguidas.",
+             "resistance_shield", C_RES, hex(0x0A2742)},
+            {"PASSO 2", "EQUIPE & VOTO",
+             "O Líder convoca os agentes. Todos votam: maioria aprova; empate rejeita e o líder passa.",
+             "leader_crown", C_FOCUS, hex(0x2E2109)},
+            {"PASSO 3", "MISSÃO SECRETA",
+             "Só quem foi escalado joga carta oculta. Em geral, 1 única sabotagem já derruba a missão.",
+             "card_sabotage", C_SPY, hex(0x360C14)},
+            {"PASSO 4", "MISSÃO 4 & TIRO",
+             "Com 7 a 10 jogadores, a Missão 4 exige 2 sabotagens. No Completo, o Assassino tem 1 tiro final!",
+             "assassin_crosshair", hex(0xA855F7), hex(0x211138)},
         };
-        for (int i = 0; i < 5; i++) {
-            int ry = by + i * 82;
-            roundedRect(bx, ry, bw, 70, 12, C_CARD, C_LINE, 1);
-            roundedRect(bx, ry, 10, 70, 5, rows[i].c, rows[i].c, 0);
-            drawText(g_fontDisplay, rows[i].t, 24, C_TEXT, bx + 30, ry + 24);
-            drawText(g_fontBody, rows[i].d, 20, C_TEXT2, bx + 30, ry + 52);
+        int gap = 18;
+        int cw = (bw - 3 * gap) / 4;
+        int ch = 398;
+        for (int i = 0; i < 4; i++) {
+            int cx = bx + i * (cw + gap);
+            roundedRect(cx, by, cw, ch, 18, C_CARD, cards[i].accent, 2);
+            roundedRect(cx + 3, by + 3, cw - 6, 156, 15, cards[i].topBg, cards[i].topBg, 0);
+            roundedRect(cx + 22, by + 12, 92, 24, 12, cards[i].accent, cards[i].accent, 0);
+            drawText(g_fontBodyBold, cards[i].num, 12, C_DARK, cx + 68, by + 24, 1);
+            drawSprite(cards[i].spr, cx + (cw - 104) / 2, by + 44, 104);
+            drawText(g_fontDisplay, cards[i].title, 21, cards[i].accent, cx + cw / 2, by + 190, 1);
+            drawWrapped(g_fontBody, cards[i].desc, 16, C_TEXT, cx + cw / 2, by + 234, cw - 30, 24, 1);
         }
     } else if (g_rulesTab == 1) {
         game::Role roles[8] = {game::Role::Resistance, game::Role::Commander, game::Role::Bodyguard,
@@ -1182,19 +1215,26 @@ static void drawGame(double t) {
 }
 static void drawPause() {
     addHit(0, 0, W, H, HIT_BLOCK, 0);
-    setColor({3, 5, 10, 224}); SDL_Rect full{0, 0, W, H}; SDL_RenderFillRect(g_ren, &full);
-    roundedRect(360, 146, 560, 428, 20, C_PANEL, C_FOCUS, 2);
-    drawText(g_fontDisplay, "PAUSA", 38, C_TEXT, W / 2, 196, 1);
-    roundedRect(408, 228, 464, 34, 10, hex(0x14532D), C_GREEN, 1);
-    drawText(g_fontBodyBold, "PARTIDA SALVA AUTOMATICAMENTE", 15, hex(0xDCFCE7), W / 2, 246, 1);
-    const char* items[3] = {"Continuar jogando", "Regras e configurações", "Salvar e ir ao menu"};
-    for (int i = 0; i < 3; i++) {
-        int y = 286 + i * 82;
+    setColor({3, 5, 10, 230}); SDL_Rect full{0, 0, W, H}; SDL_RenderFillRect(g_ren, &full);
+    roundedRect(350, 114, 580, 492, 22, C_PANEL, C_FOCUS, 3);
+    drawText(g_fontDisplay, "PAUSA", 38, C_TEXT, W / 2, 162, 1);
+    roundedRect(408, 194, 464, 32, 16, hex(0x0B2E22), C_GREEN, 1);
+    drawText(g_fontBodyBold, "PARTIDA SALVA AUTOMATICAMENTE", 14, hex(0x86EFAC), W / 2, 211, 1);
+    struct PItem { const char* label; Color acc; };
+    PItem items[4] = {
+        {"CONTINUAR PARTIDA", C_GREEN},
+        {"REGRAS E CONFIGURAÇÕES", C_CMD},
+        {"SALVAR E IR AO MENU", C_AMBER},
+        {"ENCERRAR PARTIDA", C_SPY},
+    };
+    for (int i = 0; i < 4; i++) {
+        int y = 250 + i * 82;
         bool f = g_pauseFocus == i;
-        if (f) focusGlow(420, y, 440, 64, 12);
-        roundedRect(420, y, 440, 64, 12, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : C_LINE, f ? 3 : 1);
-        drawText(g_fontDisplay, items[i], 23, f ? C_FOCUS : C_TEXT, W / 2, y + 33, 1);
-        addHit(420, y, 440, 64, HIT_PAUSE_ITEM, i);
+        if (f) focusGlow(406, y, 468, 66, 14, items[i].acc);
+        roundedRect(406, y, 468, 66, 14, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : items[i].acc, f ? 3 : 2);
+        roundedRect(408, y + 2, 10, 62, 4, items[i].acc, items[i].acc, 0);
+        drawText(g_fontDisplay, items[i].label, 21, f ? C_FOCUS : C_TEXT, W / 2, y + 34, 1);
+        addHit(406, y, 468, 66, HIT_PAUSE_ITEM, i);
     }
 }
 
@@ -1560,21 +1600,24 @@ int main(int argc, char* argv[]) {
             else if (down & (HidNpadButton_L | HidNpadButton_Left)) g_historyPage = std::max(0, g_historyPage - 1);
             else if (down & (HidNpadButton_R | HidNpadButton_Right)) g_historyPage = std::min(totalPages - 1, g_historyPage + 1);
         } else if (g_paused) {
-            if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) g_pauseFocus = (g_pauseFocus + 1) % 3;
-            if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) g_pauseFocus = (g_pauseFocus + 2) % 3;
-            if (down & (HidNpadButton_B | HidNpadButton_Minus)) g_paused = false;
+            if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) { g_pauseFocus = (g_pauseFocus + 1) % 4; g_sfx.play(Sfx::Move); }
+            if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) { g_pauseFocus = (g_pauseFocus + 3) % 4; g_sfx.play(Sfx::Move); }
+            if (down & (HidNpadButton_B | HidNpadButton_Minus)) { g_sfx.play(Sfx::Back); g_paused = false; }
             if (down & HidNpadButton_A) {
+                g_sfx.play(Sfx::Confirm);
                 if (g_pauseFocus == 0) g_paused = false;
                 else if (g_pauseFocus == 1) { g_paused = false; g_screen = SCR_RULES; }
-                else { autoSave(); g_paused = false; g_screen = SCR_TITLE; }
+                else if (g_pauseFocus == 2) { autoSave(); g_paused = false; g_screen = SCR_TITLE; g_titleFocus = 0; }
+                else { clearSave(); g_hasGame = false; g_paused = false; g_screen = SCR_TITLE; g_titleFocus = 0; toast("Partida encerrada."); }
             }
         } else if (g_screen == SCR_TITLE) {
             auto items = homeItems();
-            if (down & (HidNpadButton_Down | HidNpadButton_Right | HidNpadButton_StickLDown)) {
+            if (g_titleFocus >= int(items.size())) g_titleFocus = int(items.size()) - 1;
+            if (down & (HidNpadButton_Down | HidNpadButton_Right | HidNpadButton_StickLDown | HidNpadButton_StickLRight)) {
                 g_titleFocus = std::min(int(items.size()) - 1, g_titleFocus + 1);
                 g_sfx.play(Sfx::Move);
             }
-            if (down & (HidNpadButton_Up | HidNpadButton_Left | HidNpadButton_StickLUp)) {
+            if (down & (HidNpadButton_Up | HidNpadButton_Left | HidNpadButton_StickLUp | HidNpadButton_StickLLeft)) {
                 g_titleFocus = std::max(0, g_titleFocus - 1);
                 g_sfx.play(Sfx::Move);
             }

@@ -38,9 +38,9 @@ include $(DEVKITPRO)/libnx/switch_rules
 #   NACP building is skipped as well.
 #---------------------------------------------------------------------------------
 TARGET		:=	the-resistance-nativo
-APP_TITLE	:=	The Resistance (Nativo)
+APP_TITLE	:=	The Resistance
 APP_AUTHOR	:=	Resistance Party
-APP_VERSION	:=	0.5.1
+APP_VERSION	:=	0.6.0
 BUILD		:=	build
 SOURCES		:=	src
 DATA		:=	data
