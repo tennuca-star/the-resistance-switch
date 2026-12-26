@@ -59,3 +59,16 @@ Documento consolidado com todas as decisões e preferências do Thiago em **26/1
     - **Tela "Teste e Mapa de Controles" ao vivo:** mostra os 8 slots (`P1..P8` / `C1..C4`), acende e vibra cada controle (Nintendo + Xbox) ao apertar qualquer botão.
     - **Placar Histórico da Família salvo no SD** (vitórias Azul × Vermelho e estatísticas entre noites de jogo).
     - **Refinamento da reabertura pós-atualização (`envSetNextLoad`)** para eliminar o fechamento brusco após baixar uma versão nova.
+
+---
+
+## 5. Direção de Arte "Sala de Guerra / WAR" & Imersão na TV (Atualização Final)
+- **Identidade visual de Guerra / Combate / Resistência (estilo *WAR* / *XCOM* / Sala de Comando):**
+  - Substituir o visual "neon futurista genérico" por uma **estética tática de guerra**: superfícies em **cinza chumbo, aço escovado e grafite com textura sutil** (mapa tático / metal militar), mantendo alto contraste na TV com **Azul Operações (Resistência)**, **Vermelho Alerta (Espiões)** e **Ouro/Âmbar de Comando (Líder)**.
+  - **Ícones 100% temáticos de guerra e resistência (zero pixelação):** insígnia/escudo militar, capacete/máscara tática de infiltrado, medalha de comando, carga/detonador de sabotagem, mira de sniper, rádio/radar de operações, selo de missão cumprida — tudo em arte de estúdio para a mesa sentir *"estamos num jogo de guerra"*.
+- **Feedback tátil e sonoro em TODO clique:**
+  - Cada movimento no D-Pad e cada confirmação no controle gera um **micro-pulso tátil curto** + **som tático mecânico** (clique metálico/rádio de comando), além da vibração diferenciada por facção (1 pulso Azul, 2 pulsos Especial Azul, **3 pulsos fortes Espião**).
+- **Foco total em quem nunca pegou num Switch (gritaria e imersão na sala):**
+  - Textos e comandos ultra-diretos na tela para qualquer primo pegar o controle pela primeira vez sem ficar perdido.
+  - **Histórico de batalhas e convocações** sempre acessível e cristalino para a galera toda discutir, acusar e gritar olhando para a TV.
+  - Revisão completa de todas as animações (embaralhamento de cartas, convocação para a batalha, revelação e transições) garantindo **60 fps cravados** e leitura imediata.
