@@ -83,3 +83,13 @@ Documento consolidado com todas as decisões e preferências do Thiago em **26/1
   - Aumentar consideravelmente os tamanhos de fonte (títulos, nomes dos primos, instruções e legendas de botões), evitando qualquer texto miúdo que exija chegar perto da TV.
 - **Redesign total dos botões e da barra inferior:**
   - Refazer os botões de ação e os ícones de controle com estética de console de verdade (acabamento limpo, contraste forte, proporção generosa e leitura instantânea para quem nunca jogou no Switch).
+
+---
+
+## 7. Auditoria do Atualizador A/B, Wi-Fi e Polimento Cinematográfico
+- **Reabertura limpa pós-atualização (sem erro ao fechar/reabrir):**
+  - Auditar o fluxo `updateInstallPending` / `updateRelaunchInstalled` / `envSetNextLoad` comparando com homebrews consolidados do Nintendo Switch (ex.: *AIO-Switch-Updater*, *Sphaira*, *CNX Updater*) para garantir que após baixar e trocar o slot A/B, o jogo feche e reabra **100% liso**, sem tela de erro ou fechamento brusco.
+- **Robustez de Wi-Fi & GitHub:**
+  - Revisar timeouts, retentativas silenciosas, detecção de rede e verificação de `manifest-nativo.json` (garantindo que nunca trave o jogo sem internet e sempre baixe com SHA-256 + `NRO0` conferidos).
+- **Acabamento cinematográfico / de estúdio:**
+  - Tratar cada tela, transição, som, vibração e iluminação como um jogo de console de estúdio — fluido a 60 fps, imersivo, coeso e sem cara de protótipo.
