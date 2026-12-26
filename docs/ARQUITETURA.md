@@ -1,121 +1,113 @@
-# Mapa do Projeto — Como o Jogo Funciona
+# Arquitetura & Mapa Completo do Código — The Resistance (Nintendo Switch Nativo)
 
-Este documento explica a arquitetura do **The Resistance (Switch OLED)** para quem for continuar o projeto — você mesmo, outra pessoa ou um assistente de IA.
+Este documento mapeia toda a arquitetura da versão nativa em **C++ (`libnx` + `SDL2`)** do projeto (a partir da **`v0.5.0`**), pensado para que qualquer desenvolvedor ou IA consiga entender, editar, compilar e publicar novas versões sem adivinhar nada.
 
-## 1. Ideia central: um código só, duas plataformas
+---
 
-O mesmo JavaScript roda **no navegador** (preview offline) e **no Nintendo Switch** (via [nx.js](https://nxjs.n8.io), que roda JavaScript nativamente no Switch e empacota em `.nro`).
+## 1. Visão Geral dos Repositórios
+
+| Repositório | Visibilidade | Função |
+| :--- | :--- | :--- |
+| `tennuca-star/the-resistance-switch` | **Privado** | Código-fonte C++, testes, scripts de sprites/ícones e documentações `.md`. |
+| `tennuca-star/the-resistance-switch-downloads` | **Público** | Apenas Releases com o binário `the-resistance-nativo.nro` e `manifest-nativo.json`. **Nunca** colocar código-fonte, IPs locais ou nomes da família aqui. |
+
+> **Regra de ouro:** O arquivo `manifest.json` legado (`v1.1.8` nx.js) no repositório público fica congelado e intocado. O canal nativo usa exclusivamente `manifest-nativo.json` e Releases com tag `nativo-vX.Y.Z` **sem** marcar como `Latest`.
+
+---
+
+## 2. Mapa de Arquivos (`native/src/`)
+
+```text
+native/
+├── Makefile                  # Build devkitA64 (APP_VERSION sincronizado com o código)
+├── icon.jpg                  # Ícone 256x256 do NRO no hbmenu/Sphaira
+├── romfs/                    # Assets embutidos no .nro (gitignored; gerados pelos scripts)
+│   ├── cacert.pem            # Bundle CA para libcurl + mbedtls
+│   ├── fonts/                # display.ttf, body.ttf, body-bold.ttf
+│   └── sprites/              # 12 ícones HD + agent_0.png .. agent_9.png
+├── src/
+│   ├── game_core.h           # Núcleo PURO de regras, papéis, bots IA e serialização (zero SDL/libnx)
+│   ├── ui_gfx.h              # Kit gráfico 60fps: temas OLED, fontes, formas otimizadas, FX, sprites, botões
+│   ├── vibration.h           # Motor HD Rumble individual para até 8 controles + Handheld (Switch + Xbox)
+│   ├── sound_fx.h            # Sintetizador PCM nativo via SDL2 Audio (11 efeitos sem MP3/WAV externos)
+│   ├── manifest_util.h       # Parser/validador de manifest JSON e caminhos A/B (.nro / .atual)
+│   ├── dns_util.h            # Utilitários DNS puros (testáveis no host)
+│   ├── update_check.h/.cpp   # Atualizador A/B seguro + rede pura (socketInitializeDefault, sem nifmCreateRequest)
+│   └── main.cpp              # Máquina de telas, fluxo de partida, entrada (8 controles + Touch) e loop 60fps
+└── tests/
+    ├── test_core.cpp         # 2.290 verificações (regras 5-10p, Missão 4, papéis, bots, serialização)
+    └── test_manifest.cpp     # 31 verificações (manifest, URLs seguras, slots A/B .nro/.atual)
+```
+
+---
+
+## 3. Fluxo da Partida & Máquina de Estados
 
 ```mermaid
 flowchart LR
-  SRC["src/ (ES modules)"] --> WEB["scripts/build-offline-html.mjs"]
-  SRC --> SW["scripts/build-switch.mjs"]
-  WEB --> HTML["dist/the-resistance-offline.html"]
-  SW --> MAIN["romfs/main.js"]
-  MAIN --> NRO["npx nxjs-nro --fat"]
-  ICON["icon.jpg + romfs/sprites/*.png"] --> NRO
-  NRO --> FILE["the-resistance-switch.nro"]
+    TITLE["SCR_TITLE\n(Menu Inicial)"] --> SETUP["SCR_SETUP\n(5-10 jogadores + bots)"]
+    SETUP --> REVEAL["RoleReveal\n(Segurar A 0.65s + Banner Time)"]
+    REVEAL --> NIGHT["Ritual Olhos Fechados\n(Modo Completo)"]
+    NIGHT --> PROP["TeamProposal\n(Convocação + Cronômetro X)"]
+    PROP --> VOTE["TeamVote\n(Joinha ao Vivo / Multi 8p / Secreta)"]
+    VOTE -- "Rejeitada (<5)" --> PROP
+    VOTE -- "5ª Rejeição" --> OVER["GameOver"]
+    VOTE -- "Aprovada" --> EXEC["MissionExecution\n(Terminal Anti-Cola)"]
+    EXEC --> MREV["MissionReveal\n(Embaralhamento 1.8s + 1.2s/carta)"]
+    MREV -- "Próxima Missão" --> PROP
+    MREV -- "3 Sucessos (Completo)" --> ASSASSIN["Assassination\n(Tiro Final no Comandante)"]
+    ASSASSIN --> OVER
+    MREV -- "3 Sabotagens ou Clássico" --> OVER
 ```
 
-- Os dois scripts de build **juntam os arquivos de `src/` em um arquivo só**, removendo `import`/`export`, na ordem definida em `MODULE_ORDER`.
-- **Regra importante:** se criar um arquivo novo em `src/`, adicione-o em `MODULE_ORDER` nos **dois** scripts (antes de quem o importa), e não repita nomes de funções/constantes de nível superior entre arquivos.
+---
 
-## 2. Camadas
+## 4. Decisões Críticas de Engenharia no Switch OLED
 
-```mermaid
-flowchart TD
-  P["src/platform/ (browser-entry / switch-entry)"] --> A["src/app.js (ResistanceApp)"]
-  A --> I["src/input/input-manager.js"]
-  A --> E["src/core/game-engine.js"]
-  A --> B["src/core/bot-ai.js"]
-  A --> R["src/render/screens/*"]
-  A --> S["src/audio/sound-fx.js"]
-  A --> U["src/platform/updater.js"]
-  E --> RU["src/core/rules.js"]
-  R --> UI["src/render/ui-components.js + theme.js + sprites.js + animator.js"]
-```
+1. **Memória RAM controlada (`__nx_heap_size = 256 MiB`):** Uso real do heap fica em torno de ~120–135 MiB, estável em 60 fps no modo Dock (1080p com `SDL_RenderSetLogicalSize(1280, 720)`) e Portátil (720p).
+2. **Wi-Fi estável no Atmosphere:** **Nunca** chamar `nifmCreateRequest` / `nifmRequestSubmit` (isso dispara o teste de conectividade bloqueado pelo anti-ban do Atmosphere e derruba o Wi-Fi ao fechar). Usar exclusivamente `socketInitializeDefault()` no `main()` e `nifmInitialize` somente leitura.
+3. **Atualizador A/B seguro:** Baixa para `update.part`, confere tamanho exato + SHA-256 + magic `NRO0` no offset `0x10`, grava no slot inativo (`.atual`), troca `chave.txt` e faz boot-guard automático se a versão nova falhar ao abrir.
+4. **Performance 60 fps em Tegra X1 (`ui_gfx.h`):**
+   - `textWidth()` mede a largura via `stbtt_GetCodepointHMetrics` sem criar textura no cache.
+   - `fillCircle()` usa simetria vertical (metade das chamadas `sqrt`).
+   - `strokeCircle()` e `drawWifiIcon()` usam `SDL_RenderFillRect` em vez de círculos aninhados.
+   - `uiShutdown()` libera todas as texturas de texto e sprites limpo na saída.
+5. **Segredos protegidos na TV da sala:**
+   - Revelação de papel exige **segurar `(A)` por `0,65s`** (Touch nunca fura segredos).
+   - Terminal de missão exibe **sempre as duas cartas** (Sucesso e Sabotar) em ordem esquerda/direita aleatória para não entregar quem é espião pelo som dos cliques.
+   - Cartas da missão são embaralhadas (`1,8s`) antes da revelação cadenciada (`1,2s`/carta).
 
-| Arquivo | Responsabilidade |
-|---|---|
-| `src/core/rules.js` | Regras oficiais puras: tabela de missões 5–10 jogadores (`MISSION_TABLE`), papéis (`ROLES`, `ROLE_META`), elenco da família (`FAMILY_ROSTER`), quem enxerga quem (`computeRoleKnowledge`), roteiro "olhos fechados" (`buildNightNarrationSteps`). **Sem desenho, sem controle.** |
-| `src/core/game-engine.js` | Máquina de estados da partida (`STATES`), votos, missões, assassinato, salvar/retomar partida (`exportMatchSnapshot` / `resumeMatchSnapshot`), preferências. |
-| `src/core/bot-ai.js` | Decisões dos Bots (CPU): montar equipe, votar, sabotar, assassinar. |
-| `src/input/input-manager.js` | Converte teclado/controles em ações (`ACTIONS`). Navegação **discreta por foco** (sem cursor), deadzone 0.45, repetição 300/120 ms, "segurar (A)", e presses separados por controle (até 8). |
-| `src/audio/sound-fx.js` | Sons sintetizados em PCM (`AudioBufferSourceNode`), volume e vibração. |
-| `src/render/theme.js` | **Cores, fontes, tamanho de tela e Safe Zone.** Primeiro lugar para mexer em visual/tema. |
-| `src/render/ui-components.js` | Peças reutilizáveis: card de jogador, cabeçalho (HUD), barra de botões do rodapé, anel de "segurar", teclado virtual, grade de cards. |
-| `src/render/sprites.js` | Carrega os PNGs (com desenho vetorial de reserva se faltar arquivo). |
-| `src/render/animator.js` | Animações a 60 FPS: pulsos, partículas de vitória, tremor de tela. |
-| `src/render/screens/*.js` | Uma função `render...Screen` por tela. Elas **só desenham** e registram áreas de toque (`hitBoxes`). |
-| `src/app.js` | Controlador: a cada frame lê a entrada, chama o motor, decide a tela, cuida de pausa/auto-save, overlays, teclado virtual e atualizador. |
-| `src/platform/browser-entry.js` | Liga o jogo ao `<canvas>` do navegador + `localStorage`. |
-| `src/platform/switch-entry.js` | Liga o jogo à tela do Switch, escala para 1080p na TV, salva em `sdmc:/switch/the-resistance/save.json` (pasta única do jogo: log, save, backup e cache; só o `.nro` fica solto em `sdmc:/switch/`), grava o `.nro` novo no SD. |
-| `src/platform/updater.js` | `APP_VERSION`, checagem de versão no PC (`/manifest.json`) e instalação segura (valida cabeçalho `NRO0`). |
+---
 
-## 3. Fluxo de uma partida (estados)
+## 5. Como Compilar, Testar e Publicar Automaticamente
 
-```mermaid
-stateDiagram-v2
-  [*] --> TITLE
-  TITLE --> SETUP
-  SETUP --> ROLE_REVEAL
-  ROLE_REVEAL --> TEAM_PROPOSAL
-  TEAM_PROPOSAL --> TEAM_VOTE
-  TEAM_VOTE --> TEAM_PROPOSAL: rejeitada
-  TEAM_VOTE --> MISSION_EXECUTION: aprovada
-  TEAM_VOTE --> GAME_OVER: 5 rejeições
-  MISSION_EXECUTION --> MISSION_REVEAL
-  MISSION_REVEAL --> TEAM_PROPOSAL: próxima missão
-  MISSION_REVEAL --> ASSASSINATION: 3 sucessos (Modo 2)
-  MISSION_REVEAL --> GAME_OVER
-  ASSASSINATION --> GAME_OVER
-  GAME_OVER --> SETUP
-```
+### 5.1. Sincronizar Versão (5 lugares)
+Antes de gerar uma nova versão `X.Y.Z`, atualize:
+1. `native/Makefile` (`APP_VERSION`)
+2. `native/src/main.cpp` (`kVersion`)
+3. `native/src/update_check.cpp` (`kLocalVersion`, 2x `User-Agent`, `RESISTANCE-DISCOVER`)
 
-- **Auto-save:** toda troca de estado no meio da partida e toda vez que aperta `(-)` salva um snapshot. Ao chegar em `GAME_OVER` ou começar partida nova, o save é apagado.
-- **Segredos:** revelação de papel e escolha de carta de missão exigem **segurar (A)** e sempre voltam "fechados" ao retomar um save.
-
-## 4. Controles (mapa de botões)
-
-| Switch | Teclado (preview) | Ação |
-|---|---|---|
-| D-Pad / Analógico | Setas / WASD | Mover foco |
-| `A` | Enter / Espaço | Confirmar / segurar para revelar |
-| `B` | Esc / Backspace | Voltar / Rejeitar (multi-controle) |
-| `X` | X | Pausar timer / Humano↔Bot no setup |
-| `Y` | Y / H / Tab | Histórico / Renomear primo |
-| `L` `R` / `SL` `SR` | Q / E | Trocar abas / páginas |
-| `+` | Shift / F | Botão seguro: avançar fase |
-| `-` / clique no analógico | M / P | Pausa + Auto-Save / Regras / Config / Atualizações |
-
-O rodapé de toda tela mostra sempre os botões disponíveis (`drawControlBar`).
-
-## 5. Receitas comuns
-
-### Adicionar ou renomear primos fixos
-Edite `FAMILY_ROSTER` em `src/core/rules.js`. Rode `npm test` (há teste que confere a lista — atualize-o junto).
-
-### Criar um tema (ex.: Natal)
-1. As cores ficam em `THEME.COLORS` (`src/render/theme.js`); o fundo animado em `drawBackground` (`src/render/ui-components.js`).
-2. Sugestão: criar um objeto de paleta alternativa e uma opção `theme` em `state.config` (persistida em `exportPreferences`/`loadSavedPreferences` no `game-engine.js`), com um item no menu de Pausa.
-3. Novos desenhos (PNG 256×256) são gerados por `scripts/generate-sprites.py` em `assets/sprites/` e `romfs/sprites/`; registre a chave em `SPRITE_KEYS` (`src/render/sprites.js`) com um desenho vetorial de reserva.
-
-### Lançar a nova versão no Switch
+### 5.2. Rodar Testes no Host
 ```bash
-npm run version:bump -- minor "Tema de Natal"
-npm test
-npm run release:switch
-npm run update-server
+g++ -std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra -Inative/src native/tests/test_core.cpp -o /tmp/test_core && /tmp/test_core
+g++ -std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra -Inative/src native/tests/test_manifest.cpp -o /tmp/test_manifest && /tmp/test_manifest
 ```
-No Switch: **ATUALIZAÇÕES → digitar IP do PC → Verificar → Baixar e Instalar** → fechar e reabrir o jogo.
 
-## 6. Regras técnicas que NÃO podem ser quebradas
+### 5.3. Compilar `.nro` via Docker (`devkitpro/devkita64:latest`)
+```bash
+docker run --rm -v "$PWD/native:/work" -w /work devkitpro/devkita64:latest bash -c 'make clean && make -j4'
+```
 
-1. **Nada de HTML/CSS dentro do jogo.** Tudo é desenhado em um único Canvas 2D de 1280×720.
-2. **Nada de emoji colorido** em `src/render/` — a fonte do Switch mostra quadradinhos `□`. (Há teste automático para isso.)
-3. **Respeitar a Safe Zone** (x 64–1216, y 36–684) para não cortar na TV.
-4. **Sem cursor de mouse/analógico.** Só foco discreto (setas/botões). Cursor só se um dia usar giroscópio (motion).
-5. **O jogo tem que funcionar com 1 único controle.** Multi-controle é bônus.
-6. **Áudio só com `AudioBufferSourceNode` + `GainNode`** (nx.js não garante `OscillatorNode`).
-7. **Versão em 3 lugares** (`package.json` version, `nacp.version`, `APP_VERSION`) — use sempre `npm run version:bump`. Há teste que confere.
-8. Toda mudança: `npm test` precisa passar antes de gerar `.nro`.
+### 5.4. Publicação Automática no GitHub
+O repositório público `tennuca-star/the-resistance-switch-downloads` contém `.github/workflows/publish-nativo.yml`. Basta enviar um commit órfão para a branch `release-staging` com:
+- `.github/workflows/publish-nativo.yml`
+- `the-resistance-nativo.nro`
+- `manifest-nativo.json` (com `version`, `url`, `sizeBytes`, `sha256`, `changelog`, `buildDate`)
+
+O GitHub Actions valida o cabeçalho `NRO0`, cria a Release `nativo-vX.Y.Z` (sem `Latest`), anexa o `.nro` e atualiza `manifest-nativo.json` na `main` em ~11 segundos.
+
+---
+
+## 6. Como Expandir para a Coletânea (RichUp + 50 em 1)
+
+Os módulos `ui_gfx.h`, `vibration.h`, `sound_fx.h` e `update_check.cpp` já são **independentes das regras do The Resistance**. Para adicionar um novo jogo (ex.: **Banco Imobiliário estilo RichUp**, Damas ou Xadrez), basta criar um novo header `games/<jogo>_core.h` puro + uma tela de jogo usando o mesmo kit gráfico/áudio/vibração e plugá-lo no Hub inicial (ver [`docs/COLETANEA-BASE.md`](COLETANEA-BASE.md)).

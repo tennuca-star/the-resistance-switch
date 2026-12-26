@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	the-resistance-nativo
 APP_TITLE	:=	The Resistance (Nativo)
 APP_AUTHOR	:=	Resistance Party
-APP_VERSION	:=	0.4.0
+APP_VERSION	:=	0.5.0
 BUILD		:=	build
 SOURCES		:=	src
 DATA		:=	data

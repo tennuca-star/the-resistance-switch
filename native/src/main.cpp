@@ -1,11 +1,10 @@
-// The Resistance — protótipo NATIVO do menu (libnx + SDL2), 26/12/2026.
-// Motivo: o motor nx.js vazava ~100 MiB por desenho de tela nova e deu
-// tela de erro do Atmosphere. Aqui o desenho é nativo, como nos apps que
-// funcionam tranquilos no aparelho do dono (ex.: OQB Updater, 13 MB).
-// Escopo do protótipo: menu inicial + regras + configurações navegáveis,
-// contador/log de memória e verificação de atualização ao abrir (sem aba
-// ATUALIZAÇÕES; oferece Sim/Não; sem internet, silêncio). Partida entra
-// na próxima etapa, reaproveitando as regras/bots do núcleo JS atual.
+// The Resistance — App NATIVO para Nintendo Switch OLED (libnx + SDL2).
+// Arquitetura modular (v0.5.0):
+//  - ui_gfx.h     : motor gráfico 60fps (temas OLED, fontes, formas, FX, sprites, botões)
+//  - vibration.h  : HD Rumble individual para até 8 controles + Handheld
+//  - sound_fx.h   : sintetizador PCM nativo via SDL2 Audio
+//  - game_core.h  : regras puras, IA/bots e serialização (testável no host)
+//  - update_check : atualizador A/B seguro + rede pura sem nifmCreateRequest
 #include <switch.h>
 #include <SDL2/SDL.h>
 #include <cstdio>
@@ -20,28 +19,23 @@
 #include <malloc.h>
 #include <pthread.h>
 #include <atomic>
-// Heap limitado a 256MiB (meta do guia: 50-150MB de uso): sem isto o
-// libnx reserva quase toda a RAM do processo (log real v0.1.0:
-// usada=3185MiB de total=3189MiB ja no boot) e sobra pouco para
-// GPU/socket alocarem fora do heap.
-extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
-#include "update_check.h"
-#include "game_core.h"
-#include "sound_fx.h"
 #include <random>
 #include <algorithm>
 
-#define STB_TRUETYPE_IMPLEMENTATION
-#include "stb_truetype.h"
-#define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
+// Heap limitado a 256MiB para manter sobra confortável para GPU/socket no Switch.
+extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 
-static const int W = 1280, H = 720;
-static const char* kVersion = "0.4.0";
+#include "update_check.h"
+#include "game_core.h"
+#include "sound_fx.h"
+#include "ui_gfx.h"
+#include "vibration.h"
+
+static const char* kVersion = "0.5.0";
 static SoundEngine g_sfx;
+static Vibration g_vib;
 
-// v0.3.7: Touch opcional no modo portatil (SDL_FINGERDOWN -> hit-test reverso,
-// respeitando modais/overlays e nunca furando o segurar (A) de segredos).
+// Touch opcional no modo portátil (hit-test reverso, nunca fura segurar A)
 enum HitKind {
     HIT_BLOCK = 0, HIT_TITLE_ITEM, HIT_RULES_TAB, HIT_CONFIG_ITEM,
     HIT_SETUP_ITEM, HIT_GRID_CARD, HIT_PAUSE_ITEM,
@@ -52,49 +46,11 @@ static std::vector<TouchHit> g_hits;
 static void addHit(int x, int y, int w, int h, int kind, int arg = 0) {
     g_hits.push_back({x, y, w, h, kind, arg});
 }
-
-// ---------- cores e temas selecionaveis (v0.4.0 OLED) ----------
-struct Color { Uint8 r, g, b, a = 255; };
-static Color hex(unsigned v, Uint8 a = 255) { return {Uint8(v >> 16), Uint8(v >> 8), Uint8(v), a}; }
-static Color C_BG = hex(0x060911), C_CARD = hex(0x121A2A), C_CARD_TOP = hex(0x182236),
-    C_CARD_FOCUS = hex(0x192842), C_BORDER = hex(0x243247), C_FOCUS = hex(0xFACC15),
-    C_HEADER = hex(0x0B111E), C_TAB = hex(0x1A2436), C_PANEL = hex(0x0D1526), C_LINE = hex(0x1E2C44);
-static const Color C_RES = hex(0x0EA5E9), C_RES_DEEP = hex(0x092B47), C_CMD = hex(0x38BDF8),
-    C_SPY = hex(0xEF4444), C_SPY_DEEP = hex(0x3E0B14), C_TEXT = hex(0xF8FAFC),
-    C_TEXT2 = hex(0x94A3B8), C_MUTED = hex(0x64748B), C_GREEN = hex(0x22C55E),
-    C_DARK = hex(0x05070C), C_AMBER = hex(0xF59E0B);
-static const char* kThemeNames[4] = {
-    "OLED Clássico", "Ano Novo Dourado", "Natal Festivo", "Noite Neon"
-};
-static void applyTheme(int idx) {
-    if (idx == 1) { // Ano Novo Dourado
-        C_BG = hex(0x09080E); C_PANEL = hex(0x14111E); C_HEADER = hex(0x110E19);
-        C_CARD = hex(0x1C1726); C_CARD_TOP = hex(0x241E30); C_CARD_FOCUS = hex(0x2B2235);
-        C_BORDER = hex(0x4A3A24); C_LINE = hex(0x3A2E20); C_TAB = hex(0x241D2E); C_FOCUS = hex(0xFDE047);
-    } else if (idx == 2) { // Natal Festivo
-        C_BG = hex(0x060D09); C_PANEL = hex(0x0D1B14); C_HEADER = hex(0x0A150F);
-        C_CARD = hex(0x13261D); C_CARD_TOP = hex(0x193125); C_CARD_FOCUS = hex(0x1E3A2C);
-        C_BORDER = hex(0x2E5340); C_LINE = hex(0x234232); C_TAB = hex(0x172E23); C_FOCUS = hex(0xFACC15);
-    } else if (idx == 3) { // Noite Neon
-        C_BG = hex(0x070514); C_PANEL = hex(0x110B28); C_HEADER = hex(0x0D0820);
-        C_CARD = hex(0x191138); C_CARD_TOP = hex(0x22174A); C_CARD_FOCUS = hex(0x291A58);
-        C_BORDER = hex(0x432C7A); C_LINE = hex(0x321F5E); C_TAB = hex(0x211644); C_FOCUS = hex(0xF472B6);
-    } else { // 0: OLED Classico
-        C_BG = hex(0x060911); C_PANEL = hex(0x0D1526); C_HEADER = hex(0x0B111E);
-        C_CARD = hex(0x121A2A); C_CARD_TOP = hex(0x182236); C_CARD_FOCUS = hex(0x192842);
-        C_BORDER = hex(0x243247); C_LINE = hex(0x1E2C44); C_TAB = hex(0x1A2436); C_FOCUS = hex(0xFACC15);
-    }
+static inline void drawPanelShell(const std::string& title, const std::string& sub) {
+    drawPanelShell(title, sub, kVersion);
 }
-static const Color C_AVATAR[10] = {
-    hex(0x38BDF8), hex(0xF472B6), hex(0x34D399), hex(0xFBBF24), hex(0xA78BFA),
-    hex(0xFB7185), hex(0x2DD4BF), hex(0xFB923C), hex(0x818CF8), hex(0xA3E635),
-};
-// v0.3.6: visual completo da v1.1.7 portado p/ SDL2 60fps + Dock 1080p:
-// 5 medalhoes + trilha de rejeicoes, cards com avatar + coroa + trilha M1..M5
-// + selo ultimo voto + badge P1..P8, anel de segurar (A), cartas anti-cola,
-// historico de deducao (Y) e efeitos leves (pulso, tremor, particulas).
 
-// ---------- log (pasta única do dono) ----------
+// ---------- log e telemetria de memória ----------
 static FILE* g_log = nullptr;
 static u64 g_bootTick = 0;
 static double elapsedSec() { return double(armGetSystemTick() - g_bootTick) / armGetSystemTickFreq(); }
@@ -102,13 +58,9 @@ static void logLine(const std::string& s) {
     if (!g_log) return;
     fprintf(g_log, "[t=%.2fs] %s\n", elapsedSec(), s.c_str());
     fflush(g_log);
-    fsync(fileno(g_log)); // sobrevive a fechamento abrupto: sabemos onde morreu
+    fsync(fileno(g_log));
 }
-static double memUsedMiB() {
-    // Uso REAL do heap (mallinfo), nao a reserva do processo:
-    // svcGetInfo(UsedMemorySize) conta o heap reservado inteiro.
-    return mallinfo().uordblks / 1048576.0;
-}
+static double memUsedMiB() { return mallinfo().uordblks / 1048576.0; }
 static double memTotalMiB() {
     u64 v = 0;
     if (R_SUCCEEDED(svcGetInfo(&v, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)))
@@ -116,391 +68,20 @@ static double memTotalMiB() {
     return -1;
 }
 
-// ---------- fontes (stb_truetype, cache de texturas por texto) ----------
-struct Font {
-    std::vector<unsigned char> data;
-    stbtt_fontinfo info{};
-    bool ok = false;
-    bool load(const char* path) {
-        FILE* f = fopen(path, "rb");
-        if (!f) return false;
-        fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-        data.resize(n);
-        ok = fread(data.data(), 1, n, f) == size_t(n) && stbtt_InitFont(&info, data.data(), 0);
-        fclose(f);
-        return ok;
-    }
-};
-static Font g_fontDisplay, g_fontBody, g_fontBodyBold;
-static SDL_Renderer* g_ren = nullptr;
-
-struct TextTex { SDL_Texture* tex; int w, h; };
-static std::map<std::string, TextTex> g_textCache;
-
-static std::vector<unsigned int> utf8Decode(const std::string& s) {
-    std::vector<unsigned int> out;
-    for (size_t i = 0; i < s.size();) {
-        unsigned char c = s[i];
-        if (c < 0x80) { out.push_back(c); i += 1; }
-        else if ((c & 0xE0) == 0xC0 && i + 1 < s.size()) { out.push_back(((c & 0x1F) << 6) | (s[i+1] & 0x3F)); i += 2; }
-        else if ((c & 0xF0) == 0xE0 && i + 2 < s.size()) { out.push_back(((c & 0x0F) << 12) | ((s[i+1] & 0x3F) << 6) | (s[i+2] & 0x3F)); i += 3; }
-        else { out.push_back('?'); i += 1; }
-    }
-    return out;
-}
-
-static TextTex renderText(Font& font, const std::string& text, int px, Color col) {
-    if (!font.ok || !g_ren) return {nullptr, 0, 0}; // fonte faltando nunca derruba
-    std::string key = std::to_string(px) + "|" + std::to_string((&font == &g_fontDisplay) ? 0 : (&font == &g_fontBody) ? 1 : 2)
-        + "|" + std::to_string((col.r << 16) | (col.g << 8) | col.b) + "|" + text;
-    auto it = g_textCache.find(key);
-    if (it != g_textCache.end()) return it->second;
-    if (g_textCache.size() > 600) { // teto simples: limpa e recria sob demanda
-        for (auto& kv : g_textCache) SDL_DestroyTexture(kv.second.tex);
-        g_textCache.clear();
-    }
-    auto cps = utf8Decode(text);
-    float scale = stbtt_ScaleForPixelHeight(&font.info, float(px));
-    int ascent, descent, lineGap;
-    stbtt_GetFontVMetrics(&font.info, &ascent, &descent, &lineGap);
-    int baseline = int(ascent * scale);
-    int height = int((ascent - descent) * scale) + 2;
-    int width = 0;
-    for (size_t i = 0; i < cps.size(); i++) {
-        int adv, lsb; stbtt_GetCodepointHMetrics(&font.info, cps[i], &adv, &lsb);
-        width += int(adv * scale);
-        if (i + 1 < cps.size()) width += int(stbtt_GetCodepointKernAdvance(&font.info, cps[i], cps[i+1]) * scale);
-    }
-    width += 4;
-    std::vector<Uint32> pixels(size_t(width) * height, 0);
-    int x = 2;
-    for (size_t i = 0; i < cps.size(); i++) {
-        int gw, gh, gx, gy;
-        unsigned char* bmp = stbtt_GetCodepointBitmap(&font.info, scale, scale, cps[i], &gw, &gh, &gx, &gy);
-        if (bmp) {
-            for (int yy = 0; yy < gh; yy++)
-                for (int xx = 0; xx < gw; xx++) {
-                    int dx = x + gx + xx, dy = baseline + gy + yy;
-                    if (dx < 0 || dy < 0 || dx >= width || dy >= height) continue;
-                    Uint8 a = bmp[yy * gw + xx];
-                    if (!a) continue;
-                    Uint32& dst = pixels[size_t(dy) * width + dx];
-                    Uint8 da = Uint8(dst >> 24);
-                    Uint8 na = a > da ? a : da;
-                    dst = (Uint32(na) << 24) | (Uint32(col.r) << 16) | (Uint32(col.g) << 8) | col.b;
-                }
-            stbtt_FreeBitmap(bmp, nullptr);
-        }
-        int adv, lsb; stbtt_GetCodepointHMetrics(&font.info, cps[i], &adv, &lsb);
-        x += int(adv * scale);
-        if (i + 1 < cps.size()) x += int(stbtt_GetCodepointKernAdvance(&font.info, cps[i], cps[i+1]) * scale);
-    }
-    if (width <= 0 || height <= 0 || width > 4096 || height > 512) return {nullptr, 0, 0};
-    SDL_Surface* surf = SDL_CreateRGBSurfaceFrom(pixels.data(), width, height, 32, width * 4,
-        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
-    SDL_Texture* tex = surf ? SDL_CreateTextureFromSurface(g_ren, surf) : nullptr;
-    if (surf) SDL_FreeSurface(surf);
-    if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-    TextTex tt{tex, width, height};
-    g_textCache[key] = tt;
-    return tt;
-}
-// align: 0 esquerda, 1 centro, 2 direita. y = centro vertical.
-static void drawText(Font& font, const std::string& text, int px, Color col, int x, int y, int align = 0) {
-    if (text.empty()) return;
-    TextTex tt = renderText(font, text, px, col);
-    if (!tt.tex) return;
-    int dx = align == 1 ? x - tt.w / 2 : align == 2 ? x - tt.w : x;
-    SDL_Rect dst{dx, y - tt.h / 2, tt.w, tt.h};
-    SDL_RenderCopy(g_ren, tt.tex, nullptr, &dst);
-}
-static int textWidth(Font& font, const std::string& text, int px) {
-    return renderText(font, text, px, C_TEXT).w;
-}
-static void drawWrapped(Font& font, const std::string& text, int px, Color col, int x, int y, int maxW, int lineH) {
-    std::string line, word;
-    auto flush = [&]() { if (!line.empty()) { drawText(font, line, px, col, x, y); y += lineH; line.clear(); } };
-    for (size_t i = 0; i <= text.size(); i++) {
-        if (i == text.size() || text[i] == ' ') {
-            std::string test = line.empty() ? word : line + " " + word;
-            if (textWidth(font, test, px) > maxW && !line.empty()) { flush(); line = word; }
-            else line = test;
-            word.clear();
-        } else word += text[i];
-    }
-    flush();
-}
-
-// ---------- formas e efeitos 60fps ----------
-static int g_shakeOx = 0, g_shakeOy = 0;
-static void setColor(Color c) { SDL_SetRenderDrawColor(g_ren, c.r, c.g, c.b, c.a); }
-static void fillCircle(int cx, int cy, int r, Color c) {
-    cx += g_shakeOx; cy += g_shakeOy;
-    setColor(c);
-    for (int dy = -r; dy <= r; dy++) {
-        int dx = int(sqrt(double(r * r - dy * dy)));
-        SDL_RenderDrawLine(g_ren, cx - dx, cy + dy, cx + dx, cy + dy);
-    }
-}
-static void strokeCircle(int cx, int cy, int r, int thick, Color c) {
-    int steps = std::max(32, r * 2);
-    for (int i = 0; i < steps; i++) {
-        double a = (2.0 * 3.14159265 * i) / steps;
-        int x = cx + int(cos(a) * r);
-        int y = cy + int(sin(a) * r);
-        fillCircle(x, y, std::max(1, thick / 2), c);
-    }
-}
-static void drawHoldRing(int cx, int cy, int r, double progress, Color accent) {
-    fillCircle(cx, cy, r + 6, C_HEADER);
-    strokeCircle(cx, cy, r, 5, C_BORDER);
-    double clamped = std::max(0.0, std::min(1.0, progress));
-    if (clamped > 0.01) {
-        int steps = std::max(12, int(clamped * 72));
-        for (int i = 0; i <= steps; i++) {
-            double a = -1.5707963 + (2.0 * 3.14159265 * clamped * i) / steps;
-            int x = cx + int(cos(a) * r);
-            int y = cy + int(sin(a) * r);
-            fillCircle(x, y, 4, accent);
-        }
-    }
-    drawText(g_fontDisplay, "A", 34, clamped > 0.05 ? accent : C_TEXT, cx + g_shakeOx, cy + 1 + g_shakeOy, 1);
-}
-static void roundedRect(int x, int y, int w, int h, int r, Color fill, Color border, int borderW = 2) {
-    if (borderW > 0) { // borda: desenha maior por baixo
-        roundedRect(x - borderW, y - borderW, w + 2 * borderW, h + 2 * borderW, r + borderW, border, border, 0);
-    }
-    int rx = x + g_shakeOx, ry = y + g_shakeOy;
-    setColor(fill);
-    SDL_Rect mid{rx + r, ry, w - 2 * r, h}; SDL_RenderFillRect(g_ren, &mid);
-    SDL_Rect left{rx, ry + r, r, h - 2 * r}; SDL_RenderFillRect(g_ren, &left);
-    SDL_Rect right{rx + w - r, ry + r, r, h - 2 * r}; SDL_RenderFillRect(g_ren, &right);
-    fillCircle(x + r, y + r, r, fill); fillCircle(x + w - r - 1, y + r, r, fill);
-    fillCircle(x + r, y + h - r - 1, r, fill); fillCircle(x + w - r - 1, y + h - r - 1, r, fill);
-}
-static void focusGlow(int x, int y, int w, int h, int r) {
-    for (int i = 3; i >= 1; i--) {
-        Color c = C_FOCUS; c.a = Uint8(26 * i);
-        roundedRect(x - 4 * i, y - 4 * i, w + 8 * i, h + 8 * i, r + 4 * i, c, c, 0);
-    }
-}
-
-struct FxEngine {
-    struct Ring { int cx, cy; double maxR, age, dur; Color col; };
-    struct Part { double x, y, vx, vy, age, dur; int sz; Color col; };
-    std::vector<Ring> rings;
-    std::vector<Part> parts;
-    double shakeAmp = 0, shakeAge = 0, shakeDur = 0;
-
-    void pulse(int cx, int cy, Color col, double maxR = 96, double dur = 0.40) {
-        if (rings.size() > 16) rings.erase(rings.begin());
-        rings.push_back({cx, cy, maxR, 0.0, dur, col});
-    }
-    void shake(double amp = 10.0, double dur = 0.30) {
-        shakeAmp = amp; shakeAge = 0.0; shakeDur = dur;
-    }
-    void burst(int cx, int cy, Color col, int count = 36) {
-        parts.clear();
-        for (int i = 0; i < count; i++) {
-            double ang = (2.0 * 3.14159265 * i) / count + (i % 3) * 0.12;
-            double spd = 120.0 + (i % 5) * 55.0;
-            Color c = (i % 3 == 0) ? C_FOCUS : col;
-            parts.push_back({double(cx), double(cy), cos(ang) * spd, sin(ang) * spd - 60.0,
-                             0.0, 1.0 + (i % 4) * 0.25, 4 + (i % 3) * 2, c});
-        }
-    }
-    void update(double dt) {
-        if (shakeDur > 0 && shakeAge < shakeDur) {
-            shakeAge += dt;
-            double k = 1.0 - std::min(1.0, shakeAge / shakeDur);
-            g_shakeOx = int(sin(shakeAge * 58.0) * shakeAmp * k);
-            g_shakeOy = int(cos(shakeAge * 47.0) * shakeAmp * 0.6 * k);
-        } else { g_shakeOx = 0; g_shakeOy = 0; }
-        for (size_t i = 0; i < rings.size(); ) {
-            rings[i].age += dt;
-            if (rings[i].age >= rings[i].dur) rings.erase(rings.begin() + i);
-            else ++i;
-        }
-        for (size_t i = 0; i < parts.size(); ) {
-            parts[i].age += dt;
-            parts[i].x += parts[i].vx * dt;
-            parts[i].y += parts[i].vy * dt;
-            parts[i].vy += 240.0 * dt;
-            if (parts[i].age >= parts[i].dur) parts.erase(parts.begin() + i);
-            else ++i;
-        }
-    }
-    void render() {
-        int savedOx = g_shakeOx, savedOy = g_shakeOy;
-        g_shakeOx = 0; g_shakeOy = 0;
-        for (auto& r : rings) {
-            double p = r.age / r.dur;
-            Color c = r.col; c.a = Uint8(180 * (1.0 - p));
-            strokeCircle(r.cx, r.cy, int(18 + r.maxR * p), 3, c);
-        }
-        for (auto& pt : parts) {
-            double p = pt.age / pt.dur;
-            Color c = pt.col; c.a = Uint8(230 * (1.0 - p));
-            setColor(c);
-            SDL_Rect rc{int(pt.x), int(pt.y), pt.sz, pt.sz};
-            SDL_RenderFillRect(g_ren, &rc);
-        }
-        g_shakeOx = savedOx; g_shakeOy = savedOy;
-    }
-};
-static FxEngine g_fx;
-
-// ---------- sprites ----------
-static std::map<std::string, SDL_Texture*> g_sprites;
-static SDL_Texture* sprite(const std::string& name) {
-    auto it = g_sprites.find(name);
-    if (it != g_sprites.end()) return it->second;
-    std::string path = "romfs:/sprites/" + name + ".png";
-    int w, h, comp;
-    unsigned char* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
-    SDL_Texture* tex = nullptr;
-    if (px && w > 0 && h > 0 && w <= 1024 && h <= 1024) { // texturas 1x, nunca gigantes
-        SDL_Surface* s = SDL_CreateRGBSurfaceFrom(px, w, h, 32, w * 4,
-            0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000);
-        tex = s ? SDL_CreateTextureFromSurface(g_ren, s) : nullptr;
-        if (s) SDL_FreeSurface(s);
-        stbi_image_free(px);
-        if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-    } else logLine("sprite nao carregou: " + path);
-    g_sprites[name] = tex;
-    return tex;
-}
-static void drawSprite(const std::string& name, int x, int y, int size) {
-    SDL_Texture* t = sprite(name);
-    if (!t) return;
-    SDL_Rect dst{x, y, size, size};
-    SDL_RenderCopy(g_ren, t, nullptr, &dst);
-}
-
-
-// ===== Vibração (HD Rumble via libnx hid) =====
-// Código do dono: 1 pulso curto = time azul; 1 pulso forte/longo = time
-// vermelho; 2 pulsos = papel especial. Sem duração na API: agenda por
-// timestamp e envia só nas transições. Falha em silêncio.
-enum class VibPattern { Short, LongStrong, Double, DemoAll };
-struct Vibration {
-    bool enabled = true; bool ready = false;
-    void init(bool on) { enabled = on; ready = true; refresh(true); }
-    void setEnabled(bool on) { enabled = on; if (!on) stopAll(); }
-    void onToggleChanged(bool on) { setEnabled(on); if (on) pulse(0, VibPattern::Double); }
-    void shutdown() { stopAll(); ready = false; }
-    int connectedCount() const {
-        int c = 0;
-        for (int i = 0; i < 8; i++) if (slots[i].ok) c++;
-        if (c == 0 && slots[8].ok) c = 1;
-        return c;
-    }
-    void pulse(int playerIndex, VibPattern p, int side = -1) {
-        if (!ready || !enabled || playerIndex < 0 || playerIndex > 7) return;
-        int s = playerIndex;
-        if (playerIndex == 0 && !slots[0].ok && slots[8].ok) s = 8;
-        schedule(s, p, side);
-    }
-    void pulseAll(VibPattern p) {
-        if (!ready || !enabled) return;
-        bool any = false;
-        for (int i = 0; i < 8; i++) {
-            if (slots[i].ok) { schedule(i, p, -1); any = true; }
-        }
-        if (!any && slots[8].ok) schedule(8, p, -1);
-    }
-    void update() {
-        if (!ready) return;
-        u64 now = nowMs();
-        if (now - lastRefreshMs >= 250) { lastRefreshMs = now; refresh(false); }
-        for (int i = 0; i < 9; i++) {
-            Slot& sl = slots[i];
-            if (sl.segCount == 0) continue;
-            int cur = -1;
-            for (int k = 0; k < sl.segCount; k++)
-                if (now >= sl.segs[k].startMs && now < sl.segs[k].endMs) { cur = k; break; }
-            if (cur != sl.sentSeg) { sl.sentSeg = cur; send(sl, cur >= 0 ? sl.segs[cur].v : stopValue(), sl.side); }
-            if (now >= sl.segs[sl.segCount - 1].endMs) { sl.segCount = 0; sl.sentSeg = -2; }
-        }
-    }
-    void stopAll() {
-        for (int i = 0; i < 9; i++) {
-            slots[i].segCount = 0; slots[i].sentSeg = -2;
-            if (slots[i].ok) send(slots[i], stopValue(), -1);
-        }
-    }
-private:
-    struct Seg { u64 startMs = 0, endMs = 0; HidVibrationValue v{}; };
-    struct Slot {
-        HidVibrationDeviceHandle handles[2]{}; int count = 0; u32 style = 0; bool ok = false;
-        Seg segs[8]; int segCount = 0; int sentSeg = -2; int side = -1;
-    };
-    Slot slots[9]; u64 lastRefreshMs = 0;
-    static u64 nowMs() { return armTicksToNs(armGetSystemTick()) / 1000000ULL; }
-    static HidVibrationValue stopValue() { return {0.0f, 160.0f, 0.0f, 320.0f}; }
-    static HidVibrationValue value(float amp) { return {amp, 160.0f, amp * 0.7f, 320.0f}; }
-    static HidNpadIdType idOf(int slot) { return slot == 8 ? HidNpadIdType_Handheld : HidNpadIdType(slot); }
-    void refresh(bool force) {
-        for (int i = 0; i < 9; i++) {
-            u32 set = hidGetNpadStyleSet(idOf(i)); u32 style = 0;
-            const u32 prio[] = {HidNpadStyleTag_NpadFullKey, HidNpadStyleTag_NpadJoyDual,
-                                HidNpadStyleTag_NpadJoyLeft, HidNpadStyleTag_NpadJoyRight,
-                                HidNpadStyleTag_NpadHandheld};
-            for (u32 t : prio) if (set & t) { style = t; break; }
-            Slot& sl = slots[i];
-            if (!force && style == sl.style) continue;
-            if (sl.ok) send(sl, stopValue(), -1);
-            sl.style = style; sl.ok = false; sl.count = 0; sl.segCount = 0; sl.sentSeg = -2;
-            if (!style) continue;
-            int count = (style == HidNpadStyleTag_NpadJoyLeft || style == HidNpadStyleTag_NpadJoyRight) ? 1 : 2;
-            if (R_SUCCEEDED(hidInitializeVibrationDevices(sl.handles, count, idOf(i), HidNpadStyleTag(style)))) {
-                sl.count = count; sl.ok = true;
-            }
-        }
-    }
-    void schedule(int slot, VibPattern p, int side) {
-        Slot& sl = slots[slot];
-        if (!sl.ok) return;
-        u64 t = nowMs(); sl.side = side; sl.sentSeg = -2; sl.segCount = 0;
-        auto add = [&](u64 off, u64 dur, float amp) {
-            if (sl.segCount < 8) sl.segs[sl.segCount++] = {t + off, t + off + dur, value(amp)};
-        };
-        switch (p) {
-            case VibPattern::Short: add(0, 110, 0.38f); break;
-            case VibPattern::LongStrong: add(0, 480, 0.92f); break;
-            case VibPattern::Double: add(0, 95, 0.58f); add(200, 95, 0.58f); break;
-            case VibPattern::DemoAll:
-                // 1) curto (azul), 2) forte (vermelho), 3) dois pulsos (especial)
-                add(0, 110, 0.38f);
-                add(560, 460, 0.92f);
-                add(1420, 95, 0.58f);
-                add(1620, 95, 0.58f);
-                break;
-        }
-        update();
-    }
-    void send(Slot& sl, const HidVibrationValue& v, int side) {
-        if (!sl.ok || sl.count <= 0) return;
-        HidVibrationValue vals[2] = {stopValue(), stopValue()};
-        for (int i = 0; i < sl.count; i++)
-            if (side < 0 || side == i || sl.count == 1) vals[i] = v;
-        hidSendVibrationValues(sl.handles, vals, sl.count);
-    }
-};
-static Vibration g_vib;
-
 // ---------- estado da UI ----------
 enum Screen { SCR_TITLE, SCR_RULES, SCR_SETUP, SCR_GAME, SCR_NET };
 static Screen g_screen = SCR_TITLE;
 static int g_titleFocus = 0;
-static int g_rulesTab = 0;            // 0 regras, 1 papeis, 2 controles, 3 config
+static int g_rulesTab = 0;            // 0 regras, 1 papéis, 2 controles, 3 config
 static int g_configFocus = 0;
 static long g_clicks = 0;
 static bool g_rumble = true;
 static int g_controlMode = 0;         // 0 1 controle, 1 multi, 2 duplas
 static int g_themeIdx = 0;            // 0 OLED, 1 Ano Novo, 2 Natal, 3 Neon
 static int g_timerOption = 0;         // 0 Desligado, 1 2min, 2 3min, 3 5min
+static int g_voteStyle = 0;           // 0 Na Sala (joinha ao vivo), 1 Secreta (passa controle)
 static const char* kTimerLabels[4] = {"Desligado", "2 min", "3 min", "5 min"};
+static const char* kVoteStyleLabels[2] = {"Na sala (joinha ao vivo)", "Secreta (passar controle)"};
 static int timerSecondsForOption(int opt) {
     if (opt == 1) return 120;
     if (opt == 2) return 180;
@@ -511,6 +92,8 @@ static double g_timerRem = 0.0;
 static bool g_timerPaused = false;
 static int g_timerLastBeep = -1;
 static int g_shuffleLastSound = -1;
+static int g_roomVoteCountBeep = -1;
+static bool g_roomVoteReady = false;  // true após contagem 3..2..1..VOTEM!
 static bool g_updateModal = false, g_updateAnswered = false;
 static std::string g_remoteVersion, g_toast, g_argv0;
 static UpdateResult g_updateInfo;
@@ -536,10 +119,9 @@ static std::mt19937 g_rng;
 static game::GameState g_game;
 static bool g_hasGame = false;
 static bool g_hasSave = false;
-// setup
 static bool g_sel[18] = {1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0};
 static bool g_botFlag[18] = {};
-static int g_setupFocus = 0;          // 0..17 elenco, 18 modo, 19..22 papeis, 23 comecar
+static int g_setupFocus = 0;          // 0..17 elenco, 18 modo, 19..22 papéis, 23 começar
 static game::Mode g_setupMode = game::Mode::Complete;
 static game::RoleOptions g_setupOpts;
 // fluxo na partida
@@ -550,8 +132,8 @@ static std::vector<game::NarrationStep> g_nightSteps;
 static int g_gridFocus = 0;
 static std::vector<int> g_voteQueue; static int g_voteCursor = 0; static bool g_voteCurtain = true;
 static std::vector<int> g_missionQueueUi; static int g_missionCursorUi = 0; static bool g_missionCurtain = true;
-static bool g_missionSwapped = false; // anti-cola: ordem aleatoria esquerda/direita
-static int g_missionChoice = -1;      // -1 neutro, 0 esquerda, 1 direita
+static bool g_missionSwapped = false;
+static int g_missionChoice = -1;
 static int g_missionRevealLastShown = 0;
 static bool g_historyOpen = false; static int g_historyPage = 0;
 static double g_botTimer = 0; static bool g_botActed = false;
@@ -559,18 +141,17 @@ static bool g_paused = false; static int g_pauseFocus = 0;
 static double g_phaseStart = 0;
 
 static const char* kSavePath = "sdmc:/switch/the-resistance/partida-salva.txt";
-// v0.4.0: configuracoes persistem entre versoes (pasta unica, nunca
-// tocada pelo atualizador): vibracao, controles, tema visual, cronometro.
 static const char* kConfigPath = "sdmc:/switch/the-resistance/configuracoes.txt";
 static void loadConfig() {
     FILE* f = fopen(kConfigPath, "rb"); if (!f) return;
-    int r = 1, c = 0, th = 0, tm = 0;
-    int got = fscanf(f, "%d %d %d %d", &r, &c, &th, &tm);
+    int r = 1, c = 0, th = 0, tm = 0, vs = 0;
+    int got = fscanf(f, "%d %d %d %d %d", &r, &c, &th, &tm, &vs);
     if (got >= 1) {
         g_rumble = r != 0;
         if (got >= 2 && c >= 0 && c <= 2) g_controlMode = c;
         if (got >= 3 && th >= 0 && th <= 3) g_themeIdx = th;
         if (got >= 4 && tm >= 0 && tm <= 3) g_timerOption = tm;
+        if (got >= 5 && vs >= 0 && vs <= 1) g_voteStyle = vs;
     }
     fclose(f);
     applyTheme(g_themeIdx);
@@ -578,7 +159,7 @@ static void loadConfig() {
 static void saveConfig() {
     std::string tmp = std::string(kConfigPath) + ".tmp";
     FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
-    fprintf(f, "%d %d %d %d\n", g_rumble ? 1 : 0, g_controlMode, g_themeIdx, g_timerOption);
+    fprintf(f, "%d %d %d %d %d\n", g_rumble ? 1 : 0, g_controlMode, g_themeIdx, g_timerOption, g_voteStyle);
     fflush(f); fsync(fileno(f)); fclose(f);
     remove(kConfigPath); rename(tmp.c_str(), kConfigPath);
 }
@@ -619,94 +200,29 @@ static void startNewMatch() {
 }
 static VibPattern patternForRole(game::Role r) {
     using namespace game;
-    if (r == Role::Resistance) return VibPattern::Short;       // azul comum
-    if (r == Role::Spy) return VibPattern::LongStrong;         // vermelho comum
-    return VibPattern::Double;                                 // especial
+    if (r == Role::Resistance) return VibPattern::Short;
+    if (r == Role::Spy) return VibPattern::LongStrong;
+    return VibPattern::Double;
 }
 static void vibrateForPlayer(int seat, VibPattern p) {
-    // multi: controle do assento; duplas: lado do controle; 1 controle: P1
     if (g_controlMode == 1) g_vib.pulse(seat, p);
     else if (g_controlMode == 2) g_vib.pulse(seat / 2, p, seat % 2);
     else g_vib.pulse(0, p);
 }
 static Color roleColor(game::Role r) {
-    const char* c = game::roleMeta(r).color; // #RRGGBB
+    const char* c = game::roleMeta(r).color;
     unsigned v = 0; sscanf(c + 1, "%x", &v); return hex(v);
 }
+static bool wasInLastFailedMission(int playerId) {
+    for (int m = 4; m >= 0; m--) {
+        const auto& mr = g_game.missionResults[m];
+        if (mr.completed && mr.outcome == game::Faction::Spy) {
+            return std::find(mr.teamIds.begin(), mr.teamIds.end(), playerId) != mr.teamIds.end();
+        }
+    }
+    return false;
+}
 
-// ---------- v0.3.4: icones de botao em cruz (estilo Zelda) ----------
-// Controles do dono misturam layout Switch e Xbox: a POSICAO fisica
-// manda, a letrinha so confirma. Quatro bolinhas em cruz, a da posicao
-// destacada com a letra dentro (X cima, Y esquerda, A direita, B baixo).
-static void drawButtonCross(int cx, int cy, char letter, int r = 13, Color accent = C_FOCUS) {
-    struct P { char l; int dx, dy; };
-    const P pos[4] = {{'X',0,-1},{'Y',-1,0},{'A',1,0},{'B',0,1}};
-    int off = r + 3, dot = std::max(4, r * 2 / 5);
-    for (auto& q : pos) {
-        int x = cx + q.dx * off, y = cy + q.dy * off;
-        if (q.l == letter) {
-            fillCircle(x, y, r, accent);
-            drawText(g_fontBodyBold, std::string(1, letter), r + 4, C_DARK, x, y + 1, 1);
-        } else {
-            fillCircle(x, y, dot, hex(0x334155));
-            fillCircle(x, y, std::max(2, dot - 3), hex(0x1E293B));
-        }
-    }
-}
-static void drawShoulderIcon(int cx, int cy, const std::string& label, Color accent = C_FOCUS) {
-    int w = label.size() > 1 ? 58 : 34;
-    roundedRect(cx - w / 2, cy - 11, w, 22, 10, accent, accent, 0);
-    drawText(g_fontBodyBold, label, 15, C_DARK, cx, cy + 1, 1);
-}
-static void drawDpadIcon(int cx, int cy, Color accent = C_FOCUS) {
-    roundedRect(cx - 6, cy - 16, 12, 32, 4, hex(0x334155), hex(0x334155), 0);
-    roundedRect(cx - 16, cy - 6, 32, 12, 4, hex(0x334155), hex(0x334155), 0);
-    fillCircle(cx, cy, 4, accent);
-}
-// desenha o icone do token e devolve a largura ocupada
-static int drawButtonToken(const std::string& tok, int cx, int cy) {
-    if (tok.size() == 1 && (tok[0] == 'A' || tok[0] == 'B' || tok[0] == 'X' || tok[0] == 'Y')) {
-        drawButtonCross(cx, cy, tok[0], 12); return 62;
-    }
-    if (tok == "L" || tok == "R" || tok == "L/R") { drawShoulderIcon(cx, cy, tok); return tok.size() > 1 ? 70 : 46; }
-    if (tok == "D-Pad") { drawDpadIcon(cx, cy); return 44; }
-    if (tok == "+" || tok == "-") {
-        fillCircle(cx, cy, 13, C_FOCUS);
-        drawText(g_fontBodyBold, tok, 18, C_DARK, cx, cy + 1, 1); return 38;
-    }
-    if (tok == "Segurar A") { drawButtonCross(cx - 34, cy, 'A', 12);
-        drawText(g_fontBodyBold, "segurar", 15, C_FOCUS, cx + 8, cy + 1); return 118; }
-    drawText(g_fontBodyBold, tok, 16, C_FOCUS, cx, cy + 1, 1);
-    return textWidth(g_fontBodyBold, tok, 16) + 12;
-}
-// v0.3.4: icone Wi-Fi desenhado, cor = estado honesto da rede
-static void drawWifiIcon(int cx, int cy, Color c, bool slash) {
-    for (int i = 0; i < 3; i++) {
-        int r = 7 + i * 7;
-        for (double a = -2.35; a <= -0.79; a += 0.06) {
-            int x = cx + int(cos(a) * r), y = cy + 8 + int(sin(a) * r);
-            fillCircle(x, y, 2, c);
-        }
-    }
-    fillCircle(cx, cy + 8, 3, c);
-    if (slash) for (int i = -14; i <= 14; i++) fillCircle(cx + i, cy - i / 2, 2, hex(0xEF4444));
-}
-static void drawFooter(const std::vector<std::pair<std::string, std::string>>& items) {
-    int y = 644;
-    roundedRect(64, y, 1152, 40, 12, C_HEADER, C_BORDER, 1);
-    int x = 96;
-    for (auto& it : items) {
-        int w = drawButtonToken(it.first, x + 24, y + 20);
-        x += w + 2;
-        drawText(g_fontBody, it.second, 17, C_TEXT2, x, y + 21);
-        x += textWidth(g_fontBody, it.second, 17) + 36;
-    }
-}
-static void drawBackdrop() {
-    setColor(C_BG); SDL_RenderClear(g_ren);
-    setColor(C_RES); SDL_Rect a{64, 36, 576, 4}; SDL_RenderFillRect(g_ren, &a);
-    setColor(C_SPY); SDL_Rect b{640, 36, 576, 4}; SDL_RenderFillRect(g_ren, &b);
-}
 static void drawScoreBar(double t = 0.0) {
     // v0.3.6 HUD estilo v1.1.7: placar Azul x Vermelho, 5 medalhoes grandes
     // conectados por linha, tag 2 SABOTAGENS na M4 (7-10p) e trilha 1/5..5/5.
@@ -865,21 +381,6 @@ static void drawTitle(double t) {
     }
     drawFooter({{"D-Pad", "Escolher"}, {"A", "Confirmar"}, {"+", "Sair"}});
 }
-static void drawPanelShell(const std::string& title, const std::string& sub) {
-    roundedRect(64, 48, 1152, 584, 18, C_PANEL, C_LINE, 1);
-    drawText(g_fontDisplay, title, 36, C_TEXT, 96, 90);
-    if (!sub.empty()) drawText(g_fontBody, sub, 19, C_TEXT2, 96, 126);
-    drawText(g_fontBody, "v" + std::string(kVersion), 16, C_MUTED, 1184, 90, 2);
-}
-static void drawPadIcon(int cx, int cy, int scale, Color c, bool pair) {
-    // icone de controle desenhado: corpo + botoes
-    int w = 34 * scale, h = 20 * scale;
-    roundedRect(cx - w / 2, cy - h / 2, w, h, 9 * scale, C_CARD, c, 2);
-    fillCircle(cx - w / 4, cy, 3 * scale, c);
-    fillCircle(cx + w / 4, cy - 4 * scale, 3 * scale, C_FOCUS);
-    fillCircle(cx + w / 4 + 7 * scale, cy + 2 * scale, 3 * scale, C_SPY);
-    if (pair) drawText(g_fontBodyBold, "x2", 16, c, cx + w / 2 + 16, cy);
-}
 static void drawRules() {
     drawPanelShell("Regras e configurações", "L e R trocam de aba. B volta. (Touch funciona no portátil!)");
     const char* tabs[4] = {"REGRAS", "PAPÉIS", "CONTROLES", "CONFIGURAÇÕES"};
@@ -946,26 +447,27 @@ static void drawRules() {
                  20, C_TEXT, bx + 26, ry + 64);
     } else {
         const char* ctrl[3] = {"1 controle (passa e joga)", "Multi-controle (até 8)", "Duplas (2 por controle)"};
-        std::string labels[6] = {"Vibração", "Controles", "Tema visual", "Cronômetro", "Testar vibração", "Apagar partida salva"};
-        std::string values[6] = {
+        std::string labels[7] = {"Vibração", "Controles", "Votação da equipe", "Tema visual", "Cronômetro", "Testar vibração", "Apagar partida salva"};
+        std::string values[7] = {
             g_rumble ? "Ligada" : "Desligada",
             ctrl[g_controlMode],
+            kVoteStyleLabels[g_voteStyle],
             kThemeNames[g_themeIdx],
             kTimerLabels[g_timerOption],
             "Sentir os 3 sinais",
             g_hasSave ? "Existe uma salva" : "Nenhuma"
         };
-        for (int i = 0; i < 6; i++) {
-            int ry = by + 4 + i * 66;
+        for (int i = 0; i < 7; i++) {
+            int ry = by - 2 + i * 58;
             bool f = g_configFocus == i;
-            if (f) focusGlow(bx + 60, ry, bw - 120, 56, 12);
-            roundedRect(bx + 60, ry, bw - 120, 56, 12, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : C_LINE, f ? 3 : 1);
-            if (i == 1) drawPadIcon(bx + 124, ry + 28, 1, C_CMD, g_controlMode == 2);
-            drawText(g_fontDisplay, labels[i], 23, f ? C_FOCUS : C_TEXT, bx + (i == 1 ? 186 : 92), ry + 29);
-            int vw = textWidth(g_fontBodyBold, values[i], 18) + 36;
-            roundedRect(bx + bw - 92 - vw, ry + 11, vw, 34, 17, C_PANEL, C_LINE, 1);
-            drawText(g_fontBodyBold, values[i], 18, C_TEXT, bx + bw - 92 - vw / 2, ry + 29, 1);
-            addHit(bx + 60, ry, bw - 120, 56, HIT_CONFIG_ITEM, i);
+            if (f) focusGlow(bx + 60, ry, bw - 120, 50, 12);
+            roundedRect(bx + 60, ry, bw - 120, 50, 12, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : C_LINE, f ? 3 : 1);
+            if (i == 1) drawPadIcon(bx + 124, ry + 25, 1, C_CMD, g_controlMode == 2);
+            drawText(g_fontDisplay, labels[i], 21, f ? C_FOCUS : C_TEXT, bx + (i == 1 ? 186 : 92), ry + 26);
+            int vw = textWidth(g_fontBodyBold, values[i], 17) + 32;
+            roundedRect(bx + bw - 92 - vw, ry + 9, vw, 32, 16, C_PANEL, C_LINE, 1);
+            drawText(g_fontBodyBold, values[i], 17, C_TEXT, bx + bw - 92 - vw / 2, ry + 26, 1);
+            addHit(bx + 60, ry, bw - 120, 50, HIT_CONFIG_ITEM, i);
         }
     }
     addHit(64, 644, 1152, 40, HIT_BACK, 0);
@@ -1042,7 +544,7 @@ static void drawSetup() {
 // ---------- PARTIDA (desenho v1.1.7 nativo) ----------
 static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color markColor,
                            const std::vector<int>& dimmed, int topY = 192, double t = 0.0,
-                           bool showVoteStatus = false) {
+                           int voteGridMode = 0) {
     static double convokeLift[10] = {};
     int n = int(g_game.players.size());
     int cols = n <= 6 ? 3 : (n <= 8 ? 4 : 5);
@@ -1056,25 +558,33 @@ static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color mark
         bool isDim = std::find(dimmed.begin(), dimmed.end(), i) != dimmed.end();
         bool isLeader = (i == g_game.leaderIndex);
         bool f = focus == i;
-        double liftTarget = isMarked ? -8.0 : 0.0;
+        int curVote = (voteGridMode == 2) ? (g_game.voteBannerActive ? p.lastVote : g_game.votes[i]) : -1;
+        double liftTarget = (voteGridMode == 0 && isMarked) ? -8.0 : 0.0;
         if (i < 10) convokeLift[i] += (liftTarget - convokeLift[i]) * 0.24;
         int x = 64 + col * (w + gapX), y = topY + r * (h + gapY) + (i < 10 ? int(convokeLift[i]) : 0);
         int cx = x + w / 2;
 
         if (f) {
             double pulse = 0.72 + 0.28 * sin(t * 4.2);
-            for (int k = 3; k >= 1; k--) {
-                Color c = C_FOCUS; c.a = Uint8(22 * k * pulse);
+            for (int k = 2; k >= 1; k--) {
+                Color c = C_FOCUS; c.a = Uint8(28 * k * pulse);
                 roundedRect(x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k, 14 + 4 * k, c, c, 0);
             }
         }
         Color bg = isMarked ? hex(0x0E2E4D) : (f ? C_CARD_FOCUS : C_CARD);
         Color border = f ? C_FOCUS : (isMarked ? markColor : (isLeader ? hex(0xA16207) : C_BORDER));
         int bw = f ? 3 : (isMarked ? 3 : (isLeader ? 2 : 1));
+        if (voteGridMode == 2 && curVote >= 0) {
+            bg = curVote == 1 ? hex(0x0A2B1B) : hex(0x330D14);
+            if (!f) { border = curVote == 1 ? C_GREEN : C_SPY; bw = 3; }
+        }
         roundedRect(x, y, w, h, 14, bg, border, bw);
 
-        // Barra dourada no topo para o Lider (ou ciano brilhante quando convocado)
-        if (isLeader) {
+        // Barra superior: Lider dourado, Convocado ciano, ou resultado do voto
+        if (voteGridMode == 2 && curVote >= 0) {
+            Color vc = curVote == 1 ? C_GREEN : C_SPY;
+            roundedRect(x + 2, y + 2, w - 4, 6, 3, vc, vc, 0);
+        } else if (isLeader) {
             roundedRect(x + 2, y + 2, w - 4, 6, 3, C_FOCUS, C_FOCUS, 0);
         } else if (isMarked) {
             roundedRect(x + 2, y + 2, w - 4, 6, 3, markColor, markColor, 0);
@@ -1098,12 +608,17 @@ static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color mark
             fillCircle(x + w - 22, y + 23, 12, vc);
             drawText(g_fontBodyBold, p.lastVote == 1 ? "V" : "X", 14, C_DARK,
                      x + w - 22 + g_shakeOx, y + 24 + g_shakeOy, 1);
+        } else if (wasInLastFailedMission(p.id)) {
+            Color sc = C_SPY; sc.a = Uint8(170 + 80 * sin(t * 4.0));
+            fillCircle(x + w - 20, y + 23, 7, sc);
         }
 
         // Retrato ficticio do agente (agent_0..agent_9) com anel de destaque
         int avY = y + 58;
         Color avCol = isDim ? C_MUTED : C_AVATAR[p.id % 10];
-        fillCircle(cx, avY, 31, isLeader ? C_FOCUS : (isMarked ? markColor : avCol));
+        Color ringCol = isLeader ? C_FOCUS : (isMarked ? markColor : avCol);
+        if (voteGridMode == 2 && curVote >= 0) ringCol = curVote == 1 ? C_GREEN : C_SPY;
+        fillCircle(cx, avY, 31, ringCol);
         std::string agKey = "agent_" + std::to_string(p.id % 10);
         if (sprite(agKey)) {
             drawSprite(agKey, cx - 28 + g_shakeOx, avY - 28 + g_shakeOy, 56);
@@ -1123,7 +638,7 @@ static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color mark
         std::string disp = p.name.size() > 12 ? p.name.substr(0, 11) : p.name;
         drawText(g_fontDisplay, disp, 22, isDim ? C_MUTED : C_TEXT, cx + g_shakeOx, y + 114 + g_shakeOy, 1);
 
-        // Trilha visual M1..M5 (deducao imediata, marca registrada da v1.1.7!)
+        // Trilha visual M1..M5 (deducao imediata)
         int pillW = (w >= 240) ? 32 : 26;
         int pillGap = 5;
         int totalW = 5 * pillW + 4 * pillGap;
@@ -1149,14 +664,18 @@ static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color mark
                      px + pillW / 2 + g_shakeOx, ty + 11 + g_shakeOy, 1);
         }
 
-        // Selo inferior: CONVOCADO (destaque claro) ou VOTOU
-        if (showVoteStatus && g_game.votes[i] >= 0) {
+        // Selo inferior: APROVOU/REJEITOU (modo 2), VOTOU (modo 1), ou CONVOCADO (modo 0)
+        if (voteGridMode == 2 && curVote >= 0) {
+            bool app = curVote == 1;
+            roundedRect(cx - 72, y + 162, 144, 28, 9, app ? C_GREEN : C_SPY, C_TEXT, 1);
+            drawText(g_fontBodyBold, app ? "APROVOU" : "REJEITOU", 14, C_DARK, cx, y + 176, 1);
+        } else if (voteGridMode == 1 && g_game.votes[i] >= 0) {
             roundedRect(cx - 56, y + 163, 112, 26, 8, hex(0x14532D), C_GREEN, 2);
             drawText(g_fontBodyBold, "VOTOU", 14, hex(0xDCFCE7), cx, y + 176, 1);
         } else if (isMarked) {
             roundedRect(cx - 72, y + 162, 144, 28, 9, markColor, C_FOCUS, 2);
             drawText(g_fontBodyBold, "CONVOCADO", 14, C_DARK, cx, y + 176, 1);
-        } else if (showVoteStatus) {
+        } else if (voteGridMode == 1) {
             drawText(g_fontBody, "aguardando...", 13, C_MUTED, cx, y + 176, 1);
         }
         addHit(x, y, w, h, HIT_GRID_CARD, i);
@@ -1325,7 +844,7 @@ static void drawGame(double t) {
         } else if (mc.failsRequired > 1) {
             drawText(g_fontBodyBold, "Missão 4 exige 2 sabotagens!", 16, C_AMBER, rightX, 166, 2);
         }
-        drawPlayerGrid(leader.isBot ? -1 : g_gridFocus, g_game.proposedTeam, C_RES, {}, 192, t, false);
+        drawPlayerGrid(leader.isBot ? -1 : g_gridFocus, g_game.proposedTeam, C_RES, {}, 192, t, 0);
         if (g_timerOption > 0)
             drawFooter({{"D-Pad", "Escolher"}, {"A", "Convocar"}, {"+", "Confirmar"}, {"X", "Pausar tempo"}, {"Y", "Histórico"}});
         else
@@ -1334,30 +853,67 @@ static void drawGame(double t) {
     }
     if (ph == Phase::TeamVote) {
         if (g_game.voteBannerActive) {
+            // v0.5.0: Revelacao dos votos DIRETO NOS CARDS DA MESA (verde APROVOU / vermelho REJEITOU)!
             auto& vr = g_game.lastVoteResult;
-            roundedRect(240, 176, 800, 412, 20, vr.approved ? hex(0x0B2A1A) : C_SPY_DEEP,
-                        vr.approved ? C_GREEN : C_SPY, 3);
-            drawText(g_fontDisplay, vr.approved ? "EQUIPE APROVADA!" : "EQUIPE REJEITADA!", 46,
-                     vr.approved ? C_GREEN : C_SPY, W / 2, 246, 1);
-            drawText(g_fontDisplay, std::to_string(vr.approvals) + " APROVARAM   •   " +
-                     std::to_string(vr.rejections) + " REJEITARAM", 24, C_TEXT, W / 2, 316, 1);
-            std::string team;
-            for (size_t i = 0; i < vr.teamIds.size(); i++) { if (i) team += ", "; team += g_game.players[vr.teamIds[i]].name; }
-            drawText(g_fontBody, "Equipe: " + team, 21, C_TEXT2, W / 2, 378, 1);
-            if (!vr.approved)
-                drawText(g_fontBodyBold, "Rejeições seguidas: " + std::to_string(g_game.consecutiveRejections) +
-                         "/5. Na quinta, os Espiões vencem!", 20, C_AMBER, W / 2, 434, 1);
-            drawText(g_fontBody, "Os selos de voto (V/X) já aparecem nos cards!", 17, C_MUTED, W / 2, 520, 1);
+            Color barBg = vr.approved ? hex(0x0B2A1A) : C_SPY_DEEP;
+            Color barCol = vr.approved ? C_GREEN : C_SPY;
+            roundedRect(64, 146, 1152, 38, 10, barBg, barCol, 2);
+            std::string msg = (vr.approved ? "EQUIPE APROVADA!  " : "EQUIPE REJEITADA!  ")
+                + std::to_string(vr.approvals) + " Aprovaram  x  " + std::to_string(vr.rejections) + " Rejeitaram";
+            drawText(g_fontDisplay, msg, 20, barCol, 86, 166);
+            if (!vr.approved) {
+                drawText(g_fontBodyBold, "Rejeições: " + std::to_string(g_game.consecutiveRejections) + "/5",
+                         17, C_AMBER, 1196, 166, 2);
+            } else {
+                drawText(g_fontBodyBold, "Veja quem aprovou ou rejeitou!", 16, C_TEXT2, 1196, 166, 2);
+            }
+            drawPlayerGrid(-1, vr.teamIds, C_RES, {}, 192, t, 2);
             drawFooter({{"A", vr.approved ? "Ir à missão" : "Próximo líder"}, {"Y", "Histórico"}, {"-", "Pausar"}});
             return;
         }
         // Em Multi-Controle com 2+ controles conectados, mostra a mesa ao vivo enquanto todos votam simultaneamente!
         if (g_controlMode > 0 && g_vib.connectedCount() >= 2) {
-            roundedRect(64, 148, 1152, 36, 10, C_PANEL, C_CMD, 1);
-            drawText(g_fontDisplay, "VOTAÇÃO SIMULTÂNEA (" + std::to_string(g_vib.connectedCount()) +
-                     "/8 CONTROLES): cada controle aperta (A) Aprovar ou (B) Rejeitar!", 18, C_TEXT, 86, 167);
-            drawPlayerGrid(-1, g_game.proposedTeam, C_RES, {}, 192, t, true);
+            roundedRect(64, 146, 1152, 38, 10, C_PANEL, C_CMD, 1);
+            if (g_controlMode == 2) {
+                drawText(g_fontDisplay, "VOTAÇÃO EM DUPLAS (C1..C4): Esq (A) Aprova/(B) Rejeita  •  Dir (X) Aprova/(Y) Rejeita",
+                         17, C_TEXT, 86, 166);
+            } else {
+                drawText(g_fontDisplay, "VOTAÇÃO SIMULTÂNEA (" + std::to_string(g_vib.connectedCount()) +
+                         "/8 CONTROLES): cada controle aperta (A) Aprovar ou (B) Rejeitar!", 18, C_TEXT, 86, 166);
+            }
+            drawPlayerGrid(-1, g_game.proposedTeam, C_RES, {}, 192, t, 1);
             drawFooter({{"A", "Aprovar (seu controle)"}, {"B", "Rejeitar (seu controle)"}, {"Y", "Histórico"}, {"-", "Pausar"}});
+            return;
+        }
+        // v0.5.0: Modo Na Sala (Joinha ao Vivo / Modo Juiz) — 3..2..1..VOTEM! + marca rapido quem rejeitou!
+        if (g_voteStyle == 0) {
+            double el = std::max(0.0, t - g_phaseStart);
+            if (!g_roomVoteReady && el < 2.6) {
+                int step = int(el / 0.65); // 0->3, 1->2, 2->1, 3->VOTEM!
+                if (step != g_roomVoteCountBeep) {
+                    g_roomVoteCountBeep = step;
+                    if (step < 3) { g_sfx.play(Sfx::Tick); g_vib.pulseAll(VibPattern::Short); }
+                    else { g_sfx.play(Sfx::Convoke); g_vib.pulseAll(VibPattern::Double); }
+                }
+                roundedRect(220, 168, 840, 420, 22, C_PANEL, step >= 3 ? C_GREEN : C_FOCUS, 3);
+                drawText(g_fontBodyBold, "VOTAÇÃO AO VIVO NA SALA — PREPARE O JOINHA!", 20, C_TEXT2, W / 2, 226, 1);
+                std::string team;
+                for (size_t i = 0; i < g_game.proposedTeam.size(); i++) {
+                    if (i) team += ", ";
+                    team += g_game.players[g_game.proposedTeam[i]].name;
+                }
+                drawText(g_fontBodyBold, "Equipe proposta: " + team, 22, C_CMD, W / 2, 268, 1);
+                const char* big = step == 0 ? "3" : (step == 1 ? "2" : (step == 2 ? "1" : "VOTEM AGORA!"));
+                drawText(g_fontDisplay, big, step >= 3 ? 64 : 112, step >= 3 ? C_GREEN : C_FOCUS, W / 2, 396, 1);
+                drawText(g_fontBody, "Joinha pra cima = APROVA   •   Joinha pra baixo = REJEITA", 19, C_TEXT2, W / 2, 526, 1);
+                drawFooter({{"A", "Pular contagem"}, {"-", "Pausar"}});
+                return;
+            }
+            g_roomVoteReady = true;
+            roundedRect(64, 146, 1152, 38, 10, C_PANEL, C_GREEN, 2);
+            drawText(g_fontDisplay, "VOTAÇÃO NA SALA: aperte (A) em quem REJEITOU (joinha pra baixo), depois (+)", 18, C_TEXT, 86, 166);
+            drawPlayerGrid(g_gridFocus, g_game.proposedTeam, C_RES, {}, 192, t, 2);
+            drawFooter({{"D-Pad", "Escolher"}, {"A", "Alternar Aprovou/Rejeitou"}, {"+", "Confirmar votos"}, {"Y", "Histórico"}});
             return;
         }
         if (g_voteCursor < int(g_voteQueue.size())) {
@@ -1648,14 +1204,25 @@ static void enterPhase() {
     g_timerRem = double(timerSecondsForOption(g_timerOption));
     g_timerPaused = false;
     g_timerLastBeep = -1;
+    g_roomVoteCountBeep = -1;
+    g_roomVoteReady = false;
     g_historyOpen = false;
     if (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive) {
-        // bots votam ja; humanos em fila secreta ou simultanea (multi-controle)
         for (auto& p : g_game.players) if (p.isBot) castVote(g_game, p.id, botVote(g_game, p.id, g_rng));
-        g_voteQueue.clear();
-        for (auto& p : g_game.players) if (!p.isBot && g_game.votes[p.id] < 0) g_voteQueue.push_back(p.id);
-        g_voteCursor = 0; g_voteCurtain = true;
-        if (g_voteQueue.empty() && allVotesCast(g_game)) resolveVote(g_game);
+        bool liveMulti = (g_controlMode > 0 && g_vib.connectedCount() >= 2);
+        if (!liveMulti && g_voteStyle == 0) {
+            // Modo Na Sala (joinha ao vivo): todos humanos comecam APROVOU (1);
+            // quem segura o controle so marca quem deu joinha pra baixo e aperta (+).
+            for (auto& p : g_game.players) if (!p.isBot) g_game.votes[p.id] = 1;
+            g_voteQueue.clear();
+            g_voteCursor = 0; g_voteCurtain = false;
+            g_gridFocus = 0;
+        } else {
+            g_voteQueue.clear();
+            for (auto& p : g_game.players) if (!p.isBot && g_game.votes[p.id] < 0) g_voteQueue.push_back(p.id);
+            g_voteCursor = 0; g_voteCurtain = true;
+            if (g_voteQueue.empty() && allVotesCast(g_game)) resolveVote(g_game);
+        }
     }
     if (g_game.phase == Phase::MissionExecution) {
         int planned = 0;
@@ -1936,24 +1503,28 @@ int main(int argc, char* argv[]) {
                 g_screen = g_hasGame && g_game.phase != Phase::GameOver ? SCR_GAME : SCR_TITLE;
             }
             if (g_rulesTab == 3) {
-                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) { g_configFocus = (g_configFocus + 1) % 6; g_sfx.play(Sfx::Move); }
-                if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) { g_configFocus = (g_configFocus + 5) % 6; g_sfx.play(Sfx::Move); }
+                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) { g_configFocus = (g_configFocus + 1) % 7; g_sfx.play(Sfx::Move); }
+                if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) { g_configFocus = (g_configFocus + 6) % 7; g_sfx.play(Sfx::Move); }
                 if (down & HidNpadButton_A) {
                     g_sfx.play(Sfx::Confirm);
                     if (g_configFocus == 0) { g_rumble = !g_rumble; g_vib.onToggleChanged(g_rumble); saveConfig(); }
                     else if (g_configFocus == 1) { g_controlMode = (g_controlMode + 1) % 3; saveConfig(); }
                     else if (g_configFocus == 2) {
+                        g_voteStyle = (g_voteStyle + 1) % 2;
+                        saveConfig();
+                        toast(std::string("Votação da equipe: ") + kVoteStyleLabels[g_voteStyle], 3);
+                    } else if (g_configFocus == 3) {
                         g_themeIdx = (g_themeIdx + 1) % 4;
                         applyTheme(g_themeIdx);
                         saveConfig();
                         toast(std::string("Tema aplicado: ") + kThemeNames[g_themeIdx], 3);
-                    } else if (g_configFocus == 3) {
+                    } else if (g_configFocus == 4) {
                         g_timerOption = (g_timerOption + 1) % 4;
                         g_timerRem = double(timerSecondsForOption(g_timerOption));
                         g_timerPaused = false;
                         saveConfig();
                         toast(std::string("Cronômetro de debate: ") + kTimerLabels[g_timerOption], 3);
-                    } else if (g_configFocus == 4) {
+                    } else if (g_configFocus == 5) {
                         if (!g_rumble) toast("A vibração está desligada nas configurações.");
                         else { g_vib.pulse(0, VibPattern::DemoAll); toast("Sentindo os 3 sinais: curto (azul) -> forte (vermelho) -> 2 pulsos (especial)!", 5); }
                     } else { clearSave(); toast("Partida salva apagada."); }
@@ -2002,7 +1573,7 @@ int main(int argc, char* argv[]) {
             if (down & HidNpadButton_B) { g_sfx.play(Sfx::Back); g_screen = SCR_TITLE; }
         } else if (g_screen == SCR_GAME) {
             bool secretOpen = (g_game.phase == Phase::RoleReveal && g_revealShown) ||
-                              (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive && !g_voteCurtain && !(g_controlMode > 0 && g_vib.connectedCount() >= 2)) ||
+                              (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive && g_voteStyle == 1 && !g_voteCurtain && !(g_controlMode > 0 && g_vib.connectedCount() >= 2)) ||
                               (g_game.phase == Phase::MissionExecution && !g_missionCurtain);
             if (!secretOpen && (down & HidNpadButton_Minus)) { g_sfx.play(Sfx::Back); g_paused = true; g_pauseFocus = 0; autoSave(); }
             else if (!secretOpen && g_game.phase != Phase::RoleReveal && !g_nightActive && (down & HidNpadButton_Y)) {
@@ -2104,6 +1675,33 @@ int main(int argc, char* argv[]) {
                             finishVoteBanner(g_game);
                             if (g_game.phase == Phase::GameOver) clearSave();
                             afterPhaseChange(before);
+                        }
+                    } else if (!(g_controlMode > 0 && g_vib.connectedCount() >= 2) && g_voteStyle == 0) {
+                        if (!g_roomVoteReady) {
+                            if (down & HidNpadButton_A) { g_roomVoteReady = true; g_sfx.play(Sfx::Confirm); }
+                        } else {
+                            int prevG = g_gridFocus;
+                            gridMove(down);
+                            if (g_gridFocus != prevG) g_sfx.play(Sfx::Move);
+                            if (down & HidNpadButton_A) {
+                                if (g_gridFocus >= 0 && g_gridFocus < int(g_game.players.size())) {
+                                    if (g_game.players[g_gridFocus].isBot) {
+                                        g_sfx.play(Sfx::Back);
+                                        toast("O voto do BOT já foi definido automaticamente.");
+                                    } else {
+                                        g_game.votes[g_gridFocus] = (g_game.votes[g_gridFocus] == 1) ? 0 : 1;
+                                        g_sfx.play(g_game.votes[g_gridFocus] == 1 ? Sfx::Confirm : Sfx::Back);
+                                        g_vib.pulse(0, VibPattern::Short);
+                                    }
+                                }
+                            }
+                            if (down & HidNpadButton_Plus) {
+                                resolveVote(g_game);
+                                if (!g_game.lastVoteResult.approved) { g_sfx.play(Sfx::Sabotage); g_fx.shake(8.0, 0.25); }
+                                else g_sfx.play(Sfx::Success);
+                                g_vib.pulseAll(g_game.lastVoteResult.approved ? VibPattern::Short : VibPattern::LongStrong);
+                                autoSave();
+                            }
                         }
                     } else if (!(g_controlMode > 0 && g_vib.connectedCount() >= 2) && g_voteCursor < int(g_voteQueue.size())) {
                         int seat = g_voteQueue[g_voteCursor];
@@ -2269,6 +1867,7 @@ int main(int argc, char* argv[]) {
     g_sfx.shutdown();
     updateNetShutdown();
     if (g_log) fclose(g_log);
+    uiShutdown();
     SDL_DestroyRenderer(g_ren); SDL_DestroyWindow(win); SDL_Quit(); romfsExit();
     return 0;
 }

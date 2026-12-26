@@ -687,3 +687,19 @@ NACP 0.3.5, magic NRO0. Staging pronto. NÃO publicado.
   - **Embaralhamento de cartas (`1.8s`):** antes de virar as cartas da missão, elas orbitam e se misturam na tela (`EMBARALHANDO CARTAS EM SEGREDO...`) com som e vibração, seguido de revelação cadenciada (`1.2s` por carta), esperando `(A)` ao final.
 - **Build:** `the-resistance-nativo.nro` **10.529.214 bytes**, NACP `0.4.0`, magic `NRO0`, SHA-256 `cc47aaa5fbd829b3c34818f0bf7e837af98bb8e5eb730444f6b83d685d1ef00d`.
 - **Testes:** `test_core` (2.290 verificações, 0 falhas), `test_manifest` (31 verificações, 0 falhas).
+
+## v0.5.0 — Arquitetura modular, 60fps otimizado, Votação na Sala (Joinha) e Revelação nos Cards (26/12/2026)
+- **Modularização para longo prazo (pronta para RichUp / Coletânea 50 em 1):**
+  - `native/src/ui_gfx.h` — kit gráfico reutilizável (temas OLED, fontes, formas otimizadas, FX, sprites, ícones de botões em cruz e `uiShutdown()` limpando todas as texturas na saída).
+  - `native/src/vibration.h` — motor HD Rumble isolado para até 8 controles + Handheld (Switch e Xbox).
+- **Otimizações de desempenho 60 fps (Tegra X1):**
+  - `textWidth()` sem criar textura no cache (zero thrashing).
+  - `fillCircle()` simétrico (metade dos `sqrt`) e `strokeCircle()`/`drawWifiIcon()` com `SDL_RenderFillRect`.
+- **Votação na Sala (Joinha ao Vivo / Modo Juiz) + Revelação dos Votos na Mesa:**
+  - Novo ajuste em Configurações: **`Votação da equipe: Na sala (joinha ao vivo)`** ou **`Secreta (passar controle)`**.
+  - Na sala: contagem dramática `3... 2... 1... VOTEM AGORA!` com som/vibração e marcação rápida de quem rejeitou direto nos cards.
+  - Ao confirmar a votação, todos os cards da mesa acendem em **Verde (`APROVOU`)** ou **Vermelho (`REJEITOU`)** para manter a energia da discussão na TV.
+  - Legenda clara para o modo **Duplas (`C1..C4`)** e indicador sutil nos cards de quem participou da última missão sabotada.
+- **12 ícones HD redesenhados (`scripts/generate-icons.py`)** + documentação completa no GitHub (`README.md`, `docs/ARQUITETURA.md`).
+- **Build:** `the-resistance-nativo.nro` **10.315.858 bytes**, NACP `0.5.0`, magic `NRO0`, SHA-256 `dce94875e3cd37a41d6f95f17c43e2779445f38f10dff90535f4866a3f008e21`.
+- **Testes:** `test_core` (2.290 verificações, 0 falhas), `test_manifest` (31 verificações, 0 falhas).
