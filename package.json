@@ -1,0 +1,23 @@
+{
+  "name": "the-resistance-switch",
+  "version": "1.0.0",
+  "description": "The Resistance — Edição Nintendo Switch OLED & Preview Web Offline",
+  "type": "module",
+  "author": "Resistance Party",
+  "license": "MIT",
+  "nacp": {
+    "title": "The Resistance",
+    "author": "Resistance Party",
+    "version": "1.0.0",
+    "titleId": "01007E5157A4C000"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "sprites": "python3 scripts/generate-sprites.py",
+    "build:web": "node scripts/build-offline-html.mjs",
+    "build:switch": "node scripts/build-switch.mjs",
+    "nro:fat": "npx nxjs-nro --fat",
+    "nro": "npx nxjs-nro",
+    "nsp": "npx nxjs-nsp"
+  }
+}
