@@ -202,7 +202,7 @@ function drawCenteredWrapped(ctx, text, cx, y, maxWidth, lineHeight) {
   let cy = y;
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
-    if ((ctx.measureText(test).width || test.length * 10) > maxWidth && line) {
+    if (((ctx.measureText(test) || {}).width || test.length * 10) > maxWidth && line) {
       ctx.fillText(line, cx, cy);
       line = w;
       cy += lineHeight;

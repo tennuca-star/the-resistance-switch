@@ -203,7 +203,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       { id: 'resume', label: '► RETOMAR PARTIDA' },
       { id: 'volume', label: `[ÁUDIO] VOLUME: ${sfx?.muted ? 'MUDO (0%)' : `${volPct}%`}  (A) ALTERNAR` },
       { id: 'rumble', label: `[VIBRAÇÃO] RUMBLE: ${sfx?.rumbleEnabled ? 'LIGADO' : 'DESLIGADO'}` },
-      { id: 'graphics', label: `[GRÁFICOS] QUALIDADE: ${cfg.graphicsQuality === 'HIGH' ? 'ALTO (60 FPS + BRILHO)' : 'DESEMPENHO (LEVE)'}` },
+      { id: 'graphics', label: `[GRÁFICOS] QUALIDADE: ${cfg.graphicsQuality === 'HIGH' ? 'ALTO (BRILHO)' : 'DESEMPENHO (LEVE)'}` },
       { id: 'controls', label: `[CONTROLES] MODO: ${controlText}` },
       { id: 'setup', label: '[MESA] VOLTAR PARA A CONFIGURAÇÃO' },
       { id: 'title', label: '[INÍCIO] SALVAR E IR PARA TELA INICIAL' },
@@ -228,29 +228,29 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     ctx.fillStyle = THEME.COLORS.commander;
     ctx.font = displayFont(20, '900');
     ctx.textAlign = 'left';
-    ctx.fillText(`CENTRAL DE ATUALIZAÇÕES (PC -> SWITCH)  •  VERSÃO ATUAL: v${ui.appVersion || '1.0.0'}`, bodyX + 22, bodyY + 34);
+    ctx.fillText(`ATUALIZAÇÕES  •  VERSÃO ATUAL: v${ui.appVersion || '1.0.0'}`, bodyX + 22, bodyY + 34);
     ctx.fillStyle = THEME.COLORS.textSecondary;
     ctx.font = font(14, '600');
-    ctx.fillText('No PC, rode "npm run update-server" na pasta do jogo, digite o IP exibido abaixo e atualize pelo Wi-Fi!', bodyX + 22, bodyY + 66);
+    ctx.fillText('Um toque e o Switch baixa a versão nova direto do GitHub pelo Wi-Fi. Sem PC ligado!', bodyX + 22, bodyY + 66);
 
     const rows = [
       {
-        label: 'ENDEREÇO IP DO COMPUTADOR (WI-FI LOCAL)',
-        value: cfg.updateServerUrl || '192.168.1.10:8787',
-        hint: 'Pressione (A) para editar o IP do seu PC',
-        accent: THEME.COLORS.focus,
-      },
-      {
-        label: upd.busy ? 'CONECTANDO AO COMPUTADOR...' : 'VERIFICAR ATUALIZAÇÃO NO COMPUTADOR',
+        label: upd.busy ? 'PROCURANDO NO GITHUB...' : 'VERIFICAR ATUALIZAÇÃO NO GITHUB',
         value: upd.checked ? (upd.hasUpdate ? `NOVA v${upd.remoteVersion}!` : 'JÁ ESTÁ ATUALIZADO') : 'VERIFICAR AGORA',
-        hint: 'Consulta http://<IP>/manifest.json na sua rede Wi-Fi',
+        hint: 'Precisa só do Wi-Fi do Switch conectado à internet',
         accent: THEME.COLORS.resistance,
       },
       {
-        label: 'BAIXAR E INSTALAR NOVA VERSÃO NO SWITCH (.NRO)',
+        label: 'BAIXAR E INSTALAR NOVA VERSÃO',
         value: upd.hasUpdate ? `INSTALAR v${upd.remoteVersion}` : 'AGUARDANDO VERIFICAÇÃO',
-        hint: 'Valida cabeçalho NRO0 e grava direto em sdmc:/switch/the-resistance-switch.nro',
+        hint: 'Confere o arquivo, guarda backup da versão atual e só então troca',
         accent: upd.hasUpdate ? THEME.COLORS.approve : '#475569',
+      },
+      {
+        label: 'PLANO B: ATUALIZAR PELO COMPUTADOR (IP)',
+        value: cfg.updateServerUrl || '192.168.1.10:8787',
+        hint: 'Só se o GitHub falhar: (A) edita o IP do PC com o servidor ligado',
+        accent: THEME.COLORS.focus,
       },
     ];
 
@@ -284,7 +284,7 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     ctx.fillText('STATUS DA ATUALIZAÇÃO:', bodyX + 20, bodyY + 398);
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = font(15, '600');
-    drawWrappedText(ctx, upd.message || 'Pronto. Inicie o servidor de atualização no PC e clique em "Verificar".', bodyX + 20, bodyY + 428, panelW - 40, 22);
+    drawWrappedText(ctx, upd.message || 'Pronto. Aperte (A) em "Verificar Atualização no GitHub".', bodyX + 20, bodyY + 428, panelW - 40, 22);
   }
 
   drawControlBar(ctx, [
@@ -301,7 +301,7 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
   let cy = y;
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
-    if ((ctx.measureText(test).width || test.length * 8) > maxWidth && line) {
+    if (((ctx.measureText(test) || {}).width || test.length * 8) > maxWidth && line) {
       ctx.fillText(line, x, cy);
       line = w;
       cy += lineHeight;

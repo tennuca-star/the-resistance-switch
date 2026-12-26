@@ -247,6 +247,25 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
   ctx.textBaseline = 'middle';
   ctx.fillText('VOTO SECRETO NO CONTROLE — DEMAIS JOGADORES DESVIEM O OLHAR', cx, 224);
 
+  if (!ui.secretVoteCurtainOpen) {
+    ctx.fillStyle = avColor;
+    ctx.font = displayFont(42, '900');
+    ctx.fillText(voter.name.toUpperCase(), cx, 300);
+    ctx.fillStyle = THEME.COLORS.textPrimary;
+    ctx.font = font(20, '700');
+    ctx.fillText('Passe o controle para esta pessoa.', cx, 372);
+    ctx.fillStyle = THEME.COLORS.focus;
+    ctx.font = font(18, '700');
+    const holdPct = Math.min(1, (ui.confirmHoldSeconds || 0) / 0.5);
+    ctx.fillText(
+      holdPct > 0 ? `Segurando (A)... ${Math.round(holdPct * 100)}%` : 'Segure (A) para abrir seu voto secreto',
+      cx,
+      430,
+    );
+    drawControlBar(ctx, [{ button: 'Segurar A', label: 'Abrir voto secreto' }]);
+    return;
+  }
+
   ctx.fillStyle = avColor;
   ctx.font = displayFont(42, '900');
   ctx.fillText(voter.name.toUpperCase(), cx, 276);

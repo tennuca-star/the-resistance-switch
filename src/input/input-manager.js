@@ -127,6 +127,12 @@ export class InputManager {
     const perPadHeld = [];
     if (Array.isArray(gamepads)) {
       gamepads.forEach((pad, idx) => {
+        // Slot vazio (null) fica null: quem conta controles conectados
+        // não pode confundir slot vazio com controle presente.
+        if (!pad) {
+          perPadHeld[idx] = null;
+          return;
+        }
         const padActions = this._collectPadActions(pad);
         perPadHeld[idx] = padActions;
         for (const a of padActions) held.add(a);
@@ -143,6 +149,11 @@ export class InputManager {
     const perPadPressed = [];
 
     perPadHeld.forEach((padSet, idx) => {
+      if (!padSet) {
+        perPadPressed[idx] = null;
+        this._prevPerPadHeld.delete(idx);
+        return;
+      }
       const prevSet = this._prevPerPadHeld.get(idx) || new Set();
       const padEdge = new Set();
       for (const a of padSet) {

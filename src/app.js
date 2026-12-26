@@ -89,6 +89,8 @@ export class ResistanceApp {
       voteCountdown: 0,
       voteCountdownLastBeep: 4,
       secretVoteChoice: null,
+      secretVoteCurtainOpen: false,
+      secretVoteVoterId: null,
       missionRevealTimer: 0,
       botActionTimer: 0,
       botPlannedSabotages: 0,
@@ -114,7 +116,12 @@ export class ResistanceApp {
       onStartMatchTap: () => this._startMatch(),
       onAdvanceNightTap: () => this._advanceNightNarration(),
       onConfirmRevealTap: () => this._confirmRevealNow(),
-      onBoardCardTap: (idx) => { this.ui.boardFocus = idx; this._toggleProposalCard(idx); },
+      onBoardCardTap: (idx) => {
+        const leader = this.engine.state.players[this.engine.state.leaderIndex];
+        if (leader && leader.isBot) return;
+        this.ui.boardFocus = idx;
+        this._toggleProposalCard(idx);
+      },
       onConfirmTeamTap: () => this._confirmProposedTeam(),
       onSkipCountdownTap: () => { this.ui.voteCountdown = 0; this.sfx.play('countdown_go'); },
       onVoteCardTap: (idx) => { this.ui.boardFocus = idx; this.engine.toggleQuickVote(idx); this.sfx.play('move'); },
@@ -248,7 +255,7 @@ export class ResistanceApp {
     return false;
   }
 
-  _onPhaseChanged(nextPhase) {
+  _onPhaseChanged(nextPhase, { skipSave = false } = {}) {
     this._fadeAlpha = 0.32;
     this.ui.keyboard.open = false;
     this.input.resetConfirmHold();
@@ -292,7 +299,7 @@ export class ResistanceApp {
       this.sfx.play(resWon ? 'victory' : 'defeat');
     }
 
-    if (this._isMidMatch()) {
+    if (this._isMidMatch() && !skipSave) {
       this._saveCurrentMatchSnapshot();
     }
   }
@@ -328,7 +335,8 @@ export class ResistanceApp {
 
     const isPrivateOpen =
       (this.engine.state.phase === STATES.ROLE_REVEAL && this.engine.state.revealCardOpen) ||
-      (this.engine.state.phase === STATES.MISSION_EXECUTION && this.engine.state.missionTurn.terminalOpen);
+      (this.engine.state.phase === STATES.MISSION_EXECUTION && this.engine.state.missionTurn.terminalOpen) ||
+      (this.engine.state.phase === STATES.TEAM_VOTE && this.ui.secretVoteCurtainOpen);
 
     if (this.overlay) {
       this._updateOverlay(inState.pressed);
@@ -337,6 +345,8 @@ export class ResistanceApp {
 
     if (!isPrivateOpen) {
       if (inState.pressed.has(ACTIONS.RULES_PAUSE)) {
+        this.ui.secretVoteChoice = null;
+        this.ui.secretVoteCurtainOpen = false;
         this.overlay = 'RULES';
         const midMatch = this._isMidMatch();
         this.ui.isMatchPaused = midMatch;
@@ -350,6 +360,8 @@ export class ResistanceApp {
       }
       const canShowHistory = ![STATES.TITLE, STATES.SETUP, STATES.ROLE_REVEAL].includes(this.engine.state.phase);
       if (canShowHistory && inState.pressed.has(ACTIONS.HISTORY)) {
+        this.ui.secretVoteChoice = null;
+        this.ui.secretVoteCurtainOpen = false;
         this.overlay = 'HISTORY';
         this.ui.historyPage = Math.max(0, Math.ceil(this.engine.state.history.length / 8) - 1);
         this.sfx.play('confirm');
@@ -429,27 +441,31 @@ export class ResistanceApp {
   _activateUpdateRow() {
     const idx = this.ui.updateFocus;
     if (idx === 0) {
-      this._openUpdateUrlKeyboard();
+      this._runCheckForUpdate('github');
     } else if (idx === 1) {
-      this._runCheckForUpdate();
-    } else if (idx === 2) {
       this._runInstallUpdate();
+    } else if (idx === 2) {
+      this._openUpdateUrlKeyboard();
     }
   }
 
-  async _runCheckForUpdate() {
+  async _runCheckForUpdate(source = 'github') {
     const upd = this.ui.updater;
     if (upd.busy) return;
     upd.busy = true;
     upd.error = false;
     upd.installed = false;
-    upd.message = 'Conectando ao computador na rede Wi-Fi...';
+    upd.source = source;
+    upd.message = source === 'github'
+      ? 'Procurando atualização no GitHub pelo Wi-Fi...'
+      : 'Conectando ao computador na rede Wi-Fi...';
     this.sfx.play('move');
 
-    const res = await checkForUpdate({
-      serverUrl: this.engine.state.config.updateServerUrl,
-      currentVersion: APP_VERSION,
-    });
+    const res = await checkForUpdate(
+      source === 'github'
+        ? { currentVersion: APP_VERSION }
+        : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION },
+    );
     upd.busy = false;
     if (!res.ok) {
       upd.checked = false;
@@ -466,30 +482,43 @@ export class ResistanceApp {
     upd.manifest = res.manifest;
     upd.error = false;
     upd.message = res.hasUpdate
-      ? `Nova versão v${res.remoteVersion} disponível! (${res.changelog}) Pressione (A) em "Baixar e Instalar".`
-      : `Seu Switch já está na versão mais recente (v${res.remoteVersion}).`;
+      ? `Nova versão v${res.remoteVersion} disponível! (${res.changelog}) Aperte (A) em "Baixar e Instalar".`
+      : `Você já está na versão mais recente (v${APP_VERSION}).`;
     this.sfx.play(res.hasUpdate ? 'success' : 'confirm');
   }
 
   async _runInstallUpdate() {
     const upd = this.ui.updater;
     if (upd.busy) return;
-    if (!upd.manifest) {
+    if (!upd.manifest || !upd.hasUpdate) {
       upd.error = true;
-      upd.message = 'Clique primeiro em "Verificar Atualização no Computador".';
+      upd.message = upd.checked
+        ? 'Você já está na versão mais recente. Nada para instalar.'
+        : 'Aperte primeiro em "Verificar Atualização".';
       this.sfx.play('back');
       return;
     }
     upd.busy = true;
     upd.error = false;
     upd.installed = false;
-    upd.message = `Baixando e validando v${upd.remoteVersion} (.nro)...`;
+    upd.message = `Baixando v${upd.remoteVersion}... não desligue o Switch.`;
     this.sfx.play('move');
 
     const res = await downloadAndInstallUpdate({
-      serverUrl: this.engine.state.config.updateServerUrl,
+      serverUrl: upd.source === 'pc' ? this.engine.state.config.updateServerUrl : null,
       manifest: upd.manifest,
+      // Substitui exatamente o arquivo que o atalho/forwarder abre.
+      targetPath: this.platform.nroPath || undefined,
       writeBinary: this.platform.writeBinary,
+      renameSync: this.platform.renameSync,
+      removeSync: this.platform.removeSync,
+      onProgress: (stage) => {
+        upd.message = stage === 'conferindo'
+          ? 'Conferindo o arquivo baixado (integridade)...'
+          : stage === 'gravando'
+            ? 'Gravando no cartão SD... não desligue o Switch.'
+            : upd.message;
+      },
     });
     upd.busy = false;
     if (!res.ok) {
@@ -502,7 +531,7 @@ export class ResistanceApp {
     upd.hasUpdate = false;
     upd.error = false;
     const kb = Math.round(res.bytes / 1024);
-    upd.message = `SUCESSO! v${res.version} instalada em ${res.targetPath} (${kb} KB). Feche e abra o jogo no Homebrew Menu para jogar a nova versão!`;
+    upd.message = `SUCESSO! v${res.version} instalada (${kb} KB). Feche o jogo e abra de novo pelo seu atalho para jogar a versão nova!`;
     this.sfx.play('victory');
   }
 
@@ -584,11 +613,19 @@ export class ResistanceApp {
     const offset = this.ui.hasSavedMatch ? 1 : 0;
     if (this.ui.hasSavedMatch && idx === 0) {
       if (this.engine.resumeMatchSnapshot(this._savedMatchSnapshot)) {
-        this._lastPhase = this.engine.state.phase;
         this._fadeAlpha = 0.25;
         this.ui.boardFocus = this.engine.state.leaderIndex || 0;
-        const sec = this.engine.state.config.discussionSeconds;
-        this.ui.timer = { enabled: sec > 0, remaining: sec, paused: false };
+        // Inicializa a UI da fase retomada (timers, contadores) sem
+        // sobrescrever o save, e reconstrói as sabotagens já planejadas
+        // a partir das cartas já submetidas.
+        this._onPhaseChanged(this.engine.state.phase, { skipSave: true });
+        const submissions = this.engine.state.missionSubmissions || [];
+        this.ui.botPlannedSabotages = submissions.filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+        this._lastPhase = this.engine.state.phase;
+      } else {
+        // Save inválido/corrompido: limpa para não oferecer "continuar" para sempre.
+        this._clearSavedMatch();
+        this.sfx.play('back');
       }
       return;
     }
@@ -872,6 +909,7 @@ export class ResistanceApp {
     if (this.engine.confirmRevealSeen()) {
       this.input.resetConfirmHold();
       this.sfx.play('curtain_closed');
+      this._saveCurrentMatchSnapshot();
     }
   }
 
@@ -950,9 +988,17 @@ export class ResistanceApp {
     if (leader && leader.isBot) {
       this.ui.botActionTimer -= step;
       if (this.ui.botActionTimer <= 0) {
+        // Limpa qualquer seleção anterior (toques durante a espera ou
+        // snapshot retomado) para a equipe ser exatamente a do bot e
+        // nunca ficar preso tentando submeter tamanho errado.
+        for (const id of [...this.engine.state.proposedTeam]) {
+          this.engine.toggleTeamMember(id);
+        }
         const team = this.botAI.proposeTeam(leader, this.engine.state);
         for (const id of team) this.engine.toggleTeamMember(id);
-        this.engine.submitProposedTeam();
+        if (!this.engine.submitProposedTeam()) {
+          this.ui.botActionTimer = 0.9;
+        }
         this.sfx.play('confirm');
       }
       return;
@@ -993,6 +1039,7 @@ export class ResistanceApp {
   }
 
   _handleSecretVoteTap(approve) {
+    if (!this.ui.secretVoteCurtainOpen) return;
     if (this.ui.secretVoteChoice === approve) {
       this._submitSecretBallotWithFeedback(approve);
     } else {
@@ -1004,6 +1051,10 @@ export class ResistanceApp {
   _submitSecretBallotWithFeedback(approve) {
     this.engine.submitSecretVote(approve);
     this.ui.secretVoteChoice = null;
+    this.ui.secretVoteCurtainOpen = false;
+    this.ui.secretVoteVoterId = null;
+    this.input.resetConfirmHold();
+    this._saveCurrentMatchSnapshot();
     if (this.engine.state.voteBannerActive && this.engine.state.lastVoteResult) {
       const ok = this.engine.state.lastVoteResult.approved;
       this.sfx.play(ok ? 'success' : 'sabotage');
@@ -1043,29 +1094,48 @@ export class ResistanceApp {
         return;
       }
 
-      // Multi-Controller / Pairs direct simultaneous voting via connected pads (A = Approve, B = Reject)
+      // Multi-Controller / Pairs: votação simultânea nos controles conectados.
+      // Conta controles de verdade (slots vazios do getGamepads são null),
+      // duplas votam individualmente (A/B = 1º da dupla, X/Y = 2º) e
+      // assentos sem controle (9/10 jogadores) votam pela grade com o P1.
       const cMode = this.engine.state.config.controlMode;
       const perPad = inState.perPadPressed || [];
-      if (cMode !== CONTROL_MODES.SINGLE_CONTROLLER && perPad.length > 1) {
+      const connectedPads = perPad.filter((padEdge) => padEdge !== null && padEdge !== undefined).length;
+      const seatsWithPad = cMode === CONTROL_MODES.PAIRS_CONTROLLER
+        ? connectedPads * 2
+        : connectedPads;
+      if (cMode !== CONTROL_MODES.SINGLE_CONTROLLER && connectedPads > 1) {
         perPad.forEach((padEdge, padIdx) => {
           if (!padEdge) return;
-          const seats = cMode === CONTROL_MODES.PAIRS_CONTROLLER
-            ? [padIdx * 2, padIdx * 2 + 1]
-            : [padIdx];
-          if (padEdge.has(ACTIONS.CONFIRM)) {
-            seats.forEach((id) => {
-              const p = this.engine.state.players[id];
-              if (p && !p.isBot) this.engine.setQuickVote(id, true);
-            });
-            this.sfx.play('move');
+          const vote = (id, approve) => {
+            const p = this.engine.state.players[id];
+            if (p && !p.isBot) {
+              this.engine.setQuickVote(id, approve);
+              this.sfx.play('move');
+            }
+          };
+          if (cMode === CONTROL_MODES.PAIRS_CONTROLLER) {
+            if (padEdge.has(ACTIONS.CONFIRM)) vote(padIdx * 2, true);
+            else if (padEdge.has(ACTIONS.BACK)) vote(padIdx * 2, false);
+            if (padEdge.has(ACTIONS.ACTION_X)) vote(padIdx * 2 + 1, true);
+            else if (padEdge.has(ACTIONS.HISTORY)) vote(padIdx * 2 + 1, false);
+          } else if (padEdge.has(ACTIONS.CONFIRM)) {
+            vote(padIdx, true);
           } else if (padEdge.has(ACTIONS.BACK)) {
-            seats.forEach((id) => {
-              const p = this.engine.state.players[id];
-              if (p && !p.isBot) this.engine.setQuickVote(id, false);
-            });
-            this.sfx.play('move');
+            vote(padIdx, false);
           }
         });
+        // Assentos sem controle: grade de reserva (foco + A alterna).
+        if (seatsWithPad < this.engine.state.players.length) {
+          this._moveGridFocus(pressed, this.engine.state.players.length);
+          if (pressed.has(ACTIONS.CONFIRM) && this.ui.boardFocus >= seatsWithPad) {
+            const p = this.engine.state.players[this.ui.boardFocus];
+            if (p && !p.isBot) {
+              this.engine.toggleQuickVote(p.id);
+              this.sfx.play('move');
+            }
+          }
+        }
       } else {
         this._moveGridFocus(pressed, this.engine.state.players.length);
         if (pressed.has(ACTIONS.CONFIRM)) {
@@ -1083,7 +1153,8 @@ export class ResistanceApp {
       return;
     }
 
-    // Mode B: Secret pass-and-play vote
+    // Mode B: Secret pass-and-play vote, atrás de cortina como os outros
+    // segredos: passe o controle e segure (A) para abrir a escolha.
     const voter = this.engine.getCurrentSecretVoter();
     if (!voter) return;
     if (voter.isBot) {
@@ -1091,6 +1162,20 @@ export class ResistanceApp {
       if (this.ui.botActionTimer <= 0) {
         this._submitSecretBallotWithFeedback(this.botAI.voteTeam(voter, this.engine.state));
         this.ui.botActionTimer = 0.25;
+      }
+      return;
+    }
+    if (this.ui.secretVoteVoterId !== voter.id) {
+      this.ui.secretVoteVoterId = voter.id;
+      this.ui.secretVoteCurtainOpen = false;
+      this.ui.secretVoteChoice = null;
+      this.input.resetConfirmHold();
+    }
+    if (!this.ui.secretVoteCurtainOpen) {
+      if (inState.confirmHoldSeconds >= 0.5) {
+        this.ui.secretVoteCurtainOpen = true;
+        this.input.resetConfirmHold();
+        this.sfx.play('flip');
       }
       return;
     }
@@ -1126,6 +1211,7 @@ export class ResistanceApp {
       if (res.ok) {
         this.input.resetConfirmHold();
         this.sfx.play('curtain_closed');
+        this._saveCurrentMatchSnapshot();
       } else {
         this.sfx.play('move');
       }
@@ -1139,7 +1225,13 @@ export class ResistanceApp {
     if (agent.isBot) {
       this.ui.botActionTimer -= step;
       if (this.ui.botActionTimer <= 0) {
-        const card = this.botAI.executeMission(agent, this.engine.state, this.ui.botPlannedSabotages);
+        const submittedSabotages = (this.engine.state.missionSubmissions || [])
+          .filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+        const card = this.botAI.executeMission(
+          agent,
+          this.engine.state,
+          Math.max(this.ui.botPlannedSabotages, submittedSabotages),
+        );
         if (card === MISSION_CARDS.SABOTAGE) this.ui.botPlannedSabotages += 1;
         this.engine.openMissionTerminal();
         this.engine.selectMissionCard(card);
@@ -1175,6 +1267,7 @@ export class ResistanceApp {
         if (res.ok) {
           this.input.resetConfirmHold();
           this.sfx.play('curtain_closed');
+          this._saveCurrentMatchSnapshot();
         } else {
           this.sfx.play('move');
         }

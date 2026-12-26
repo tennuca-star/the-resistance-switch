@@ -41,14 +41,35 @@ export const THEME = Object.freeze({
     '#38BDF8', '#F472B6', '#34D399', '#FBBF24', '#A78BFA',
     '#FB7185', '#2DD4BF', '#FB923C', '#818CF8', '#A3E635',
   ]),
-  DISPLAY_FONT: '"Bahnschrift", "DIN Alternate", "Rajdhani", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif',
-  FONT_FAMILY: '"Segoe UI", "Inter", "Liberation Sans", "DejaVu Sans", system-ui, -apple-system, sans-serif',
+  // Famílias curtas de propósito: no Switch nenhuma fonte nomeada longa
+  // existe e o parser de fonte roda a cada atribuição de ctx.font.
+  // "Bahnschrift" mantém o visual aprovado no preview web; no console
+  // cai direto no sans-serif do sistema.
+  DISPLAY_FONT: '"Bahnschrift", sans-serif',
+  FONT_FAMILY: 'sans-serif',
 });
 
+// Cache das strings de fonte por peso+tamanho: sem isso cada frame
+// recriava ~100 strings idênticas (85-102x/frame medido na auditoria).
+const fontStringCache = new Map();
+const displayFontStringCache = new Map();
+
 export function font(size, weight = '700') {
-  return `${weight} ${size}px ${THEME.FONT_FAMILY}`;
+  const key = `${weight}|${size}`;
+  let cached = fontStringCache.get(key);
+  if (cached === undefined) {
+    cached = `${weight} ${size}px ${THEME.FONT_FAMILY}`;
+    fontStringCache.set(key, cached);
+  }
+  return cached;
 }
 
 export function displayFont(size, weight = '800') {
-  return `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
+  const key = `${weight}|${size}`;
+  let cached = displayFontStringCache.get(key);
+  if (cached === undefined) {
+    cached = `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
+    displayFontStringCache.set(key, cached);
+  }
+  return cached;
 }

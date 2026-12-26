@@ -384,6 +384,7 @@ function computeRoleKnowledge(player, allPlayers) {
 
 // === src/core/game-engine.js ===
 
+
 const STATES = Object.freeze({
   TITLE: 'TITLE',
   SETUP: 'SETUP',
@@ -424,6 +425,345 @@ function getPlayerMissionBadges(playerId, missionResults = []) {
     if (!res.teamIds.includes(playerId)) return null;
     return res.outcome;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Validação integral de snapshot (retomar partida salva).
+// Um snapshot só é aceito se TODAS as partes forem coerentes entre si e com
+// a fase; qualquer inconsistência rejeita o save inteiro (sem crash e sem
+// tocar no estado atual). Os snapshots legítimos vêm de exportMatchSnapshot().
+// ---------------------------------------------------------------------------
+const SNAPSHOT_ACTIVE_PHASES = Object.freeze([
+  STATES.ROLE_REVEAL,
+  STATES.TEAM_PROPOSAL,
+  STATES.TEAM_VOTE,
+  STATES.MISSION_EXECUTION,
+  STATES.MISSION_REVEAL,
+  STATES.ASSASSINATION,
+]);
+
+function snapIsInt(value, min, max) {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+function snapIsPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Lista de ids de jogadores: inteiros válidos, sem repetição.
+function snapIsIdList(value, playerCount, maxLength) {
+  if (!Array.isArray(value) || value.length > maxLength) return false;
+  const seen = new Set();
+  for (const id of value) {
+    if (!snapIsInt(id, 0, playerCount - 1) || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
+}
+
+function snapSameIdList(a, b) {
+  return Array.isArray(a) && Array.isArray(b)
+    && a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+// Aprovações/rejeições precisam particionar todos os jogadores.
+function snapIsBallotPartition(approverIds, rejecterIds, playerCount) {
+  if (!snapIsIdList(approverIds, playerCount, playerCount)) return false;
+  if (!snapIsIdList(rejecterIds, playerCount, playerCount)) return false;
+  if (approverIds.length + rejecterIds.length !== playerCount) return false;
+  const approvers = new Set(approverIds);
+  return rejecterIds.every((id) => !approvers.has(id));
+}
+
+function snapIsVoteRecord(record, playerCount, { requireApproved = null } = {}) {
+  if (!snapIsPlainObject(record)) return false;
+  if (!snapIsInt(record.missionNumber, 1, 5)) return false;
+  if (!snapIsInt(record.leaderId, 0, playerCount - 1)) return false;
+  const { teamSize } = getMissionConfig(playerCount, record.missionNumber - 1);
+  if (!snapIsIdList(record.teamIds, playerCount, teamSize) || record.teamIds.length !== teamSize) return false;
+  if (!snapIsBallotPartition(record.approverIds, record.rejecterIds, playerCount)) return false;
+  if (typeof record.approved !== 'boolean') return false;
+  if (record.approved !== (record.approverIds.length > record.rejecterIds.length)) return false;
+  if (requireApproved !== null && record.approved !== requireApproved) return false;
+  return true;
+}
+
+function validateMatchSnapshot(snapshot) {
+  try {
+    return snapValidateMatchSnapshot(snapshot);
+  } catch {
+    return false; // getters maliciosos, estruturas circulares etc.: rejeita sem crash
+  }
+}
+
+function snapValidateMatchSnapshot(snap) {
+  if (!snapIsPlainObject(snap)) return false;
+  // Só fases de partida em andamento são retomáveis (TITLE/SETUP/GAME_OVER não).
+  if (!SNAPSHOT_ACTIVE_PHASES.includes(snap.phase)) return false;
+  if (snap.winner !== null || snap.winReason !== null) return false;
+
+  // ---- config ----
+  const cfg = snap.config;
+  if (!snapIsPlainObject(cfg)) return false;
+  if (!snapIsInt(cfg.playerCount, 5, 10)) return false;
+  const playerCount = cfg.playerCount;
+  if (cfg.mode !== MODES.CLASSIC && cfg.mode !== MODES.COMPLETE) return false;
+  if (!snapIsPlainObject(cfg.roleOptions)) return false;
+  for (const key of ['bodyguard', 'falseCommander', 'deepCover', 'blindSpy']) {
+    if (typeof cfg.roleOptions[key] !== 'boolean') return false;
+  }
+  // As opções salvas já passaram por reconcileRoleOptions ao iniciar a partida.
+  const reconciled = reconcileRoleOptions(playerCount, cfg.mode, cfg.roleOptions).options;
+  for (const key of Object.keys(reconciled)) {
+    if (reconciled[key] !== cfg.roleOptions[key]) return false;
+  }
+  if (!Array.isArray(cfg.roleWarnings) || !cfg.roleWarnings.every((w) => typeof w === 'string')) return false;
+  if (!Object.values(VOTE_MODES).includes(cfg.voteMode)) return false;
+  if (!Object.values(REVEAL_MODES).includes(cfg.revealMode)) return false;
+  if (!Object.values(CONTROL_MODES).includes(cfg.controlMode)) return false;
+  if (![0, 120, 180, 300].includes(cfg.discussionSeconds)) return false;
+  if (typeof cfg.mediatorMode !== 'boolean') return false;
+  if (cfg.graphicsQuality !== 'HIGH' && cfg.graphicsQuality !== 'PERFORMANCE') return false;
+  if (typeof cfg.audioVolume !== 'number' || !Number.isFinite(cfg.audioVolume)
+    || cfg.audioVolume < 0 || cfg.audioVolume > 1) return false;
+  if (typeof cfg.rumbleEnabled !== 'boolean') return false;
+  if (typeof cfg.updateServerUrl !== 'string' || cfg.updateServerUrl.length > 64) return false;
+
+  // ---- jogadores: ids únicos (= assento), papéis/facções e contagens do modo ----
+  if (!Array.isArray(snap.players) || snap.players.length !== playerCount) return false;
+  const familyIds = new Set();
+  const roleCounts = new Map();
+  for (let i = 0; i < playerCount; i++) {
+    const p = snap.players[i];
+    if (!snapIsPlainObject(p)) return false;
+    if (p.id !== i) return false; // o engine acessa players[id]; id é o assento
+    if (!snapIsInt(p.familyId, 0, FAMILY_ROSTER.length - 1) || familyIds.has(p.familyId)) return false;
+    familyIds.add(p.familyId);
+    if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 14) return false;
+    if (typeof p.isBot !== 'boolean' || typeof p.hasSeenRole !== 'boolean') return false;
+    if (!Object.values(ROLES).includes(p.role)) return false;
+    if (!ROLE_META[p.role] || p.faction !== ROLE_META[p.role].faction) return false;
+    if (p.lastVote !== null && typeof p.lastVote !== 'boolean') return false;
+    roleCounts.set(p.role, (roleCounts.get(p.role) || 0) + 1);
+  }
+  const expectedDeck = buildRoleDeck(playerCount, cfg.mode, cfg.roleOptions);
+  if (expectedDeck.length !== playerCount) return false;
+  for (const role of expectedDeck) {
+    const left = (roleCounts.get(role) || 0) - 1;
+    if (left < 0) return false;
+    roleCounts.set(role, left);
+  }
+  if ([...roleCounts.values()].some((n) => n !== 0)) return false;
+
+  // ---- placar / progresso ----
+  if (!snapIsInt(snap.leaderIndex, 0, playerCount - 1)) return false;
+  if (!snapIsInt(snap.missionIndex, 0, 4)) return false;
+  if (!snapIsInt(snap.resistanceScore, 0, 3) || !snapIsInt(snap.spyScore, 0, 3)) return false;
+  if (!snapIsInt(snap.consecutiveRejections, 0, 4)) return false; // 5 = GAME_OVER
+  const missionIndex = snap.missionIndex;
+  const currentMission = getMissionConfig(playerCount, missionIndex);
+
+  if (!Array.isArray(snap.missionResults) || snap.missionResults.length !== 5) return false;
+  // Missões concluídas: antes da atual (na ASSASSINATION, inclusive a atual,
+  // pois finishMissionReveal não avança o índice ao fechar 3 sucessos).
+  const completedCount = snap.phase === STATES.ASSASSINATION ? missionIndex + 1 : missionIndex;
+  let resistanceWins = 0;
+  let spyWins = 0;
+  for (let i = 0; i < 5; i++) {
+    const result = snap.missionResults[i];
+    if (i >= completedCount) {
+      if (result !== null) return false;
+      continue;
+    }
+    if (!snapIsPlainObject(result) || result.missionNumber !== i + 1) return false;
+    const missionCfg = getMissionConfig(playerCount, i);
+    if (!snapIsIdList(result.teamIds, playerCount, missionCfg.teamSize)
+      || result.teamIds.length !== missionCfg.teamSize) return false;
+    if (!snapIsInt(result.sabotageCount, 0, missionCfg.teamSize)) return false;
+    const expectedOutcome = result.sabotageCount >= missionCfg.failsRequired
+      ? FACTIONS.SPY : FACTIONS.RESISTANCE;
+    if (result.outcome !== expectedOutcome) return false;
+    if (result.outcome === FACTIONS.RESISTANCE) resistanceWins++;
+    else spyWins++;
+  }
+  if (snap.resistanceScore !== resistanceWins || snap.spyScore !== spyWins) return false;
+  if (snap.spyScore >= 3) return false; // já seria GAME_OVER
+  if (snap.phase === STATES.ASSASSINATION) {
+    if (cfg.mode !== MODES.COMPLETE || snap.resistanceScore !== 3) return false;
+    if (snap.missionResults[missionIndex].outcome !== FACTIONS.RESISTANCE) return false;
+  } else if (snap.resistanceScore >= 3) {
+    return false; // já seria ASSASSINATION (Completo) ou GAME_OVER (Clássico)
+  }
+  if (snap.phase === STATES.ROLE_REVEAL
+    && (missionIndex !== 0 || snap.consecutiveRejections !== 0)) return false;
+
+  // ---- equipe proposta ----
+  if (!snapIsIdList(snap.proposedTeam, playerCount, currentMission.teamSize)) return false;
+  if (snap.phase === STATES.ROLE_REVEAL && snap.proposedTeam.length !== 0) return false;
+  if ([STATES.TEAM_VOTE, STATES.MISSION_EXECUTION, STATES.MISSION_REVEAL, STATES.ASSASSINATION]
+    .includes(snap.phase) && snap.proposedTeam.length !== currentMission.teamSize) return false;
+
+  // ---- revelação de papéis + ritual da mesa ----
+  const humanIds = snap.players.filter((p) => !p.isBot).map((p) => p.id);
+  if (!snapSameIdList(snap.revealQueue, humanIds)) return false;
+  if (!snapIsInt(snap.revealCursor, 0, snap.revealQueue.length)) return false;
+  if (typeof snap.revealCardOpen !== 'boolean' || typeof snap.revealCompleteBanner !== 'boolean') return false;
+  const narration = snap.nightNarration;
+  if (!snapIsPlainObject(narration)) return false;
+  if (typeof narration.active !== 'boolean' || typeof narration.pending !== 'boolean') return false;
+  if (narration.active && narration.pending) return false;
+  if (!Array.isArray(narration.steps)) return false;
+  const expectedSteps = buildNightNarrationSteps(cfg.mode, cfg.roleOptions);
+  if (narration.steps.length !== expectedSteps.length) return false;
+  for (let i = 0; i < expectedSteps.length; i++) {
+    const step = narration.steps[i];
+    if (!snapIsPlainObject(step) || step.id !== expectedSteps[i].id) return false;
+    if (typeof step.title !== 'string' || typeof step.script !== 'string') return false;
+  }
+  if (!snapIsInt(narration.stepIndex, 0, narration.steps.length)) return false;
+  const ritualWanted = cfg.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED && humanIds.length > 0;
+  if (snap.phase === STATES.ROLE_REVEAL) {
+    if (ritualWanted) {
+      // Revelação digital primeiro (pending) e ritual depois (active): um dos dois.
+      if (narration.pending === narration.active) return false;
+    } else if (narration.pending || narration.active) return false;
+    if (narration.pending && narration.stepIndex !== 0) return false;
+    if (narration.active && narration.stepIndex >= narration.steps.length) return false;
+    if (narration.active && snap.revealCursor !== snap.revealQueue.length) return false;
+    if (!narration.active && snap.revealCursor >= snap.revealQueue.length) return false;
+  } else {
+    if (narration.pending || narration.active) return false;
+    if (snap.revealCursor !== snap.revealQueue.length) return false;
+  }
+  for (const p of snap.players) {
+    const queuePos = snap.revealQueue.indexOf(p.id);
+    const shouldHaveSeen = p.isBot || queuePos < snap.revealCursor;
+    if (p.hasSeenRole !== shouldHaveSeen) return false;
+  }
+
+  // ---- votação ----
+  if (!snapIsPlainObject(snap.quickVotes)) return false;
+  for (const [key, value] of Object.entries(snap.quickVotes)) {
+    if (!snapIsInt(Number(key), 0, playerCount - 1) || String(Number(key)) !== key) return false;
+    if (typeof value !== 'boolean') return false;
+  }
+  const allIds = snap.players.map((p) => p.id);
+  if (!snapIsIdList(snap.secretVoteQueue, playerCount, playerCount)) return false;
+  if (!snapIsInt(snap.secretVoteCursor, 0, snap.secretVoteQueue.length)) return false;
+  if (!snapIsPlainObject(snap.secretVoteBallots)) return false;
+  for (const [key, value] of Object.entries(snap.secretVoteBallots)) {
+    if (!snapIsInt(Number(key), 0, playerCount - 1) || String(Number(key)) !== key) return false;
+    if (typeof value !== 'boolean') return false;
+  }
+  if (typeof snap.voteBannerActive !== 'boolean') return false;
+  if (snap.voteBannerActive && snap.phase !== STATES.TEAM_VOTE) return false;
+  if (snap.phase === STATES.TEAM_VOTE) {
+    if (!snapSameIdList(snap.secretVoteQueue, allIds)) return false;
+    if (Object.keys(snap.quickVotes).length !== playerCount) return false;
+    if (cfg.voteMode === VOTE_MODES.SECRET_PASS) {
+      const expectedBallots = snap.secretVoteQueue.slice(0, snap.secretVoteCursor);
+      if (!snapSameIdList(Object.keys(snap.secretVoteBallots).map(Number).sort((a, b) => a - b),
+        expectedBallots.slice().sort((a, b) => a - b))) return false;
+      if (snap.voteBannerActive !== (snap.secretVoteCursor >= playerCount)) return false;
+    } else {
+      if (snap.secretVoteCursor !== 0 || Object.keys(snap.secretVoteBallots).length !== 0) return false;
+    }
+  }
+  if (snap.lastVoteResult !== null && !snapIsVoteRecord(snap.lastVoteResult, playerCount)) return false;
+  if (snap.lastVoteResult) {
+    if (!snapIsInt(snap.lastVoteResult.approvals, 0, playerCount)) return false;
+    if (!snapIsInt(snap.lastVoteResult.rejections, 0, playerCount)) return false;
+    if (snap.lastVoteResult.approvals !== snap.lastVoteResult.approverIds.length) return false;
+    if (snap.lastVoteResult.rejections !== snap.lastVoteResult.rejecterIds.length) return false;
+    if (snap.lastVoteResult.missionNumber > missionIndex + 1) return false;
+  }
+  if (snap.phase === STATES.TEAM_VOTE && snap.voteBannerActive && !snap.lastVoteResult) return false;
+  if (snap.phase === STATES.TEAM_VOTE && !snap.voteBannerActive && snap.lastVoteResult) return false;
+  if ([STATES.MISSION_EXECUTION, STATES.MISSION_REVEAL, STATES.ASSASSINATION].includes(snap.phase)) {
+    if (!snap.lastVoteResult || snap.lastVoteResult.approved !== true) return false;
+    if (!snapSameIdList(snap.lastVoteResult.teamIds, snap.proposedTeam)) return false;
+    if (snap.lastVoteResult.missionNumber !== missionIndex + 1) return false;
+    if (snap.lastVoteResult.leaderId !== snap.leaderIndex) return false;
+  }
+  if (snap.phase === STATES.ROLE_REVEAL && snap.lastVoteResult !== null) return false;
+
+  // ---- histórico ----
+  if (!Array.isArray(snap.history)) return false;
+  if (snap.phase === STATES.ROLE_REVEAL && snap.history.length !== 0) return false;
+  for (const entry of snap.history) {
+    if (!snapIsPlainObject(entry) || entry.type !== 'VOTE') return false;
+    if (!snapIsVoteRecord(entry, playerCount)) return false;
+    if (entry.missionNumber > missionIndex + 1) return false;
+    if (entry.missionOutcome === null) {
+      if (entry.sabotageCount !== null) return false;
+    } else {
+      if (!entry.approved) return false;
+      const entryCfg = getMissionConfig(playerCount, entry.missionNumber - 1);
+      if (!snapIsInt(entry.sabotageCount, 0, entryCfg.teamSize)) return false;
+      const expected = entry.sabotageCount >= entryCfg.failsRequired ? FACTIONS.SPY : FACTIONS.RESISTANCE;
+      if (entry.missionOutcome !== expected) return false;
+    }
+  }
+
+  // ---- execução / revelação da missão ----
+  if (!snapIsIdList(snap.missionQueue, playerCount, playerCount)) return false;
+  if (!snapIsInt(snap.missionCursor, 0, snap.missionQueue.length)) return false;
+  if (!Array.isArray(snap.missionSubmissions)
+    || snap.missionSubmissions.length !== snap.missionCursor) return false;
+  for (let i = 0; i < snap.missionSubmissions.length; i++) {
+    const card = snap.missionSubmissions[i];
+    if (card !== MISSION_CARDS.SUCCESS && card !== MISSION_CARDS.SABOTAGE) return false;
+    // Na execução as cartas ainda estão na ordem da fila: Resistência não sabota.
+    if (snap.phase === STATES.MISSION_EXECUTION
+      && snap.players[snap.missionQueue[i]].faction === FACTIONS.RESISTANCE
+      && card === MISSION_CARDS.SABOTAGE) return false;
+  }
+  if ([STATES.MISSION_EXECUTION, STATES.MISSION_REVEAL, STATES.ASSASSINATION].includes(snap.phase)
+    && !snapSameIdList(snap.missionQueue, snap.proposedTeam)) return false;
+  if (snap.phase === STATES.MISSION_EXECUTION && snap.missionCursor >= snap.missionQueue.length) return false;
+  if (snap.phase === STATES.MISSION_REVEAL && snap.missionCursor !== snap.missionQueue.length) return false;
+
+  const turn = snap.missionTurn;
+  if (!snapIsPlainObject(turn)) return false;
+  if (typeof turn.terminalOpen !== 'boolean' || typeof turn.awaitingConfirm !== 'boolean') return false;
+  if (!Array.isArray(turn.cardOrder) || turn.cardOrder.length !== 2
+    || !turn.cardOrder.includes(MISSION_CARDS.SUCCESS)
+    || !turn.cardOrder.includes(MISSION_CARDS.SABOTAGE)) return false;
+  if (turn.selectedCard !== null && turn.selectedCard !== MISSION_CARDS.SUCCESS
+    && turn.selectedCard !== MISSION_CARDS.SABOTAGE) return false;
+  if (turn.warning !== null && typeof turn.warning !== 'string') return false;
+
+  const reveal = snap.missionReveal;
+  if (!snapIsPlainObject(reveal) || !Array.isArray(reveal.cards)) return false;
+  if (!reveal.cards.every((c) => c === MISSION_CARDS.SUCCESS || c === MISSION_CARDS.SABOTAGE)) return false;
+  if (!snapIsInt(reveal.revealedCount, 0, reveal.cards.length)) return false;
+  if (reveal.sabotageCount !== reveal.cards.filter((c) => c === MISSION_CARDS.SABOTAGE).length) return false;
+  if (reveal.failsRequired !== 1 && reveal.failsRequired !== 2) return false;
+  if (reveal.outcome !== null && reveal.outcome !== FACTIONS.RESISTANCE
+    && reveal.outcome !== FACTIONS.SPY) return false;
+  if (snap.phase === STATES.MISSION_REVEAL) {
+    if (reveal.cards.length !== currentMission.teamSize) return false;
+    if (reveal.failsRequired !== currentMission.failsRequired) return false;
+    const submittedSabotages = snap.missionSubmissions
+      .filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+    if (reveal.sabotageCount !== submittedSabotages) return false;
+    const expected = reveal.sabotageCount >= reveal.failsRequired ? FACTIONS.SPY : FACTIONS.RESISTANCE;
+    if (reveal.outcome !== expected) return false;
+  }
+
+  // ---- assassinato ----
+  const assassination = snap.assassination;
+  if (!snapIsPlainObject(assassination)) return false;
+  if (snap.phase === STATES.ASSASSINATION) {
+    const assassin = snap.players.find((p) => p.role === ROLES.ASSASSIN);
+    if (!assassin || assassination.assassinId !== assassin.id) return false;
+    if (assassination.targetId !== null || assassination.hitCommander !== null) return false;
+  } else if (assassination.assassinId !== null || assassination.targetId !== null
+    || assassination.hitCommander !== null) {
+    return false;
+  }
+
+  return true;
 }
 
 class GameEngine {
@@ -468,6 +808,8 @@ class GameEngine {
       revealCompleteBanner: false,
       nightNarration: {
         active: false,
+        // Ritual da mesa aguardando a revelação digital terminar (vem DEPOIS dela).
+        pending: false,
         steps: [],
         stepIndex: 0,
       },
@@ -514,7 +856,12 @@ class GameEngine {
     return this._selectedFamilyIndices.slice();
   }
 
+  _isSetupPhase() {
+    return this.state.phase === STATES.TITLE || this.state.phase === STATES.SETUP;
+  }
+
   toggleFamilyMember(familyIdx) {
+    if (!this._isSetupPhase()) return false; // elenco só muda fora da partida
     if (familyIdx < 0 || familyIdx >= this._familyPool.length) return false;
     const pos = this._selectedFamilyIndices.indexOf(familyIdx);
     if (pos >= 0) {
@@ -530,18 +877,20 @@ class GameEngine {
   }
 
   renameFamilyMember(familyIdx, name) {
+    if (!this._isSetupPhase()) return;
     if (familyIdx < 0 || familyIdx >= this._familyPool.length) return;
     const cleaned = String(name || '').trim().slice(0, 14);
     this._familyPool[familyIdx].name = cleaned || FAMILY_ROSTER[familyIdx] || `Primo ${familyIdx + 1}`;
-    if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
+    if (this._isSetupPhase()) {
       this._syncSetupPlayers();
     }
   }
 
   toggleFamilyBot(familyIdx) {
+    if (!this._isSetupPhase()) return;
     if (familyIdx < 0 || familyIdx >= this._familyPool.length) return;
     this._familyPool[familyIdx].isBot = !this._familyPool[familyIdx].isBot;
-    if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
+    if (this._isSetupPhase()) {
       this._syncSetupPlayers();
     }
   }
@@ -560,6 +909,9 @@ class GameEngine {
   }
 
   _syncSetupPlayers(preferredRoleKey = null) {
+    // CRÍTICO: sincronizar o elenco recria os jogadores com role/faction null.
+    // Fora de TITLE/SETUP isso apagaria os papéis no meio da partida.
+    if (!this._isSetupPhase()) return;
     const count = this.state.config.playerCount;
     if (this._selectedFamilyIndices.length !== count) {
       this._adjustSelectedIndicesToCount(count);
@@ -588,33 +940,36 @@ class GameEngine {
 
   loadSavedPreferences(saved) {
     if (!saved || typeof saved !== 'object') return;
-    if (Array.isArray(saved.familyNames)) {
+    // Elenco (nomes/bots/seleção) só é restaurado fora da partida; no meio
+    // dela só as preferências seguras do updateConfig são aplicadas.
+    const inSetup = this._isSetupPhase();
+    if (inSetup && Array.isArray(saved.familyNames)) {
       saved.familyNames.slice(0, this._familyPool.length).forEach((name, idx) => {
         if (typeof name === 'string' && name.trim()) {
           this._familyPool[idx].name = name.trim().slice(0, 14);
         }
       });
-    } else if (Array.isArray(saved.names)) {
+    } else if (inSetup && Array.isArray(saved.names)) {
       saved.names.slice(0, 10).forEach((name, idx) => {
         if (typeof name === 'string' && name.trim() && this._familyPool[idx]) {
           this._familyPool[idx].name = name.trim().slice(0, 14);
         }
       });
     }
-    if (Array.isArray(saved.familyBots)) {
+    if (inSetup && Array.isArray(saved.familyBots)) {
       saved.familyBots.slice(0, this._familyPool.length).forEach((flag, idx) => {
         this._familyPool[idx].isBot = Boolean(flag);
       });
-    } else if (Array.isArray(saved.bots)) {
+    } else if (inSetup && Array.isArray(saved.bots)) {
       saved.bots.slice(0, 10).forEach((flag, idx) => {
         if (this._familyPool[idx]) this._familyPool[idx].isBot = Boolean(flag);
       });
     }
-    if (Array.isArray(saved.selectedFamilyIndices)) {
-      const valid = saved.selectedFamilyIndices
-        .filter((i) => Number.isInteger(i) && i >= 0 && i < this._familyPool.length);
+    if (inSetup && Array.isArray(saved.selectedFamilyIndices)) {
+      const valid = Array.from(new Set(saved.selectedFamilyIndices
+        .filter((i) => Number.isInteger(i) && i >= 0 && i < this._familyPool.length)));
       if (valid.length >= 5 && valid.length <= 10) {
-        this._selectedFamilyIndices = Array.from(new Set(valid));
+        this._selectedFamilyIndices = valid;
       }
     }
     const patch = {};
@@ -701,21 +1056,34 @@ class GameEngine {
   }
 
   resumeMatchSnapshot(snapshot) {
-    if (!snapshot || typeof snapshot !== 'object') return false;
-    if (!Array.isArray(snapshot.players) || snapshot.players.length < 5 || snapshot.players.length > 10) return false;
-    if (!Object.values(STATES).includes(snapshot.phase)) return false;
-    const restored = JSON.parse(JSON.stringify(snapshot));
-    restored.revealCardOpen = false;
-    if (restored.missionTurn) {
-      restored.missionTurn.terminalOpen = false;
-      restored.missionTurn.selectedCard = null;
-      restored.missionTurn.awaitingConfirm = false;
+    // Valida o snapshot inteiro antes de tocar em qualquer estado: save
+    // inválido/corrompido é rejeitado sem crash e sem apagar a partida atual.
+    if (!validateMatchSnapshot(snapshot)) return false;
+    let restored;
+    try {
+      restored = JSON.parse(JSON.stringify(snapshot));
+    } catch {
+      return false;
     }
-    this.state = {
-      ...this.state,
-      ...restored,
-      config: { ...this.state.config, ...(restored.config || {}) },
-    };
+    if (!validateMatchSnapshot(restored)) return false;
+    // Segredos sempre voltam fechados ao retomar.
+    restored.revealCardOpen = false;
+    restored.missionTurn.terminalOpen = false;
+    restored.missionTurn.selectedCard = null;
+    restored.missionTurn.awaitingConfirm = false;
+    restored.missionTurn.warning = null;
+    // Sincroniza elenco/pool a partir dos jogadores do snapshot para a
+    // revanche (rematchSamePlayers) e o setup manterem exatamente o mesmo
+    // elenco, nomes e humano/bot — mesmo retomando num aparelho "novo".
+    this._selectedFamilyIndices = restored.players.map((player) => player.familyId);
+    for (const player of restored.players) {
+      const member = this._familyPool[player.familyId];
+      if (member) {
+        member.name = player.name;
+        member.isBot = player.isBot;
+      }
+    }
+    this.state = restored;
     return true;
   }
 
@@ -733,35 +1101,48 @@ class GameEngine {
   }
 
   updateConfig(patch = {}, preferredRoleKey = null) {
+    if (!patch || typeof patch !== 'object') return;
     const cfg = this.state.config;
-    if (patch.playerCount !== undefined) {
-      this._adjustSelectedIndicesToCount(patch.playerCount);
+    const inSetup = this._isSetupPhase();
+
+    // Configuração da partida (modo, papéis, contagem/elenco, votação,
+    // revelação, timer, mediador) só muda em TITLE/SETUP. No meio da partida
+    // essas mudanças são ignoradas — em especial NUNCA sincronizar o elenco,
+    // pois isso recriaria os jogadores e apagaria papéis/facções (bug da
+    // pausa: mudar o volume apagava a partida).
+    if (inSetup) {
+      if (patch.playerCount !== undefined && Number.isFinite(patch.playerCount)) {
+        this._adjustSelectedIndicesToCount(patch.playerCount);
+      }
+      if (patch.mode === MODES.CLASSIC || patch.mode === MODES.COMPLETE) {
+        cfg.mode = patch.mode;
+      }
+      if (patch.roleOptions && typeof patch.roleOptions === 'object') {
+        cfg.roleOptions = { ...cfg.roleOptions, ...patch.roleOptions };
+      }
+      if (patch.voteMode === VOTE_MODES.ROOM_QUICK || patch.voteMode === VOTE_MODES.SECRET_PASS) {
+        cfg.voteMode = patch.voteMode;
+      }
+      if (patch.revealMode === REVEAL_MODES.DIGITAL_PASS || patch.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED) {
+        cfg.revealMode = patch.revealMode;
+      }
+      if ([0, 120, 180, 300].includes(patch.discussionSeconds)) {
+        cfg.discussionSeconds = patch.discussionSeconds;
+      }
+      if (patch.mediatorMode !== undefined) {
+        cfg.mediatorMode = Boolean(patch.mediatorMode);
+      }
     }
-    if (patch.mode === MODES.CLASSIC || patch.mode === MODES.COMPLETE) {
-      cfg.mode = patch.mode;
-    }
-    if (patch.roleOptions) {
-      cfg.roleOptions = { ...cfg.roleOptions, ...patch.roleOptions };
-    }
-    if (patch.voteMode === VOTE_MODES.ROOM_QUICK || patch.voteMode === VOTE_MODES.SECRET_PASS) {
-      cfg.voteMode = patch.voteMode;
-    }
-    if (patch.revealMode === REVEAL_MODES.DIGITAL_PASS || patch.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED) {
-      cfg.revealMode = patch.revealMode;
-    }
+
+    // Preferências seguras valem em qualquer fase (pausa no meio da partida):
+    // volume, vibração, gráficos, controles e IP do servidor de atualização.
     if (Object.values(CONTROL_MODES).includes(patch.controlMode)) {
       cfg.controlMode = patch.controlMode;
-    }
-    if (patch.discussionSeconds !== undefined) {
-      cfg.discussionSeconds = patch.discussionSeconds;
-    }
-    if (patch.mediatorMode !== undefined) {
-      cfg.mediatorMode = Boolean(patch.mediatorMode);
     }
     if (patch.graphicsQuality === 'HIGH' || patch.graphicsQuality === 'PERFORMANCE') {
       cfg.graphicsQuality = patch.graphicsQuality;
     }
-    if (typeof patch.audioVolume === 'number') {
+    if (typeof patch.audioVolume === 'number' && Number.isFinite(patch.audioVolume)) {
       cfg.audioVolume = Math.max(0, Math.min(1, patch.audioVolume));
     }
     if (patch.rumbleEnabled !== undefined) {
@@ -770,7 +1151,10 @@ class GameEngine {
     if (typeof patch.updateServerUrl === 'string') {
       cfg.updateServerUrl = patch.updateServerUrl.trim().slice(0, 64);
     }
-    this._syncSetupPlayers(preferredRoleKey);
+
+    if (inSetup) {
+      this._syncSetupPlayers(preferredRoleKey);
+    }
   }
 
   setPlayerCount(count) {
@@ -778,6 +1162,7 @@ class GameEngine {
   }
 
   setPlayer(seatIndex, patch = {}) {
+    if (!this._isSetupPhase()) return;
     if (seatIndex < 0 || seatIndex >= this._selectedFamilyIndices.length) return;
     const famIdx = this._selectedFamilyIndices[seatIndex];
     const member = this._familyPool[famIdx];
@@ -789,7 +1174,7 @@ class GameEngine {
     if (typeof patch.isBot === 'boolean') {
       member.isBot = patch.isBot;
     }
-    if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
+    if (this._isSetupPhase()) {
       this._syncSetupPlayers();
     }
   }
@@ -811,8 +1196,9 @@ class GameEngine {
       isBot: this._familyPool[famIdx].isBot,
     }));
 
+    cfg.playerCount = basePlayers.length;
     const assigned = assignRoles(basePlayers, cfg.mode, cfg.roleOptions, this._rng);
-    const firstLeader = Math.floor(this._rng() * assigned.length);
+    const firstLeader = Math.min(assigned.length - 1, Math.floor(this._rng() * assigned.length));
 
     this.state.players = assigned;
     this.state.leaderIndex = firstLeader;
@@ -828,6 +1214,29 @@ class GameEngine {
     this.state.lastVoteResult = null;
     this.state.voteBannerActive = false;
     this.state.assassination = { assassinId: null, targetId: null, hitCommander: null };
+    // Zera filas/turnos da partida anterior (revanche/setup com outra
+    // contagem não pode vazar ids antigos para o snapshot novo).
+    this.state.quickVotes = {};
+    this.state.secretVoteQueue = [];
+    this.state.secretVoteCursor = 0;
+    this.state.secretVoteBallots = {};
+    this.state.missionQueue = [];
+    this.state.missionCursor = 0;
+    this.state.missionSubmissions = [];
+    this.state.missionTurn = {
+      terminalOpen: false,
+      cardOrder: [MISSION_CARDS.SUCCESS, MISSION_CARDS.SABOTAGE],
+      selectedCard: null,
+      awaitingConfirm: false,
+      warning: null,
+    };
+    this.state.missionReveal = {
+      cards: [],
+      revealedCount: 0,
+      sabotageCount: 0,
+      failsRequired: 1,
+      outcome: null,
+    };
 
     const humanIds = [];
     for (const p of assigned) {
@@ -841,22 +1250,21 @@ class GameEngine {
     this.state.revealCursor = 0;
     this.state.revealCardOpen = false;
     this.state.revealCompleteBanner = false;
+    // Ritual da mesa (TABLE_EYES_CLOSED) vem DEPOIS da revelação digital:
+    // primeiro cada humano vê o próprio papel no controle (senão ninguém
+    // sabe o papel), e só então a narração "olhos fechados" roda.
+    // Estado exposto p/ app/render: nightNarration.pending=true durante a
+    // revelação digital; ao confirmar o último papel, pending=false e
+    // active=true (mesma fase ROLE_REVEAL) até advanceNightNarration()
+    // esgotar os passos e ir para TEAM_PROPOSAL.
     this.state.nightNarration = {
       active: false,
+      pending: cfg.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED && humanIds.length > 0,
       steps: buildNightNarrationSteps(cfg.mode, cfg.roleOptions),
       stepIndex: 0,
     };
 
-    if (cfg.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED && humanIds.length > 0) {
-      // Guided classic table ritual (great with physical cards or post-reveal)
-      for (const p of assigned) p.hasSeenRole = true;
-      this.state.nightNarration.active = true;
-      this.state.phase = STATES.ROLE_REVEAL;
-    } else if (humanIds.length === 0) {
-      this.state.phase = STATES.TEAM_PROPOSAL;
-    } else {
-      this.state.phase = STATES.ROLE_REVEAL;
-    }
+    this.state.phase = humanIds.length === 0 ? STATES.TEAM_PROPOSAL : STATES.ROLE_REVEAL;
   }
 
   advanceNightNarration() {
@@ -876,6 +1284,7 @@ class GameEngine {
 
   getCurrentRevealPlayer() {
     if (this.state.phase !== STATES.ROLE_REVEAL) return null;
+    if (this.state.nightNarration.active) return null; // ritual: nenhum papel na tela
     const id = this.state.revealQueue[this.state.revealCursor];
     return id !== undefined ? this.state.players[id] : null;
   }
@@ -902,8 +1311,17 @@ class GameEngine {
     this.state.revealCardOpen = false;
     this.state.revealCursor += 1;
     if (this.state.revealCursor >= this.state.revealQueue.length) {
-      this.state.phase = STATES.TEAM_PROPOSAL;
       this.state.proposedTeam = [];
+      if (this.state.nightNarration.pending && this.state.nightNarration.steps.length > 0) {
+        // Todos já viram o papel: agora sim o ritual da mesa, ainda em
+        // ROLE_REVEAL. app/render já tratam nightNarration.active primeiro.
+        this.state.nightNarration.pending = false;
+        this.state.nightNarration.active = true;
+        this.state.nightNarration.stepIndex = 0;
+      } else {
+        this.state.nightNarration.pending = false;
+        this.state.phase = STATES.TEAM_PROPOSAL;
+      }
     }
     return true;
   }
@@ -1229,6 +1647,7 @@ class GameEngine {
 // === src/core/bot-ai.js ===
 
 
+
 class BotAI {
   constructor(rng = Math.random) {
     this._rng = rng;
@@ -1281,6 +1700,19 @@ class BotAI {
       }
     }
 
+    // Conhecimento de papel NÃO decai: missão de sucesso com um espião
+    // conhecido na equipe não pode "limpar" quem o Comandante já identificou
+    // (nem um aliado que o espião conhece). Reaplica o piso após o histórico.
+    if (botPlayer.role === ROLES.COMMANDER) {
+      for (const known of knowledge.knownPlayers) {
+        scores.set(known.id, Math.max(scores.get(known.id) ?? 0, 0.98));
+      }
+    } else if (botPlayer.faction === FACTIONS.SPY) {
+      for (const known of knowledge.knownPlayers) {
+        scores.set(known.id, Math.max(scores.get(known.id) ?? 0, 0.95));
+      }
+    }
+
     return scores;
   }
 
@@ -1289,16 +1721,35 @@ class BotAI {
     const scores = this.computeSuspicionScores(botPlayer, gameState);
 
     if (botPlayer.faction === FACTIONS.SPY) {
+      const { failsRequired } = getMissionConfig(gameState.players.length, gameState.missionIndex);
       const knowledge = computeRoleKnowledge(botPlayer, gameState.players);
       const knownAllies = new Set(knowledge.knownPlayers.map((k) => k.id));
       const picked = [botPlayer.id];
+
+      // Missão 4 com 7+ jogadores exige 2 sabotagens: sozinho o líder
+      // espião NUNCA derruba a missão, então ele leva um aliado conhecido
+      // na maioria das vezes (não sempre, para não virar padrão óbvio).
+      // Espião Cego não conhece aliados, então não tem quem levar.
+      if (failsRequired > 1 && knownAllies.size > 0 && teamSize > 1 && this._rng() < 0.9) {
+        const ally = [...knownAllies]
+          .map((id) => ({ id, jitter: this._rng() }))
+          .sort((a, b) => a.jitter - b.jitter)[0];
+        picked.push(ally.id);
+      }
+
       const others = gameState.players
-        .filter((p) => p.id !== botPlayer.id)
-        .map((p) => ({
-          id: p.id,
-          // Prefer low-suspicion resistance teammates so the team passes vote, plus at most 1 ally when 2 fails needed
-          weight: (knownAllies.has(p.id) ? 0.65 : 0.2) + (scores.get(p.id) ?? 0.25) * 0.4 + this._rng() * 0.25,
-        }))
+        .filter((p) => p.id !== botPlayer.id && !picked.includes(p.id))
+        .map((p) => {
+          const isAlly = knownAllies.has(p.id);
+          // Para aliado, a suspeita "interna" (0.95) não é a suspeita da
+          // mesa; usa a base pública para ele poder entrar às vezes também
+          // nas missões de 1 sabotagem, sem lotar a equipe de espiões.
+          const publicSuspicion = isAlly ? 0.25 : (scores.get(p.id) ?? 0.25);
+          return {
+            id: p.id,
+            weight: (isAlly ? 0.45 : 0.2) + publicSuspicion * 0.4 + this._rng() * 0.25,
+          };
+        })
         .sort((a, b) => a.weight - b.weight);
 
       for (const item of others) {
@@ -1333,8 +1784,16 @@ class BotAI {
       if (isLastChance) return false; // Try to force 5th consecutive rejection win!
       const knowledge = computeRoleKnowledge(botPlayer, gameState.players);
       const spyTeamIds = new Set([botPlayer.id, ...knowledge.knownPlayers.map((k) => k.id)]);
-      const hasSpyOnTeam = team.some((id) => spyTeamIds.has(id));
-      if (hasSpyOnTeam) return true;
+      const knownSpiesOnTeam = team.filter((id) => spyTeamIds.has(id)).length;
+      if (knownSpiesOnTeam > 0) {
+        // Missão que exige 2 sabotagens com só 1 espião conhecido na equipe
+        // não cai: o espião costuma rejeitar para tentar uma equipe melhor.
+        const { failsRequired } = getMissionConfig(gameState.players.length, gameState.missionIndex);
+        if (failsRequired > 1 && knownSpiesOnTeam < failsRequired) {
+          return this._rng() < 0.3;
+        }
+        return true;
+      }
       // Occasional bluff approval on Mission 1
       return gameState.missionIndex === 0 && this._rng() < 0.35;
     }
@@ -1357,15 +1816,53 @@ class BotAI {
     return maxSuspicion < 0.55;
   }
 
-  executeMission(botPlayer, gameState, alreadyPlannedSabotages = 0) {
+  // Assinaturas aceitas (compatível com a chamada antiga do app):
+  //   executeMission(bot, state, alreadyPlannedSabotages)
+  //   executeMission(bot, state, { alreadyPlannedSabotages, missionSubmissions })
+  //   executeMission(bot, state, alreadyPlannedSabotages, { missionSubmissions })
+  //   executeMission(bot, state, alreadyPlannedSabotages, { submittedSabotages })
+  // missionSubmissions = cartas já submetidas nesta missão (humanos + bots);
+  // submittedSabotages = quantas sabotagens já foram submetidas. Sem contexto
+  // explícito, lê gameState.missionSubmissions durante MISSION_EXECUTION.
+  // Sabotagens já submetidas por HUMANOS contam: se um humano espião já
+  // sabotou o suficiente, o bot joga Sucesso em vez de se entregar à toa.
+  executeMission(botPlayer, gameState, alreadyPlannedSabotages = 0, context = null) {
     if (botPlayer.faction === FACTIONS.RESISTANCE) {
       return MISSION_CARDS.SUCCESS;
     }
 
     const { failsRequired } = getMissionConfig(gameState.players.length, gameState.missionIndex);
 
-    // If another spy already covered the required sabotages, play Success to avoid revealing both spies
-    if (alreadyPlannedSabotages >= failsRequired) {
+    let planned = 0;
+    let submitted = null;
+    const readContext = (ctx) => {
+      if (!ctx || typeof ctx !== 'object') return;
+      if (Number.isFinite(ctx.alreadyPlannedSabotages)) {
+        planned = Math.max(planned, ctx.alreadyPlannedSabotages);
+      }
+      if (Array.isArray(ctx.missionSubmissions)) {
+        submitted = ctx.missionSubmissions.filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+      } else if (Number.isFinite(ctx.submittedSabotages)) {
+        submitted = ctx.submittedSabotages;
+      }
+    };
+    if (typeof alreadyPlannedSabotages === 'number' && Number.isFinite(alreadyPlannedSabotages)) {
+      planned = alreadyPlannedSabotages;
+    } else {
+      readContext(alreadyPlannedSabotages);
+    }
+    readContext(context);
+    if (submitted === null && gameState.phase === 'MISSION_EXECUTION'
+      && Array.isArray(gameState.missionSubmissions)) {
+      submitted = gameState.missionSubmissions
+        .filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+    }
+    // planned (bots) e submitted (humanos+bots) se sobrepõem: usa o maior,
+    // nunca a soma, para não contar a mesma sabotagem duas vezes.
+    const coveredSabotages = Math.max(planned, submitted ?? 0);
+
+    // If the required sabotages are already covered, play Success to avoid revealing extra spies
+    if (coveredSabotages >= failsRequired) {
       return MISSION_CARDS.SUCCESS;
     }
 
@@ -1381,8 +1878,12 @@ class BotAI {
     const resistancePlayers = gameState.players.filter((p) => p.faction === FACTIONS.RESISTANCE);
     if (resistancePlayers.length === 0) return 0;
 
-    // Score which Resistance player most consistently rejected Spy-tainted teams
-    const spyIds = new Set(gameState.players.filter((p) => p.faction === FACTIONS.SPY).map((p) => p.id));
+    // Score which Resistance player most consistently rejected Spy-tainted teams.
+    // Só contam os espiões que o Assassino CONHECE (ele mesmo + aliados da
+    // revelação): o Espião Cego é desconhecido para ele, então rejeitar uma
+    // equipe que só tinha o Cego não é sinal de Comandante.
+    const knowledge = computeRoleKnowledge(botPlayer, gameState.players);
+    const spyIds = new Set([botPlayer.id, ...knowledge.knownPlayers.map((k) => k.id)]);
     const signal = new Map();
     for (const p of resistancePlayers) signal.set(p.id, this._rng() * 0.2);
 
@@ -1532,6 +2033,12 @@ class InputManager {
     const perPadHeld = [];
     if (Array.isArray(gamepads)) {
       gamepads.forEach((pad, idx) => {
+        // Slot vazio (null) fica null: quem conta controles conectados
+        // não pode confundir slot vazio com controle presente.
+        if (!pad) {
+          perPadHeld[idx] = null;
+          return;
+        }
         const padActions = this._collectPadActions(pad);
         perPadHeld[idx] = padActions;
         for (const a of padActions) held.add(a);
@@ -1548,6 +2055,11 @@ class InputManager {
     const perPadPressed = [];
 
     perPadHeld.forEach((padSet, idx) => {
+      if (!padSet) {
+        perPadPressed[idx] = null;
+        this._prevPerPadHeld.delete(idx);
+        return;
+      }
       const prevSet = this._prevPerPadHeld.get(idx) || new Set();
       const padEdge = new Set();
       for (const a of padSet) {
@@ -1710,17 +2222,32 @@ class SoundFX {
     this.rumbleEnabled = Boolean(flag);
   }
 
-  unlock() {
-    if (this._ctx) {
-      if (this._ctx.state === 'suspended' && typeof this._ctx.resume === 'function') {
-        this._ctx.resume().catch(() => {});
-      }
-      return;
-    }
-    const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AudioCtx) return;
+  // resume() pode não retornar Promise (nx.js) ou até lançar: nunca
+  // assume .catch nem deixa exceção escapar.
+  _resumeCtx() {
     try {
+      if (this._ctx && this._ctx.state === 'suspended' && typeof this._ctx.resume === 'function') {
+        const result = this._ctx.resume();
+        if (result && typeof result.catch === 'function') {
+          result.catch(() => {});
+        }
+      }
+    } catch {
+      // Áudio é opcional: segue mudo sem quebrar o jogo.
+    }
+  }
+
+  unlock() {
+    // Idempotente e sem throw: pode ser chamado a cada input.
+    try {
+      if (this._ctx) {
+        this._resumeCtx();
+        return;
+      }
+      const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AudioCtx) return;
       this._ctx = new AudioCtx();
+      this._resumeCtx();
     } catch {
       this._ctx = null;
     }
@@ -1745,15 +2272,25 @@ class SoundFX {
     if (!this._ctx) this.unlock();
     const buffer = this._getBuffer(name);
     if (!buffer || !this._ctx) return;
+    let src = null;
+    let gain = null;
     try {
-      const src = this._ctx.createBufferSource();
-      const gain = this._ctx.createGain();
+      src = this._ctx.createBufferSource();
+      gain = this._ctx.createGain();
       gain.gain.value = this.volume;
       src.buffer = buffer;
       src.connect(gain);
       gain.connect(this._ctx.destination);
+      // Desconecta os nós ao terminar para não acumular grafo de áudio.
+      src.onended = () => {
+        try { src.disconnect(); } catch { /* já desconectado */ }
+        try { gain.disconnect(); } catch { /* já desconectado */ }
+        src.onended = null;
+      };
       src.start(0);
     } catch {
+      try { if (src) src.disconnect(); } catch { /* ignora */ }
+      try { if (gain) gain.disconnect(); } catch { /* ignora */ }
       // Graceful silent fallback if audio output is restricted.
     }
   }
@@ -1764,11 +2301,14 @@ class SoundFX {
       const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
       for (const pad of pads || []) {
         if (pad && pad.vibrationActuator && typeof pad.vibrationActuator.playEffect === 'function') {
-          pad.vibrationActuator.playEffect('dual-rumble', {
+          const result = pad.vibrationActuator.playEffect('dual-rumble', {
             duration: ms,
             strongMagnitude: 0.35,
             weakMagnitude: 0.25,
-          }).catch(() => {});
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(() => {});
+          }
           break;
         }
       }
@@ -1823,16 +2363,37 @@ const THEME = Object.freeze({
     '#38BDF8', '#F472B6', '#34D399', '#FBBF24', '#A78BFA',
     '#FB7185', '#2DD4BF', '#FB923C', '#818CF8', '#A3E635',
   ]),
-  DISPLAY_FONT: '"Bahnschrift", "DIN Alternate", "Rajdhani", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif',
-  FONT_FAMILY: '"Segoe UI", "Inter", "Liberation Sans", "DejaVu Sans", system-ui, -apple-system, sans-serif',
+  // Famílias curtas de propósito: no Switch nenhuma fonte nomeada longa
+  // existe e o parser de fonte roda a cada atribuição de ctx.font.
+  // "Bahnschrift" mantém o visual aprovado no preview web; no console
+  // cai direto no sans-serif do sistema.
+  DISPLAY_FONT: '"Bahnschrift", sans-serif',
+  FONT_FAMILY: 'sans-serif',
 });
 
+// Cache das strings de fonte por peso+tamanho: sem isso cada frame
+// recriava ~100 strings idênticas (85-102x/frame medido na auditoria).
+const fontStringCache = new Map();
+const displayFontStringCache = new Map();
+
 function font(size, weight = '700') {
-  return `${weight} ${size}px ${THEME.FONT_FAMILY}`;
+  const key = `${weight}|${size}`;
+  let cached = fontStringCache.get(key);
+  if (cached === undefined) {
+    cached = `${weight} ${size}px ${THEME.FONT_FAMILY}`;
+    fontStringCache.set(key, cached);
+  }
+  return cached;
 }
 
 function displayFont(size, weight = '800') {
-  return `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
+  const key = `${weight}|${size}`;
+  let cached = displayFontStringCache.get(key);
+  if (cached === undefined) {
+    cached = `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
+    displayFontStringCache.set(key, cached);
+  }
+  return cached;
 }
 
 
@@ -1858,6 +2419,7 @@ class Animator {
     this.particles = [];
     this.rings = [];
     this.focusSpring = { active: false, x: 0, y: 0, w: 0, h: 0 };
+    this._shakeOffset = { x: 0, y: 0 };
     this.ambientDots = Array.from({ length: 20 }, (_, i) => ({
       x: ((i * 211) % 1280),
       y: ((i * 137) % 720),
@@ -1930,13 +2492,17 @@ class Animator {
   }
 
   getShakeOffset() {
-    if (this.shakeTimer <= 0) return { x: 0, y: 0 };
+    // Objeto reutilizado (lido na hora por quem chama): zero alocação/frame.
+    if (this.shakeTimer <= 0) {
+      this._shakeOffset.x = 0;
+      this._shakeOffset.y = 0;
+      return this._shakeOffset;
+    }
     const ratio = this.shakeTimer / this.shakeDuration;
     const amp = this.shakeIntensity * ratio;
-    return {
-      x: Math.sin(this.time * 75) * amp,
-      y: Math.cos(this.time * 63) * amp * 0.7,
-    };
+    this._shakeOffset.x = Math.sin(this.time * 75) * amp;
+    this._shakeOffset.y = Math.cos(this.time * 63) * amp * 0.7;
+    return this._shakeOffset;
   }
 
   spawnVictoryBurst(primaryColor = '#0EA5E9') {
@@ -1960,17 +2526,18 @@ class Animator {
   }
 
   renderParticles(ctx) {
+    // Anéis não mexem na transform: sem save/restore por anel, só
+    // restaura o globalAlpha no fim.
     for (const ring of this.rings) {
       const t = easeOutCubic(ring.age / ring.duration);
-      ctx.save();
       ctx.globalAlpha = Math.max(0, (1 - t) * 0.65);
       ctx.strokeStyle = ring.color;
       ctx.lineWidth = Math.max(1.5, 5 * (1 - t));
       ctx.beginPath();
       ctx.arc(ring.x, ring.y, 18 + ring.maxRadius * t, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
     }
+    if (this.rings.length > 0) ctx.globalAlpha = 1;
 
     for (const p of this.particles) {
       ctx.save();
@@ -2004,39 +2571,79 @@ const SPRITE_KEYS = Object.freeze([
 class SpriteBank {
   constructor() {
     this._images = new Map();
+    this._loading = new Set();
   }
 
   loadAll(baseUrl = '', dataUrlMap = null) {
     if (typeof globalThis.Image === 'undefined') return;
+    const queue = [];
     for (const key of SPRITE_KEYS) {
+      if (this._images.has(key) || this._loading.has(key)) continue;
       const src = dataUrlMap && dataUrlMap[key]
         ? dataUrlMap[key]
         : baseUrl
           ? `${baseUrl.replace(/\/$/, '')}/${key}.png`
           : null;
       if (!src) continue;
-      try {
-        const img = new globalThis.Image();
-        img.onload = () => {
-          this._images.set(key, img);
-        };
-        img.onerror = () => {
-          // Vector fallback stays active seamlessly.
-        };
-        img.src = src;
-      } catch {
-        // Ignore and keep vector fallback.
-      }
+      queue.push({ key, src });
     }
+
+    // Escalonado: no máximo 2 decodes por vez (disparar os 12 de uma vez
+    // engasga o boot no Switch). Cada onload/onerror libera o próximo;
+    // o fallback vetorial cobre os sprites que ainda não chegaram.
+    const MAX_PARALLEL_LOADS = 2;
+    let inFlight = 0;
+    const pump = () => {
+      while (inFlight < MAX_PARALLEL_LOADS && queue.length > 0) {
+        const { key, src } = queue.shift();
+        this._loading.add(key);
+        inFlight++;
+        let settled = false;
+        let timer = null;
+        const settle = () => {
+          if (settled) return;
+          settled = true;
+          if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer);
+          this._loading.delete(key);
+          inFlight--;
+          pump();
+        };
+        try {
+          const img = new globalThis.Image();
+          img.onload = () => {
+            this._images.set(key, img);
+            settle();
+          };
+          img.onerror = () => {
+            // Vector fallback stays active seamlessly.
+            settle();
+          };
+          // Se um decode travar sem onload/onerror, não segura a fila:
+          // libera a vaga (a imagem ainda pode chegar depois via onload).
+          if (typeof setTimeout === 'function') {
+            timer = setTimeout(settle, 4000);
+          }
+          img.src = src;
+        } catch {
+          settle();
+        }
+      }
+    };
+    pump();
   }
 
   draw(ctx, key, x, y, size) {
+    // Coordenadas/tamanho inteiros: evita resampling fracionário a cada
+    // frame (ex.: sprites com "bob" senoidal na tela de título).
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    const isize = Math.max(1, Math.round(size));
     const img = this._images.get(key);
     if (img && img.width > 0) {
-      ctx.drawImage(img, x, y, size, size);
+      ctx.drawImage(img, ix, iy, isize, isize);
       return;
     }
-    this._drawVectorFallback(ctx, key, x + size / 2, y + size / 2, size * 0.44);
+    this._drawVectorFallback(ctx, key, ix + isize / 2, iy + isize / 2, isize * 0.44);
   }
 
   _drawVectorFallback(ctx, key, cx, cy, r) {
@@ -2196,6 +2803,7 @@ class SpriteBank {
 // === src/render/ui-components.js ===
 
 
+
 const VIRTUAL_KB_ROWS = Object.freeze([
   ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'],
   ['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'],
@@ -2236,7 +2844,68 @@ function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, li
   }
 }
 
-function drawBackground(ctx, animator, highQuality = true) {
+// ---------------------------------------------------------------------------
+// Performance (Switch/nx.js): caches de gradiente e do fundo estático.
+// Gradientes são reutilizados por chave (geometria + cores); o fundo é
+// pré-renderizado 1x num canvas offscreen e por frame vira só drawImage.
+// ---------------------------------------------------------------------------
+const gradientObjectCache = new Map();
+
+const CARD_GRADIENT_STOPS = Object.freeze({
+  normal: Object.freeze([[0, THEME.COLORS.cardBgTop], [1, THEME.COLORS.cardBg]]),
+  focused: Object.freeze([[0, '#1D2C46'], [1, '#121B2E']]),
+  spy: Object.freeze([[0, '#4A101B'], [1, '#29070E']]),
+  resistance: Object.freeze([[0, '#0E3556'], [1, '#061B2E']]),
+});
+
+function cachedLinearGradient(ctx, key, x0, y0, x1, y1, stops) {
+  const hit = gradientObjectCache.get(key);
+  if (hit && hit.owner === ctx) return hit.gradient;
+  const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
+  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+  if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
+  gradientObjectCache.set(key, { owner: ctx, gradient });
+  return gradient;
+}
+
+// Glow de foco SEM blur de sombra (caríssimo no nx.js): retângulos
+// arredondados alfa empilhados, visual equivalente ao brilho aprovado.
+const FOCUS_GLOW_FILLS = Object.freeze([
+  'rgba(250, 204, 21, 0.05)',
+  'rgba(250, 204, 21, 0.09)',
+  'rgba(250, 204, 21, 0.15)',
+]);
+
+function drawFocusGlowRect(ctx, x, y, w, h, r = 14, spread = 12) {
+  for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
+    const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
+    drawRoundedRect(
+      ctx,
+      x - pad,
+      y - pad,
+      w + pad * 2,
+      h + pad * 2,
+      r + pad,
+      FOCUS_GLOW_FILLS[i],
+      null,
+      0,
+    );
+  }
+}
+
+function drawFocusGlowCircle(ctx, cx, cy, radius, spread = 10) {
+  for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
+    const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + pad, 0, Math.PI * 2);
+    ctx.fillStyle = FOCUS_GLOW_FILLS[i];
+    ctx.fill();
+  }
+}
+
+// Parte ESTÁTICA do fundo (gradientes + faixa diagonal). Os dots animados
+// ficam fora daqui e são desenhados por frame sobre o bitmap em cache.
+function paintStaticBackground(ctx, highQuality) {
   // Rich midnight obsidian gradient (no generic wireframe grid)
   const bgGrad = ctx.createLinearGradient(0, 0, 0, THEME.HEIGHT);
   bgGrad.addColorStop(0, '#070B14');
@@ -2245,7 +2914,6 @@ function drawBackground(ctx, animator, highQuality = true) {
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  ctx.save();
   // Subtle stage atmospheric lighting (Resistance Cyan Left / Spy Crimson Right)
   const gLeft = ctx.createRadialGradient(160, 110, 20, 160, 110, 420);
   gLeft.addColorStop(0, 'rgba(14, 165, 233, 0.13)');
@@ -2269,17 +2937,79 @@ function drawBackground(ctx, animator, highQuality = true) {
     ctx.lineTo(240, THEME.HEIGHT);
     ctx.closePath();
     ctx.fill();
+  }
+}
 
-    if (animator && animator.ambientDots) {
-      for (const dot of animator.ambientDots) {
-        ctx.fillStyle = dot.color;
-        ctx.beginPath();
-        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-        ctx.fill();
+const backgroundBitmapCache = new Map();
+
+function clearBackgroundCache() {
+  backgroundBitmapCache.clear();
+}
+
+function createOffscreenCanvas(width, height) {
+  try {
+    if (typeof OffscreenCanvas !== 'undefined') {
+      return new OffscreenCanvas(width, height);
+    }
+  } catch {
+    // Cai para a próxima opção.
+  }
+  try {
+    if (typeof document !== 'undefined' && document.createElement) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      return canvas;
+    }
+  } catch {
+    // Sem canvas offscreen: desenha direto, como antes.
+  }
+  return null;
+}
+
+function drawBackground(ctx, animator, highQuality = true) {
+  const cacheKey = `${THEME.WIDTH}x${THEME.HEIGHT}|${highQuality ? 'hq' : 'lq'}`;
+  let bitmap = backgroundBitmapCache.get(cacheKey);
+  if (bitmap === undefined) {
+    bitmap = null;
+    const offscreen = createOffscreenCanvas(THEME.WIDTH, THEME.HEIGHT);
+    if (offscreen && typeof offscreen.getContext === 'function') {
+      try {
+        const offCtx = offscreen.getContext('2d');
+        if (offCtx) {
+          paintStaticBackground(offCtx, highQuality);
+          bitmap = offscreen;
+        }
+      } catch {
+        bitmap = null;
       }
     }
+    // Guarda até o null: se não há offscreen, não tenta criar de novo
+    // a cada frame. clearBackgroundCache() força nova tentativa.
+    backgroundBitmapCache.set(cacheKey, bitmap);
   }
-  ctx.restore();
+
+  if (bitmap) {
+    try {
+      ctx.drawImage(bitmap, 0, 0);
+    } catch {
+      // Plataforma aceitou criar o offscreen mas não desenhar dele:
+      // invalida o cache e volta ao desenho direto, sem quebrar o frame.
+      backgroundBitmapCache.set(cacheKey, null);
+      paintStaticBackground(ctx, highQuality);
+    }
+  } else {
+    paintStaticBackground(ctx, highQuality);
+  }
+
+  if (highQuality && animator && animator.ambientDots) {
+    for (const dot of animator.ambientDots) {
+      ctx.fillStyle = dot.color;
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 function computePlayerGridLayout(playerCount) {
@@ -2324,9 +3054,10 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const y = safe.top;
   const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
 
-  const headerGrad = ctx.createLinearGradient(0, y, 0, y + h);
-  headerGrad.addColorStop(0, '#101828');
-  headerGrad.addColorStop(1, '#0A0F1A');
+  const headerGrad = cachedLinearGradient(ctx, `hud|${y}|${h}`, 0, y, 0, y + h, [
+    [0, '#101828'],
+    [1, '#0A0F1A'],
+  ]);
   drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, headerGrad, THEME.COLORS.cardBorder, 2);
 
   // Subtle top highlight rim
@@ -2392,10 +3123,8 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
       stroke = THEME.COLORS.focus;
     }
 
-    ctx.save();
     if (isCurrent) {
-      ctx.shadowColor = THEME.COLORS.focus;
-      ctx.shadowBlur = 14;
+      drawFocusGlowCircle(ctx, mx, medY, rad, 10);
     }
     ctx.beginPath();
     ctx.arc(mx, medY, rad, 0, Math.PI * 2);
@@ -2404,7 +3133,6 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.lineWidth = isCurrent ? 3.5 : 2.5;
     ctx.strokeStyle = stroke;
     ctx.stroke();
-    ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = displayFont(22, '900');
@@ -2491,18 +3219,24 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
 
   if (!targetable) ctx.globalAlpha = 0.42;
 
-  // Elevated layered card fill
-  const cardGrad = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
+  // Elevated layered card fill (gradiente em cache por y/h/variante:
+  // os 10 cards da grade reutilizam os mesmos objetos entre frames)
+  let cardVariant = 'normal';
   if (revealRole && player.role && ROLE_META[player.role]) {
-    cardGrad.addColorStop(0, player.faction === FACTIONS.SPY ? '#4A101B' : '#0E3556');
-    cardGrad.addColorStop(1, player.faction === FACTIONS.SPY ? '#29070E' : '#061B2E');
+    cardVariant = player.faction === FACTIONS.SPY ? 'spy' : 'resistance';
   } else if (focused) {
-    cardGrad.addColorStop(0, '#1D2C46');
-    cardGrad.addColorStop(1, '#121B2E');
-  } else {
-    cardGrad.addColorStop(0, THEME.COLORS.cardBgTop);
-    cardGrad.addColorStop(1, THEME.COLORS.cardBg);
+    cardVariant = 'focused';
   }
+  const cardStops = CARD_GRADIENT_STOPS[cardVariant];
+  const cardGrad = cachedLinearGradient(
+    ctx,
+    `card|${rect.y}|${rect.h}|${cardVariant}`,
+    0,
+    rect.y,
+    0,
+    rect.y + rect.h,
+    cardStops,
+  );
 
   let stroke = focused ? THEME.COLORS.focus : selected ? THEME.COLORS.resistance : isLeader ? 'rgba(250, 204, 21, 0.55)' : THEME.COLORS.cardBorder;
   let lw = focused ? 3.5 : selected ? 3 : isLeader ? 2.5 : 1.5;
@@ -2519,11 +3253,9 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
   }
 
   if (focused && highQuality) {
-    ctx.shadowColor = THEME.COLORS.focusGlow;
-    ctx.shadowBlur = 18;
+    drawFocusGlowRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, 12);
   }
   drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, cardGrad, stroke, lw);
-  ctx.shadowBlur = 0;
 
   // Radiant golden top bar when this player is the Leader nominating
   if (isLeader) {
@@ -2673,9 +3405,10 @@ function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
   const barH = 54;
-  const grad = ctx.createLinearGradient(0, barY, 0, barY + barH);
-  grad.addColorStop(0, '#101828');
-  grad.addColorStop(1, '#080C15');
+  const grad = cachedLinearGradient(ctx, `bar|${barY}|${barH}`, 0, barY, 0, barY + barH, [
+    [0, '#101828'],
+    [1, '#080C15'],
+  ]);
   drawRoundedRect(ctx, safe.left, barY, safe.width, barH, 14, grad, THEME.COLORS.cardBorder, 2);
 
   ctx.fillStyle = THEME.COLORS.cardRim;
@@ -2712,7 +3445,7 @@ function drawControlBar(ctx, hints = []) {
     ctx.textAlign = 'left';
     ctx.fillText(item.label, cursorX, cy + 0.5);
 
-    const textW = ctx.measureText(item.label).width || item.label.length * 8;
+    const textW = ((ctx.measureText(item.label) || {}).width || item.label.length * 8);
     cursorX += textW + 20;
   }
 }
@@ -2826,6 +3559,7 @@ function drawVirtualKeyboard(ctx, kbState, hitBoxes = null, onKeyTap = null) {
 
 
 
+
 function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
   const cx = THEME.WIDTH / 2;
 
@@ -2846,7 +3580,7 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
 
   ctx.fillStyle = THEME.COLORS.commander;
   ctx.font = displayFont(19, '700');
-  ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  60 FPS', cx, 312);
+  ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  30 FPS', cx, 312);
 
   const buttons = [];
   if (ui.hasSavedMatch) {
@@ -2860,7 +3594,7 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
   buttons.push(
     { id: 'play', label: 'NOVA PARTIDA', sub: 'Elenco da Família • Modo Clássico & Completo (Papéis Especiais)', color: THEME.COLORS.resistance },
     { id: 'rules', label: 'REGRAS E CONFIGURAÇÕES', sub: 'Guia rápido, controles (até 8 Joy-Cons), áudio e gráficos', color: '#334155' },
-    { id: 'updates', label: `ATUALIZAÇÕES (PC -> SWITCH)  •  v${ui.appVersion || '1.0.0'}`, sub: 'Baixe novas versões e temas direto do seu computador pelo Wi-Fi', color: '#0E7490' },
+    { id: 'updates', label: `ATUALIZAÇÕES  •  v${ui.appVersion || '1.0.0'}`, sub: 'Baixe a versão nova direto do GitHub pelo Wi-Fi, sem PC ligado', color: '#0E7490' },
   );
 
   const bh = buttons.length >= 4 ? 66 : 78;
@@ -2873,10 +3607,8 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
     const bx = cx - bw / 2;
     const by = startY + idx * (bh + gap);
 
-    ctx.save();
     if (focused) {
-      ctx.shadowColor = THEME.COLORS.focusGlow;
-      ctx.shadowBlur = 18;
+      drawFocusGlowRect(ctx, bx, by, bw, bh, 14, 12);
     }
     drawRoundedRect(
       ctx,
@@ -2889,7 +3621,6 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
       focused ? THEME.COLORS.focus : btn.color,
       focused ? 3.5 : 2,
     );
-    ctx.restore();
 
     ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
     ctx.font = displayFont(buttons.length >= 4 ? 21 : 24, '900');
@@ -3232,9 +3963,9 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
       sub: 'Use ◄/► para ajustar o volume (0%, 40%, 70%, 100%) e (A) para alternar a vibração.',
     },
     {
-      label: 'GRÁFICOS (60 FPS SWITCH 1 & OLED)',
+      label: 'GRÁFICOS (30 FPS NO SWITCH)',
       value: cfg.graphicsQuality === 'HIGH' ? 'ALTO (BRILHOS + PARTÍCULAS)' : 'DESEMPENHO (ULTRA LEVE)',
-      sub: 'Ambos rodam a 60 fps cravados; modo Desempenho desliga brilhos extras no Switch V1/Applet.',
+      sub: 'Desenho limitado a 30 fps no Switch para não travar; modo Desempenho desliga brilhos extras.',
     },
   ];
 
@@ -3276,6 +4007,7 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
 
 
 // === src/render/screens/role-reveal.js ===
+
 
 
 
@@ -3479,7 +4211,7 @@ function drawCenteredWrapped(ctx, text, cx, y, maxWidth, lineHeight) {
   let cy = y;
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
-    if ((ctx.measureText(test).width || test.length * 10) > maxWidth && line) {
+    if (((ctx.measureText(test) || {}).width || test.length * 10) > maxWidth && line) {
       ctx.fillText(line, cx, cy);
       line = w;
       cy += lineHeight;
@@ -3492,6 +4224,7 @@ function drawCenteredWrapped(ctx, text, cx, y, maxWidth, lineHeight) {
 
 
 // === src/render/screens/board-vote.js ===
+
 
 
 
@@ -3734,6 +4467,25 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   ctx.textBaseline = 'middle';
   ctx.fillText('VOTO SECRETO NO CONTROLE — DEMAIS JOGADORES DESVIEM O OLHAR', cx, 224);
 
+  if (!ui.secretVoteCurtainOpen) {
+    ctx.fillStyle = avColor;
+    ctx.font = displayFont(42, '900');
+    ctx.fillText(voter.name.toUpperCase(), cx, 300);
+    ctx.fillStyle = THEME.COLORS.textPrimary;
+    ctx.font = font(20, '700');
+    ctx.fillText('Passe o controle para esta pessoa.', cx, 372);
+    ctx.fillStyle = THEME.COLORS.focus;
+    ctx.font = font(18, '700');
+    const holdPct = Math.min(1, (ui.confirmHoldSeconds || 0) / 0.5);
+    ctx.fillText(
+      holdPct > 0 ? `Segurando (A)... ${Math.round(holdPct * 100)}%` : 'Segure (A) para abrir seu voto secreto',
+      cx,
+      430,
+    );
+    drawControlBar(ctx, [{ button: 'Segurar A', label: 'Abrir voto secreto' }]);
+    return;
+  }
+
   ctx.fillStyle = avColor;
   ctx.font = displayFont(42, '900');
   ctx.fillText(voter.name.toUpperCase(), cx, 276);
@@ -3776,6 +4528,7 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
 
 
 // === src/render/screens/mission-endgame.js ===
+
 
 
 
@@ -3860,10 +4613,8 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
     const isSelected = turn.selectedCard === cardType;
     const isConfirming = isSelected && turn.awaitingConfirm;
 
-    ctx.save();
     if (isSelected) {
-      ctx.shadowColor = THEME.COLORS.focusGlow;
-      ctx.shadowBlur = 24;
+      drawFocusGlowRect(ctx, cardX, cardY, cw, ch, 20, 16);
     }
     drawRoundedRect(
       ctx,
@@ -3876,7 +4627,6 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
       isSelected ? THEME.COLORS.focus : isSuccess ? THEME.COLORS.resistance : THEME.COLORS.spy,
       isSelected ? 5 : 2.5,
     );
-    ctx.restore();
 
     sprites.draw(ctx, isSuccess ? 'card_success' : 'card_sabotage', cardX + cw / 2 - 64, cardY + 34, 128);
 
@@ -4085,6 +4835,7 @@ function renderGameOverScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
 
 
 
+
 function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   const safe = THEME.SAFE;
   ctx.save();
@@ -4285,7 +5036,7 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
       { id: 'resume', label: '► RETOMAR PARTIDA' },
       { id: 'volume', label: `[ÁUDIO] VOLUME: ${sfx?.muted ? 'MUDO (0%)' : `${volPct}%`}  (A) ALTERNAR` },
       { id: 'rumble', label: `[VIBRAÇÃO] RUMBLE: ${sfx?.rumbleEnabled ? 'LIGADO' : 'DESLIGADO'}` },
-      { id: 'graphics', label: `[GRÁFICOS] QUALIDADE: ${cfg.graphicsQuality === 'HIGH' ? 'ALTO (60 FPS + BRILHO)' : 'DESEMPENHO (LEVE)'}` },
+      { id: 'graphics', label: `[GRÁFICOS] QUALIDADE: ${cfg.graphicsQuality === 'HIGH' ? 'ALTO (BRILHO)' : 'DESEMPENHO (LEVE)'}` },
       { id: 'controls', label: `[CONTROLES] MODO: ${controlText}` },
       { id: 'setup', label: '[MESA] VOLTAR PARA A CONFIGURAÇÃO' },
       { id: 'title', label: '[INÍCIO] SALVAR E IR PARA TELA INICIAL' },
@@ -4310,29 +5061,29 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     ctx.fillStyle = THEME.COLORS.commander;
     ctx.font = displayFont(20, '900');
     ctx.textAlign = 'left';
-    ctx.fillText(`CENTRAL DE ATUALIZAÇÕES (PC -> SWITCH)  •  VERSÃO ATUAL: v${ui.appVersion || '1.0.0'}`, bodyX + 22, bodyY + 34);
+    ctx.fillText(`ATUALIZAÇÕES  •  VERSÃO ATUAL: v${ui.appVersion || '1.0.0'}`, bodyX + 22, bodyY + 34);
     ctx.fillStyle = THEME.COLORS.textSecondary;
     ctx.font = font(14, '600');
-    ctx.fillText('No PC, rode "npm run update-server" na pasta do jogo, digite o IP exibido abaixo e atualize pelo Wi-Fi!', bodyX + 22, bodyY + 66);
+    ctx.fillText('Um toque e o Switch baixa a versão nova direto do GitHub pelo Wi-Fi. Sem PC ligado!', bodyX + 22, bodyY + 66);
 
     const rows = [
       {
-        label: 'ENDEREÇO IP DO COMPUTADOR (WI-FI LOCAL)',
-        value: cfg.updateServerUrl || '192.168.1.10:8787',
-        hint: 'Pressione (A) para editar o IP do seu PC',
-        accent: THEME.COLORS.focus,
-      },
-      {
-        label: upd.busy ? 'CONECTANDO AO COMPUTADOR...' : 'VERIFICAR ATUALIZAÇÃO NO COMPUTADOR',
+        label: upd.busy ? 'PROCURANDO NO GITHUB...' : 'VERIFICAR ATUALIZAÇÃO NO GITHUB',
         value: upd.checked ? (upd.hasUpdate ? `NOVA v${upd.remoteVersion}!` : 'JÁ ESTÁ ATUALIZADO') : 'VERIFICAR AGORA',
-        hint: 'Consulta http://<IP>/manifest.json na sua rede Wi-Fi',
+        hint: 'Precisa só do Wi-Fi do Switch conectado à internet',
         accent: THEME.COLORS.resistance,
       },
       {
-        label: 'BAIXAR E INSTALAR NOVA VERSÃO NO SWITCH (.NRO)',
+        label: 'BAIXAR E INSTALAR NOVA VERSÃO',
         value: upd.hasUpdate ? `INSTALAR v${upd.remoteVersion}` : 'AGUARDANDO VERIFICAÇÃO',
-        hint: 'Valida cabeçalho NRO0 e grava direto em sdmc:/switch/the-resistance-switch.nro',
+        hint: 'Confere o arquivo, guarda backup da versão atual e só então troca',
         accent: upd.hasUpdate ? THEME.COLORS.approve : '#475569',
+      },
+      {
+        label: 'PLANO B: ATUALIZAR PELO COMPUTADOR (IP)',
+        value: cfg.updateServerUrl || '192.168.1.10:8787',
+        hint: 'Só se o GitHub falhar: (A) edita o IP do PC com o servidor ligado',
+        accent: THEME.COLORS.focus,
       },
     ];
 
@@ -4366,7 +5117,7 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
     ctx.fillText('STATUS DA ATUALIZAÇÃO:', bodyX + 20, bodyY + 398);
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = font(15, '600');
-    drawWrappedText(ctx, upd.message || 'Pronto. Inicie o servidor de atualização no PC e clique em "Verificar".', bodyX + 20, bodyY + 428, panelW - 40, 22);
+    drawWrappedText(ctx, upd.message || 'Pronto. Aperte (A) em "Verificar Atualização no GitHub".', bodyX + 20, bodyY + 428, panelW - 40, 22);
   }
 
   drawControlBar(ctx, [
@@ -4383,7 +5134,7 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
   let cy = y;
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
-    if ((ctx.measureText(test).width || test.length * 8) > maxWidth && line) {
+    if (((ctx.measureText(test) || {}).width || test.length * 8) > maxWidth && line) {
       ctx.fillText(line, x, cy);
       line = w;
       cy += lineHeight;
@@ -4396,14 +5147,34 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
 
 
 // === src/platform/updater.js ===
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
+
+// Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
+// O repositório do código é PRIVADO: o Switch não baixa dele sem credencial
+// e token embutido no .nro é proibido (qualquer pessoa extrai do arquivo).
+// Por isso o manifesto aponta para um repositório PÚBLICO só de downloads
+// (sem código-fonte e sem nomes da família), que o dono precisa criar uma
+// única vez. Enquanto ele não existir, o jogo mostra o erro e o Plano B
+// (servidor no PC) continua funcionando.
+const GITHUB_MANIFEST_URL =
+  'https://raw.githubusercontent.com/tennuca-star/the-resistance-switch-downloads/main/manifest.json';
+
+const ALLOWED_DOWNLOAD_HOSTS = new Set([
+  'github.com',
+  'raw.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
 
 function normalizeUpdateServerUrl(raw) {
   const cleaned = String(raw || '').trim().replace(/\/+$/, '');
   if (!cleaned) return null;
   if (/^https?:\/\//i.test(cleaned)) {
-    return cleaned;
+    // Sem porta explícita, assume a porta do servidor do PC.
+    return /:\d+(\/|$)/.test(cleaned.replace(/^https?:\/\//i, ''))
+      ? cleaned
+      : `${cleaned}:8787`;
   }
   if (/:\d+$/.test(cleaned)) {
     return `http://${cleaned}`;
@@ -4430,79 +5201,285 @@ function isValidNroBuffer(arrayBuffer) {
   return view[16] === 0x4e && view[17] === 0x52 && view[18] === 0x4f && view[19] === 0x30;
 }
 
-async function checkForUpdate({ serverUrl, currentVersion = APP_VERSION, fetchImpl = globalThis.fetch } = {}) {
-  const base = normalizeUpdateServerUrl(serverUrl);
-  if (!base) {
-    return { ok: false, error: 'Informe o IP do seu PC (ex.: 192.168.1.15).' };
+// SHA-256 puro em JS: o nx.js pode não expor crypto.subtle em todo modo,
+// e a conferência de integridade não pode depender disso.
+const SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+function sha256Hex(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const bitLenHi = Math.floor(data.length / 0x20000000);
+  const bitLenLo = (data.length << 3) >>> 0;
+  const paddedLen = (((data.length + 9 + 63) >> 6) << 6);
+  const msg = new Uint8Array(paddedLen);
+  msg.set(data);
+  msg[data.length] = 0x80;
+  const view = new DataView(msg.buffer);
+  view.setUint32(paddedLen - 4, bitLenLo);
+  view.setUint32(paddedLen - 8, bitLenHi);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+  for (let chunk = 0; chunk < paddedLen; chunk += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(chunk + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + s1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (s0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
   }
-  if (typeof fetchImpl !== 'function') {
-    return { ok: false, error: 'Rede indisponível neste ambiente.' };
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((x) => x.toString(16).padStart(8, '0'))
+    .join('');
+}
+
+async function fetchWithTimeout(fetchImpl, url, timeoutMs) {
+  const opts = { cache: 'no-store' };
+  let timer = null;
+  if (typeof AbortController !== 'undefined' && timeoutMs > 0) {
+    const controller = new AbortController();
+    opts.signal = controller.signal;
+    timer = setTimeout(() => {
+      try { controller.abort(); } catch { /* ignore */ }
+    }, timeoutMs);
   }
   try {
-    const res = await fetchImpl(`${base}/manifest.json`, { cache: 'no-store' });
-    if (!res || !res.ok) {
-      return { ok: false, error: `Servidor do PC não respondeu (HTTP ${res ? res.status : '?'}).` };
-    }
-    const manifest = await res.json();
-    if (!manifest || !manifest.version) {
-      return { ok: false, error: 'Manifesto inválido recebido do PC.' };
-    }
-    const hasUpdate = compareSemver(manifest.version, currentVersion) > 0;
-    return {
-      ok: true,
-      baseUrl: base,
-      hasUpdate,
-      remoteVersion: manifest.version,
-      buildDate: manifest.buildDate || '',
-      changelog: manifest.changelog || 'Melhorias e correções.',
-      nroPath: manifest.nroPath || '/the-resistance-switch.nro',
-      sizeBytes: manifest.sizeBytes || 0,
-      manifest,
-    };
-  } catch (err) {
-    return { ok: false, error: `Não foi possível conectar ao PC (${err?.message || 'verifique Wi-Fi e IP'}).` };
+    return await fetchImpl(url, opts);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
+function validateManifest(manifest, { allowRelativePath }) {
+  if (!manifest || typeof manifest !== 'object' || !manifest.version) {
+    return 'Manifesto de atualização inválido.';
+  }
+  const size = Number(manifest.sizeBytes || 0);
+  if (!Number.isFinite(size) || size < 0) return 'Manifesto com tamanho inválido.';
+  if (manifest.sha256 && !/^[0-9a-f]{64}$/i.test(String(manifest.sha256))) {
+    return 'Manifesto com SHA-256 inválido.';
+  }
+  const url = manifest.url || manifest.nroUrl || '';
+  if (url) {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return 'Manifesto com endereço de download inválido.';
+    }
+    if (parsed.protocol !== 'https:' || !ALLOWED_DOWNLOAD_HOSTS.has(parsed.hostname)) {
+      return 'Download recusado: endereço fora da lista permitida (GitHub).';
+    }
+  } else if (!allowRelativePath) {
+    return 'Manifesto sem endereço de download.';
+  }
+  return null;
+}
+
+async function checkForUpdate({
+  serverUrl = null,
+  manifestUrl = null,
+  currentVersion = APP_VERSION,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 15000,
+} = {}) {
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, error: 'Rede indisponível neste ambiente.' };
+  }
+  const useGithub = Boolean(manifestUrl) || !serverUrl;
+  const base = useGithub ? null : normalizeUpdateServerUrl(serverUrl);
+  if (!useGithub && !base) {
+    return { ok: false, error: 'Informe o IP do seu PC (ex.: 192.168.1.15).' };
+  }
+  const url = useGithub ? (manifestUrl || GITHUB_MANIFEST_URL) : `${base}/manifest.json`;
+  try {
+    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
+    if (!res || !res.ok) {
+      return {
+        ok: false,
+        error: useGithub
+          ? `Não consegui ler as atualizações no GitHub (HTTP ${res ? res.status : '?'}). Confira o Wi-Fi do Switch.`
+          : `Servidor do PC não respondeu (HTTP ${res ? res.status : '?'}).`,
+      };
+    }
+    const manifest = await res.json();
+    const invalid = validateManifest(manifest, { allowRelativePath: !useGithub });
+    if (invalid) return { ok: false, error: invalid };
+    const hasUpdate = compareSemver(manifest.version, currentVersion) > 0;
+    return {
+      ok: true,
+      source: useGithub ? 'github' : 'pc',
+      baseUrl: base,
+      manifestUrl: useGithub ? url : null,
+      hasUpdate,
+      remoteVersion: manifest.version,
+      buildDate: manifest.buildDate || manifest.publishedAt || '',
+      changelog: manifest.changelog || 'Melhorias e correções.',
+      nroPath: manifest.nroPath || '/the-resistance-switch.nro',
+      sizeBytes: Number(manifest.sizeBytes || 0),
+      manifest,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: useGithub
+        ? `Sem conexão com o GitHub (${err?.message || 'confira o Wi-Fi'}).`
+        : `Não foi possível conectar ao PC (${err?.message || 'verifique Wi-Fi e IP'}).`,
+    };
+  }
+}
+
+// Instalação à prova de falha:
+// 1. baixa e confere tamanho + cabeçalho NRO0 + SHA-256 (se o manifesto trouxer);
+// 2. grava em arquivo temporário (.part), nunca por cima do jogo atual;
+// 3. renomeia o atual para backup jogável e só então o temporário vira o jogo;
+// 4. qualquer falha no meio mantém o jogo atual intacto (ou restaura o backup).
 async function downloadAndInstallUpdate({
-  serverUrl,
+  serverUrl = null,
   manifest,
   targetPath = DEFAULT_NRO_INSTALL_PATH,
   fetchImpl = globalThis.fetch,
   writeBinary = null,
+  renameSync = null,
+  removeSync = null,
+  timeoutMs = 120000,
+  onProgress = null,
 } = {}) {
-  const base = normalizeUpdateServerUrl(serverUrl);
-  if (!base || !manifest) {
+  if (!manifest) {
     return { ok: false, error: 'Verifique a atualização antes de baixar.' };
   }
   if (typeof writeBinary !== 'function') {
     return { ok: false, error: 'Instalação direta no cartão SD disponível apenas rodando no Nintendo Switch.' };
   }
-  const nroPath = manifest.nroPath || '/the-resistance-switch.nro';
-  const url = nroPath.startsWith('http') ? nroPath : `${base}${nroPath.startsWith('/') ? '' : '/'}${nroPath}`;
+  const base = serverUrl ? normalizeUpdateServerUrl(serverUrl) : null;
+  const invalid = validateManifest(manifest, { allowRelativePath: Boolean(base) });
+  if (invalid) return { ok: false, error: invalid };
+
+  let url = manifest.url || manifest.nroUrl || '';
+  if (!url) {
+    const nroPath = manifest.nroPath || '/the-resistance-switch.nro';
+    if (/^https?:\/\//i.test(nroPath)) {
+      // Manifesto do PC não pode redirecionar para outro servidor.
+      return { ok: false, error: 'Download recusado: endereço externo não permitido.' };
+    }
+    if (!base) return { ok: false, error: 'Informe o IP do PC ou verifique pelo GitHub.' };
+    url = `${base}${nroPath.startsWith('/') ? '' : '/'}${nroPath}`;
+  }
+
+  const tmpPath = `${targetPath}.part`;
+  const backupPath = targetPath.replace(/\.nro$/i, '-backup.nro');
+  const cleanupTmp = () => {
+    if (typeof removeSync === 'function') {
+      try { removeSync(tmpPath); } catch { /* ignore */ }
+    }
+  };
+
   try {
-    const res = await fetchImpl(url, { cache: 'no-store' });
+    if (onProgress) onProgress('baixando');
+    const res = await fetchWithTimeout(fetchImpl, url, timeoutMs);
     if (!res || !res.ok) {
-      return { ok: false, error: `Falha ao baixar .nro do PC (HTTP ${res ? res.status : '?'}).` };
+      return { ok: false, error: `Falha ao baixar a atualização (HTTP ${res ? res.status : '?'}). O jogo atual não foi mexido.` };
     }
     const buf = await res.arrayBuffer();
-    if (!isValidNroBuffer(buf)) {
-      return { ok: false, error: 'Arquivo baixado não é um .nro válido (cabeçalho NRO0 ausente). Atualização cancelada.' };
+    const expectedSize = Number(manifest.sizeBytes || 0);
+    if (expectedSize > 0 && buf.byteLength !== expectedSize) {
+      return {
+        ok: false,
+        error: `Download incompleto (${buf.byteLength} de ${expectedSize} bytes). O jogo atual não foi mexido. Tente de novo.`,
+      };
     }
-    writeBinary(targetPath, new Uint8Array(buf));
+    if (!isValidNroBuffer(buf)) {
+      return { ok: false, error: 'Arquivo baixado não é um .nro válido. Atualização cancelada; jogo atual intacto.' };
+    }
+    if (manifest.sha256) {
+      if (onProgress) onProgress('conferindo');
+      const digest = sha256Hex(new Uint8Array(buf));
+      if (digest.toLowerCase() !== String(manifest.sha256).toLowerCase()) {
+        return { ok: false, error: 'O arquivo baixado não confere (SHA-256 diferente). Atualização cancelada; jogo atual intacto.' };
+      }
+    }
+
+    if (onProgress) onProgress('gravando');
+    writeBinary(tmpPath, new Uint8Array(buf));
+
+    if (typeof renameSync !== 'function') {
+      // Sem rename não há troca segura: mantém o temporário e avisa,
+      // em vez de sobrescrever o jogo em uso.
+      return {
+        ok: false,
+        error: `Baixei e conferi a atualização, mas este ambiente não permite trocar o arquivo com segurança. Ela ficou em ${tmpPath}.`,
+        tmpPath,
+      };
+    }
+
+    // Troca com backup: atual -> backup, temporário -> atual.
+    let backedUp = false;
+    try {
+      if (typeof removeSync === 'function') {
+        try { removeSync(backupPath); } catch { /* backup antigo pode não existir */ }
+      }
+      try {
+        renameSync(targetPath, backupPath);
+        backedUp = true;
+      } catch {
+        backedUp = false; // primeira instalação: ainda não existe arquivo atual
+      }
+      renameSync(tmpPath, targetPath);
+    } catch (err) {
+      // Tenta restaurar o backup para o jogo nunca ficar sem arquivo.
+      if (backedUp) {
+        try { renameSync(backupPath, targetPath); } catch { /* ignore */ }
+      }
+      cleanupTmp();
+      return {
+        ok: false,
+        error: `Falha ao trocar o arquivo no SD (${err?.message || 'erro de escrita'}). O jogo anterior foi mantido.`,
+      };
+    }
+
     return {
       ok: true,
       version: manifest.version,
       bytes: buf.byteLength,
       targetPath,
+      backupPath: backedUp ? backupPath : null,
     };
   } catch (err) {
-    return { ok: false, error: `Erro ao instalar atualização: ${err?.message || 'falha de rede/SD'}` };
+    cleanupTmp();
+    return {
+      ok: false,
+      error: `Erro ao instalar atualização: ${err?.message || 'falha de rede/SD'}. O jogo atual não foi mexido.`,
+    };
   }
 }
 
 
 // === src/app.js ===
+
 
 
 
@@ -4577,6 +5554,8 @@ class ResistanceApp {
       voteCountdown: 0,
       voteCountdownLastBeep: 4,
       secretVoteChoice: null,
+      secretVoteCurtainOpen: false,
+      secretVoteVoterId: null,
       missionRevealTimer: 0,
       botActionTimer: 0,
       botPlannedSabotages: 0,
@@ -4602,7 +5581,12 @@ class ResistanceApp {
       onStartMatchTap: () => this._startMatch(),
       onAdvanceNightTap: () => this._advanceNightNarration(),
       onConfirmRevealTap: () => this._confirmRevealNow(),
-      onBoardCardTap: (idx) => { this.ui.boardFocus = idx; this._toggleProposalCard(idx); },
+      onBoardCardTap: (idx) => {
+        const leader = this.engine.state.players[this.engine.state.leaderIndex];
+        if (leader && leader.isBot) return;
+        this.ui.boardFocus = idx;
+        this._toggleProposalCard(idx);
+      },
       onConfirmTeamTap: () => this._confirmProposedTeam(),
       onSkipCountdownTap: () => { this.ui.voteCountdown = 0; this.sfx.play('countdown_go'); },
       onVoteCardTap: (idx) => { this.ui.boardFocus = idx; this.engine.toggleQuickVote(idx); this.sfx.play('move'); },
@@ -4736,7 +5720,7 @@ class ResistanceApp {
     return false;
   }
 
-  _onPhaseChanged(nextPhase) {
+  _onPhaseChanged(nextPhase, { skipSave = false } = {}) {
     this._fadeAlpha = 0.32;
     this.ui.keyboard.open = false;
     this.input.resetConfirmHold();
@@ -4780,7 +5764,7 @@ class ResistanceApp {
       this.sfx.play(resWon ? 'victory' : 'defeat');
     }
 
-    if (this._isMidMatch()) {
+    if (this._isMidMatch() && !skipSave) {
       this._saveCurrentMatchSnapshot();
     }
   }
@@ -4816,7 +5800,8 @@ class ResistanceApp {
 
     const isPrivateOpen =
       (this.engine.state.phase === STATES.ROLE_REVEAL && this.engine.state.revealCardOpen) ||
-      (this.engine.state.phase === STATES.MISSION_EXECUTION && this.engine.state.missionTurn.terminalOpen);
+      (this.engine.state.phase === STATES.MISSION_EXECUTION && this.engine.state.missionTurn.terminalOpen) ||
+      (this.engine.state.phase === STATES.TEAM_VOTE && this.ui.secretVoteCurtainOpen);
 
     if (this.overlay) {
       this._updateOverlay(inState.pressed);
@@ -4825,6 +5810,8 @@ class ResistanceApp {
 
     if (!isPrivateOpen) {
       if (inState.pressed.has(ACTIONS.RULES_PAUSE)) {
+        this.ui.secretVoteChoice = null;
+        this.ui.secretVoteCurtainOpen = false;
         this.overlay = 'RULES';
         const midMatch = this._isMidMatch();
         this.ui.isMatchPaused = midMatch;
@@ -4838,6 +5825,8 @@ class ResistanceApp {
       }
       const canShowHistory = ![STATES.TITLE, STATES.SETUP, STATES.ROLE_REVEAL].includes(this.engine.state.phase);
       if (canShowHistory && inState.pressed.has(ACTIONS.HISTORY)) {
+        this.ui.secretVoteChoice = null;
+        this.ui.secretVoteCurtainOpen = false;
         this.overlay = 'HISTORY';
         this.ui.historyPage = Math.max(0, Math.ceil(this.engine.state.history.length / 8) - 1);
         this.sfx.play('confirm');
@@ -4917,27 +5906,31 @@ class ResistanceApp {
   _activateUpdateRow() {
     const idx = this.ui.updateFocus;
     if (idx === 0) {
-      this._openUpdateUrlKeyboard();
+      this._runCheckForUpdate('github');
     } else if (idx === 1) {
-      this._runCheckForUpdate();
-    } else if (idx === 2) {
       this._runInstallUpdate();
+    } else if (idx === 2) {
+      this._openUpdateUrlKeyboard();
     }
   }
 
-  async _runCheckForUpdate() {
+  async _runCheckForUpdate(source = 'github') {
     const upd = this.ui.updater;
     if (upd.busy) return;
     upd.busy = true;
     upd.error = false;
     upd.installed = false;
-    upd.message = 'Conectando ao computador na rede Wi-Fi...';
+    upd.source = source;
+    upd.message = source === 'github'
+      ? 'Procurando atualização no GitHub pelo Wi-Fi...'
+      : 'Conectando ao computador na rede Wi-Fi...';
     this.sfx.play('move');
 
-    const res = await checkForUpdate({
-      serverUrl: this.engine.state.config.updateServerUrl,
-      currentVersion: APP_VERSION,
-    });
+    const res = await checkForUpdate(
+      source === 'github'
+        ? { currentVersion: APP_VERSION }
+        : { serverUrl: this.engine.state.config.updateServerUrl, currentVersion: APP_VERSION },
+    );
     upd.busy = false;
     if (!res.ok) {
       upd.checked = false;
@@ -4954,30 +5947,43 @@ class ResistanceApp {
     upd.manifest = res.manifest;
     upd.error = false;
     upd.message = res.hasUpdate
-      ? `Nova versão v${res.remoteVersion} disponível! (${res.changelog}) Pressione (A) em "Baixar e Instalar".`
-      : `Seu Switch já está na versão mais recente (v${res.remoteVersion}).`;
+      ? `Nova versão v${res.remoteVersion} disponível! (${res.changelog}) Aperte (A) em "Baixar e Instalar".`
+      : `Você já está na versão mais recente (v${APP_VERSION}).`;
     this.sfx.play(res.hasUpdate ? 'success' : 'confirm');
   }
 
   async _runInstallUpdate() {
     const upd = this.ui.updater;
     if (upd.busy) return;
-    if (!upd.manifest) {
+    if (!upd.manifest || !upd.hasUpdate) {
       upd.error = true;
-      upd.message = 'Clique primeiro em "Verificar Atualização no Computador".';
+      upd.message = upd.checked
+        ? 'Você já está na versão mais recente. Nada para instalar.'
+        : 'Aperte primeiro em "Verificar Atualização".';
       this.sfx.play('back');
       return;
     }
     upd.busy = true;
     upd.error = false;
     upd.installed = false;
-    upd.message = `Baixando e validando v${upd.remoteVersion} (.nro)...`;
+    upd.message = `Baixando v${upd.remoteVersion}... não desligue o Switch.`;
     this.sfx.play('move');
 
     const res = await downloadAndInstallUpdate({
-      serverUrl: this.engine.state.config.updateServerUrl,
+      serverUrl: upd.source === 'pc' ? this.engine.state.config.updateServerUrl : null,
       manifest: upd.manifest,
+      // Substitui exatamente o arquivo que o atalho/forwarder abre.
+      targetPath: this.platform.nroPath || undefined,
       writeBinary: this.platform.writeBinary,
+      renameSync: this.platform.renameSync,
+      removeSync: this.platform.removeSync,
+      onProgress: (stage) => {
+        upd.message = stage === 'conferindo'
+          ? 'Conferindo o arquivo baixado (integridade)...'
+          : stage === 'gravando'
+            ? 'Gravando no cartão SD... não desligue o Switch.'
+            : upd.message;
+      },
     });
     upd.busy = false;
     if (!res.ok) {
@@ -4990,7 +5996,7 @@ class ResistanceApp {
     upd.hasUpdate = false;
     upd.error = false;
     const kb = Math.round(res.bytes / 1024);
-    upd.message = `SUCESSO! v${res.version} instalada em ${res.targetPath} (${kb} KB). Feche e abra o jogo no Homebrew Menu para jogar a nova versão!`;
+    upd.message = `SUCESSO! v${res.version} instalada (${kb} KB). Feche o jogo e abra de novo pelo seu atalho para jogar a versão nova!`;
     this.sfx.play('victory');
   }
 
@@ -5072,11 +6078,19 @@ class ResistanceApp {
     const offset = this.ui.hasSavedMatch ? 1 : 0;
     if (this.ui.hasSavedMatch && idx === 0) {
       if (this.engine.resumeMatchSnapshot(this._savedMatchSnapshot)) {
-        this._lastPhase = this.engine.state.phase;
         this._fadeAlpha = 0.25;
         this.ui.boardFocus = this.engine.state.leaderIndex || 0;
-        const sec = this.engine.state.config.discussionSeconds;
-        this.ui.timer = { enabled: sec > 0, remaining: sec, paused: false };
+        // Inicializa a UI da fase retomada (timers, contadores) sem
+        // sobrescrever o save, e reconstrói as sabotagens já planejadas
+        // a partir das cartas já submetidas.
+        this._onPhaseChanged(this.engine.state.phase, { skipSave: true });
+        const submissions = this.engine.state.missionSubmissions || [];
+        this.ui.botPlannedSabotages = submissions.filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+        this._lastPhase = this.engine.state.phase;
+      } else {
+        // Save inválido/corrompido: limpa para não oferecer "continuar" para sempre.
+        this._clearSavedMatch();
+        this.sfx.play('back');
       }
       return;
     }
@@ -5360,6 +6374,7 @@ class ResistanceApp {
     if (this.engine.confirmRevealSeen()) {
       this.input.resetConfirmHold();
       this.sfx.play('curtain_closed');
+      this._saveCurrentMatchSnapshot();
     }
   }
 
@@ -5438,9 +6453,17 @@ class ResistanceApp {
     if (leader && leader.isBot) {
       this.ui.botActionTimer -= step;
       if (this.ui.botActionTimer <= 0) {
+        // Limpa qualquer seleção anterior (toques durante a espera ou
+        // snapshot retomado) para a equipe ser exatamente a do bot e
+        // nunca ficar preso tentando submeter tamanho errado.
+        for (const id of [...this.engine.state.proposedTeam]) {
+          this.engine.toggleTeamMember(id);
+        }
         const team = this.botAI.proposeTeam(leader, this.engine.state);
         for (const id of team) this.engine.toggleTeamMember(id);
-        this.engine.submitProposedTeam();
+        if (!this.engine.submitProposedTeam()) {
+          this.ui.botActionTimer = 0.9;
+        }
         this.sfx.play('confirm');
       }
       return;
@@ -5481,6 +6504,7 @@ class ResistanceApp {
   }
 
   _handleSecretVoteTap(approve) {
+    if (!this.ui.secretVoteCurtainOpen) return;
     if (this.ui.secretVoteChoice === approve) {
       this._submitSecretBallotWithFeedback(approve);
     } else {
@@ -5492,6 +6516,10 @@ class ResistanceApp {
   _submitSecretBallotWithFeedback(approve) {
     this.engine.submitSecretVote(approve);
     this.ui.secretVoteChoice = null;
+    this.ui.secretVoteCurtainOpen = false;
+    this.ui.secretVoteVoterId = null;
+    this.input.resetConfirmHold();
+    this._saveCurrentMatchSnapshot();
     if (this.engine.state.voteBannerActive && this.engine.state.lastVoteResult) {
       const ok = this.engine.state.lastVoteResult.approved;
       this.sfx.play(ok ? 'success' : 'sabotage');
@@ -5531,29 +6559,48 @@ class ResistanceApp {
         return;
       }
 
-      // Multi-Controller / Pairs direct simultaneous voting via connected pads (A = Approve, B = Reject)
+      // Multi-Controller / Pairs: votação simultânea nos controles conectados.
+      // Conta controles de verdade (slots vazios do getGamepads são null),
+      // duplas votam individualmente (A/B = 1º da dupla, X/Y = 2º) e
+      // assentos sem controle (9/10 jogadores) votam pela grade com o P1.
       const cMode = this.engine.state.config.controlMode;
       const perPad = inState.perPadPressed || [];
-      if (cMode !== CONTROL_MODES.SINGLE_CONTROLLER && perPad.length > 1) {
+      const connectedPads = perPad.filter((padEdge) => padEdge !== null && padEdge !== undefined).length;
+      const seatsWithPad = cMode === CONTROL_MODES.PAIRS_CONTROLLER
+        ? connectedPads * 2
+        : connectedPads;
+      if (cMode !== CONTROL_MODES.SINGLE_CONTROLLER && connectedPads > 1) {
         perPad.forEach((padEdge, padIdx) => {
           if (!padEdge) return;
-          const seats = cMode === CONTROL_MODES.PAIRS_CONTROLLER
-            ? [padIdx * 2, padIdx * 2 + 1]
-            : [padIdx];
-          if (padEdge.has(ACTIONS.CONFIRM)) {
-            seats.forEach((id) => {
-              const p = this.engine.state.players[id];
-              if (p && !p.isBot) this.engine.setQuickVote(id, true);
-            });
-            this.sfx.play('move');
+          const vote = (id, approve) => {
+            const p = this.engine.state.players[id];
+            if (p && !p.isBot) {
+              this.engine.setQuickVote(id, approve);
+              this.sfx.play('move');
+            }
+          };
+          if (cMode === CONTROL_MODES.PAIRS_CONTROLLER) {
+            if (padEdge.has(ACTIONS.CONFIRM)) vote(padIdx * 2, true);
+            else if (padEdge.has(ACTIONS.BACK)) vote(padIdx * 2, false);
+            if (padEdge.has(ACTIONS.ACTION_X)) vote(padIdx * 2 + 1, true);
+            else if (padEdge.has(ACTIONS.HISTORY)) vote(padIdx * 2 + 1, false);
+          } else if (padEdge.has(ACTIONS.CONFIRM)) {
+            vote(padIdx, true);
           } else if (padEdge.has(ACTIONS.BACK)) {
-            seats.forEach((id) => {
-              const p = this.engine.state.players[id];
-              if (p && !p.isBot) this.engine.setQuickVote(id, false);
-            });
-            this.sfx.play('move');
+            vote(padIdx, false);
           }
         });
+        // Assentos sem controle: grade de reserva (foco + A alterna).
+        if (seatsWithPad < this.engine.state.players.length) {
+          this._moveGridFocus(pressed, this.engine.state.players.length);
+          if (pressed.has(ACTIONS.CONFIRM) && this.ui.boardFocus >= seatsWithPad) {
+            const p = this.engine.state.players[this.ui.boardFocus];
+            if (p && !p.isBot) {
+              this.engine.toggleQuickVote(p.id);
+              this.sfx.play('move');
+            }
+          }
+        }
       } else {
         this._moveGridFocus(pressed, this.engine.state.players.length);
         if (pressed.has(ACTIONS.CONFIRM)) {
@@ -5571,7 +6618,8 @@ class ResistanceApp {
       return;
     }
 
-    // Mode B: Secret pass-and-play vote
+    // Mode B: Secret pass-and-play vote, atrás de cortina como os outros
+    // segredos: passe o controle e segure (A) para abrir a escolha.
     const voter = this.engine.getCurrentSecretVoter();
     if (!voter) return;
     if (voter.isBot) {
@@ -5579,6 +6627,20 @@ class ResistanceApp {
       if (this.ui.botActionTimer <= 0) {
         this._submitSecretBallotWithFeedback(this.botAI.voteTeam(voter, this.engine.state));
         this.ui.botActionTimer = 0.25;
+      }
+      return;
+    }
+    if (this.ui.secretVoteVoterId !== voter.id) {
+      this.ui.secretVoteVoterId = voter.id;
+      this.ui.secretVoteCurtainOpen = false;
+      this.ui.secretVoteChoice = null;
+      this.input.resetConfirmHold();
+    }
+    if (!this.ui.secretVoteCurtainOpen) {
+      if (inState.confirmHoldSeconds >= 0.5) {
+        this.ui.secretVoteCurtainOpen = true;
+        this.input.resetConfirmHold();
+        this.sfx.play('flip');
       }
       return;
     }
@@ -5614,6 +6676,7 @@ class ResistanceApp {
       if (res.ok) {
         this.input.resetConfirmHold();
         this.sfx.play('curtain_closed');
+        this._saveCurrentMatchSnapshot();
       } else {
         this.sfx.play('move');
       }
@@ -5627,7 +6690,13 @@ class ResistanceApp {
     if (agent.isBot) {
       this.ui.botActionTimer -= step;
       if (this.ui.botActionTimer <= 0) {
-        const card = this.botAI.executeMission(agent, this.engine.state, this.ui.botPlannedSabotages);
+        const submittedSabotages = (this.engine.state.missionSubmissions || [])
+          .filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+        const card = this.botAI.executeMission(
+          agent,
+          this.engine.state,
+          Math.max(this.ui.botPlannedSabotages, submittedSabotages),
+        );
         if (card === MISSION_CARDS.SABOTAGE) this.ui.botPlannedSabotages += 1;
         this.engine.openMissionTerminal();
         this.engine.selectMissionCard(card);
@@ -5663,6 +6732,7 @@ class ResistanceApp {
         if (res.ok) {
           this.input.resetConfirmHold();
           this.sfx.play('curtain_closed');
+          this._saveCurrentMatchSnapshot();
         } else {
           this.sfx.play('move');
         }
@@ -5841,13 +6911,41 @@ class ResistanceApp {
 
 // === src/platform/switch-entry.js ===
 
+
 const SAVE_PATH = 'sdmc:/switch/the-resistance-save.json';
+const ERROR_LOG_PATH = 'sdmc:/switch/the-resistance-erro.log';
+const MAX_CONSECUTIVE_RENDER_ERRORS = 120;
 
 let isDocked = typeof screen !== 'undefined' && screen.mode === 'docked';
 if (typeof addEventListener === 'function') {
   addEventListener('screenmodechange', () => {
     isDocked = typeof screen !== 'undefined' && screen.mode === 'docked';
   });
+}
+
+// Caminho real do .nro aberto (o que o atalho/forwarder executa).
+// Switch.argv[0] no nx.js; null fora do Switch ou se não for .nro.
+function detectNroPath() {
+  try {
+    if (typeof Switch !== 'undefined' && Array.isArray(Switch.argv)) {
+      const argv0 = Switch.argv[0];
+      if (typeof argv0 === 'string' && /\.nro$/i.test(argv0)) {
+        return argv0;
+      }
+    }
+  } catch {
+    // Sem argv acessível: atualizador usa o caminho padrão.
+  }
+  return null;
+}
+
+function switchFsFn(names, label) {
+  if (typeof Switch !== 'undefined') {
+    for (const name of names) {
+      if (typeof Switch[name] === 'function') return Switch[name].bind(Switch);
+    }
+  }
+  throw new Error(`Switch.${label} indisponível neste ambiente.`);
 }
 
 const platform = {
@@ -5881,6 +6979,29 @@ const platform = {
     }
     Switch.writeFileSync(filePath, uint8Array);
   },
+  // --- Atualizador à prova de falha (temporário + backup + rename) ---
+  nroPath: detectNroPath(),
+  renameSync: (from, to) => {
+    switchFsFn(['renameSync', 'rename'], 'renameSync')(from, to);
+  },
+  removeSync: (filePath) => {
+    switchFsFn(['removeSync', 'unlinkSync', 'remove', 'unlink'], 'removeSync')(filePath);
+  },
+  // Retorna o tamanho em bytes, ou null se o arquivo não existe.
+  // Lança erro claro só se a API de filesystem estiver indisponível.
+  statSync: (filePath) => {
+    const statFn = switchFsFn(['statSync', 'stat'], 'statSync');
+    let info;
+    try {
+      info = statFn(filePath);
+    } catch {
+      return null;
+    }
+    if (info === null || info === undefined) return null;
+    if (typeof info === 'number') return info;
+    if (typeof info.size === 'number') return info.size;
+    return null;
+  },
   spriteBaseUrl: 'romfs:/sprites',
   embeddedSprites: null,
 };
@@ -5891,30 +7012,126 @@ app.init();
 
 if (typeof addEventListener === 'function') {
   addEventListener('touchstart', (e) => {
-    const touch = e.touches && e.touches[0];
-    if (!touch) return;
-    const cx = (touch.clientX / (screen.width || 1280)) * 1280;
-    const cy = (touch.clientY / (screen.height || 720)) * 720;
-    app.handlePointerTap(cx, cy);
+    try {
+      const touch = e.touches && e.touches[0];
+      if (!touch) return;
+      const cx = (touch.clientX / (screen.width || 1280)) * 1280;
+      const cy = (touch.clientY / (screen.height || 720)) * 720;
+      app.handlePointerTap(cx, cy);
+    } catch (err) {
+      logLoopErrorOnce('touch', err);
+    }
   });
 }
 
+// ---------------------------------------------------------------------------
+// Loop blindado: um erro em update/render NUNCA mata o jogo (antes, qualquer
+// exceção impedia o reagendamento do rAF e a tela congelava/fechava).
+// - try/catch separados em update e render; rAF sempre reagendado (finally).
+// - Após 120 erros de render seguidos (~2s), para de renderizar mas mantém
+//   update/input rodando (dá para sair pelo HOME sem travar o console).
+// - Log de erro limitado a UMA escrita no SD para diagnóstico.
+// ---------------------------------------------------------------------------
+let errorLogWritten = false;
+function logLoopErrorOnce(phase, err) {
+  if (errorLogWritten) return;
+  errorLogWritten = true;
+  try {
+    if (typeof Switch !== 'undefined' && Switch.writeFileSync) {
+      const detail = err && err.stack ? String(err.stack) : String(err);
+      Switch.writeFileSync(
+        ERROR_LOG_PATH,
+        `[the-resistance] erro em ${phase}\n${detail}\n`,
+      );
+    }
+  } catch {
+    // Log é best-effort: nunca pode derrubar o loop.
+  }
+}
+
 let lastTs = performance.now();
+let consecutiveRenderErrors = 0;
+let renderDisabled = false;
+// Teto de desenho de ~30 fps no Switch (decisão do dono, 26/12/2026):
+// é um jogo de tabuleiro com pouca animação; desenhar a 60 fps só saturava
+// o raster e travava o aparelho. O input/update continua a cada frame do
+// rAF (controle responsivo) e as animações continuam existindo — só são
+// desenhadas 30 vezes por segundo. Tolerância de 2ms para casar com o
+// vsync de 60 Hz (frames em 0/16,7/33,3ms) sem pular para 20 fps.
+const TARGET_RENDER_FPS = 30;
+const RENDER_INTERVAL_MS = 1000 / TARGET_RENDER_FPS;
+let lastRenderAt = -Infinity;
+
+// Array de pads reutilizado entre frames (sem Array.from/filter por frame).
+const padsBuffer = [];
+function readPads() {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) {
+      padsBuffer.length = 0;
+      return padsBuffer;
+    }
+    const raw = navigator.getGamepads();
+    if (!raw) {
+      padsBuffer.length = 0;
+      return padsBuffer;
+    }
+    padsBuffer.length = raw.length;
+    for (let i = 0; i < raw.length; i++) {
+      padsBuffer[i] = raw[i];
+    }
+    return padsBuffer;
+  } catch {
+    padsBuffer.length = 0;
+    return padsBuffer;
+  }
+}
+
+let cachedScreenW = 0;
+let cachedScreenH = 0;
+let cachedScaleX = 1;
+let cachedScaleY = 1;
 
 function loop(now) {
-  const dt = (now - lastTs) / 1000;
-  lastTs = now;
-  const pads = typeof navigator !== 'undefined' && navigator.getGamepads
-    ? Array.from(navigator.getGamepads())
-    : [];
-  app.update(dt, pads);
-  const sx = (screen.width || 1280) / 1280;
-  const sy = (screen.height || 720) / 720;
-  ctx.save();
-  ctx.scale(sx, sy);
-  app.render(ctx);
-  ctx.restore();
-  requestAnimationFrame(loop);
+  try {
+    const rawDt = (now - lastTs) / 1000;
+    lastTs = now;
+    const dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.1) : 0.016;
+    try {
+      app.update(dt, readPads());
+    } catch (err) {
+      logLoopErrorOnce('update', err);
+    }
+
+    if (!renderDisabled && now - lastRenderAt >= RENDER_INTERVAL_MS - 2) {
+      lastRenderAt = now;
+      const screenW = screen.width || 1280;
+      const screenH = screen.height || 720;
+      if (screenW !== cachedScreenW || screenH !== cachedScreenH) {
+        cachedScreenW = screenW;
+        cachedScreenH = screenH;
+        cachedScaleX = screenW / 1280;
+        cachedScaleY = screenH / 720;
+      }
+      try {
+        ctx.save();
+        try {
+          ctx.scale(cachedScaleX, cachedScaleY);
+          app.render(ctx);
+        } finally {
+          ctx.restore();
+        }
+        consecutiveRenderErrors = 0;
+      } catch (err) {
+        consecutiveRenderErrors++;
+        logLoopErrorOnce('render', err);
+        if (consecutiveRenderErrors >= MAX_CONSECUTIVE_RENDER_ERRORS) {
+          renderDisabled = true;
+        }
+      }
+    }
+  } finally {
+    requestAnimationFrame(loop);
+  }
 }
 
 requestAnimationFrame(loop);

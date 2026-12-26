@@ -1,6 +1,6 @@
 {
   "name": "the-resistance-switch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The Resistance — Edição Nintendo Switch OLED & Preview Web Offline",
   "type": "module",
   "author": "Resistance Party",
@@ -8,9 +8,9 @@
   "nacp": {
     "title": "The Resistance",
     "author": "Resistance Party",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
-  "releaseNotes": "v1.0.0: 5-10 jogadores, Modo Clássico & Completo, até 8 controles, Pausa com Auto-Save e Atualização por Wi-Fi.",
+  "releaseNotes": "v1.1.0: Correções de desempenho/estabilidade no Switch, atualizador pelo GitHub com backup, voto secreto com cortina e correções de regras/multi-controle",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "sprites": "python3 scripts/generate-sprites.py",

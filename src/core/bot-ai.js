@@ -53,6 +53,19 @@ export class BotAI {
       }
     }
 
+    // Conhecimento de papel NÃO decai: missão de sucesso com um espião
+    // conhecido na equipe não pode "limpar" quem o Comandante já identificou
+    // (nem um aliado que o espião conhece). Reaplica o piso após o histórico.
+    if (botPlayer.role === ROLES.COMMANDER) {
+      for (const known of knowledge.knownPlayers) {
+        scores.set(known.id, Math.max(scores.get(known.id) ?? 0, 0.98));
+      }
+    } else if (botPlayer.faction === FACTIONS.SPY) {
+      for (const known of knowledge.knownPlayers) {
+        scores.set(known.id, Math.max(scores.get(known.id) ?? 0, 0.95));
+      }
+    }
+
     return scores;
   }
 
@@ -61,16 +74,35 @@ export class BotAI {
     const scores = this.computeSuspicionScores(botPlayer, gameState);
 
     if (botPlayer.faction === FACTIONS.SPY) {
+      const { failsRequired } = getMissionConfig(gameState.players.length, gameState.missionIndex);
       const knowledge = computeRoleKnowledge(botPlayer, gameState.players);
       const knownAllies = new Set(knowledge.knownPlayers.map((k) => k.id));
       const picked = [botPlayer.id];
+
+      // Missão 4 com 7+ jogadores exige 2 sabotagens: sozinho o líder
+      // espião NUNCA derruba a missão, então ele leva um aliado conhecido
+      // na maioria das vezes (não sempre, para não virar padrão óbvio).
+      // Espião Cego não conhece aliados, então não tem quem levar.
+      if (failsRequired > 1 && knownAllies.size > 0 && teamSize > 1 && this._rng() < 0.9) {
+        const ally = [...knownAllies]
+          .map((id) => ({ id, jitter: this._rng() }))
+          .sort((a, b) => a.jitter - b.jitter)[0];
+        picked.push(ally.id);
+      }
+
       const others = gameState.players
-        .filter((p) => p.id !== botPlayer.id)
-        .map((p) => ({
-          id: p.id,
-          // Prefer low-suspicion resistance teammates so the team passes vote, plus at most 1 ally when 2 fails needed
-          weight: (knownAllies.has(p.id) ? 0.65 : 0.2) + (scores.get(p.id) ?? 0.25) * 0.4 + this._rng() * 0.25,
-        }))
+        .filter((p) => p.id !== botPlayer.id && !picked.includes(p.id))
+        .map((p) => {
+          const isAlly = knownAllies.has(p.id);
+          // Para aliado, a suspeita "interna" (0.95) não é a suspeita da
+          // mesa; usa a base pública para ele poder entrar às vezes também
+          // nas missões de 1 sabotagem, sem lotar a equipe de espiões.
+          const publicSuspicion = isAlly ? 0.25 : (scores.get(p.id) ?? 0.25);
+          return {
+            id: p.id,
+            weight: (isAlly ? 0.45 : 0.2) + publicSuspicion * 0.4 + this._rng() * 0.25,
+          };
+        })
         .sort((a, b) => a.weight - b.weight);
 
       for (const item of others) {
@@ -105,8 +137,16 @@ export class BotAI {
       if (isLastChance) return false; // Try to force 5th consecutive rejection win!
       const knowledge = computeRoleKnowledge(botPlayer, gameState.players);
       const spyTeamIds = new Set([botPlayer.id, ...knowledge.knownPlayers.map((k) => k.id)]);
-      const hasSpyOnTeam = team.some((id) => spyTeamIds.has(id));
-      if (hasSpyOnTeam) return true;
+      const knownSpiesOnTeam = team.filter((id) => spyTeamIds.has(id)).length;
+      if (knownSpiesOnTeam > 0) {
+        // Missão que exige 2 sabotagens com só 1 espião conhecido na equipe
+        // não cai: o espião costuma rejeitar para tentar uma equipe melhor.
+        const { failsRequired } = getMissionConfig(gameState.players.length, gameState.missionIndex);
+        if (failsRequired > 1 && knownSpiesOnTeam < failsRequired) {
+          return this._rng() < 0.3;
+        }
+        return true;
+      }
       // Occasional bluff approval on Mission 1
       return gameState.missionIndex === 0 && this._rng() < 0.35;
     }
@@ -129,15 +169,53 @@ export class BotAI {
     return maxSuspicion < 0.55;
   }
 
-  executeMission(botPlayer, gameState, alreadyPlannedSabotages = 0) {
+  // Assinaturas aceitas (compatível com a chamada antiga do app):
+  //   executeMission(bot, state, alreadyPlannedSabotages)
+  //   executeMission(bot, state, { alreadyPlannedSabotages, missionSubmissions })
+  //   executeMission(bot, state, alreadyPlannedSabotages, { missionSubmissions })
+  //   executeMission(bot, state, alreadyPlannedSabotages, { submittedSabotages })
+  // missionSubmissions = cartas já submetidas nesta missão (humanos + bots);
+  // submittedSabotages = quantas sabotagens já foram submetidas. Sem contexto
+  // explícito, lê gameState.missionSubmissions durante MISSION_EXECUTION.
+  // Sabotagens já submetidas por HUMANOS contam: se um humano espião já
+  // sabotou o suficiente, o bot joga Sucesso em vez de se entregar à toa.
+  executeMission(botPlayer, gameState, alreadyPlannedSabotages = 0, context = null) {
     if (botPlayer.faction === FACTIONS.RESISTANCE) {
       return MISSION_CARDS.SUCCESS;
     }
 
     const { failsRequired } = getMissionConfig(gameState.players.length, gameState.missionIndex);
 
-    // If another spy already covered the required sabotages, play Success to avoid revealing both spies
-    if (alreadyPlannedSabotages >= failsRequired) {
+    let planned = 0;
+    let submitted = null;
+    const readContext = (ctx) => {
+      if (!ctx || typeof ctx !== 'object') return;
+      if (Number.isFinite(ctx.alreadyPlannedSabotages)) {
+        planned = Math.max(planned, ctx.alreadyPlannedSabotages);
+      }
+      if (Array.isArray(ctx.missionSubmissions)) {
+        submitted = ctx.missionSubmissions.filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+      } else if (Number.isFinite(ctx.submittedSabotages)) {
+        submitted = ctx.submittedSabotages;
+      }
+    };
+    if (typeof alreadyPlannedSabotages === 'number' && Number.isFinite(alreadyPlannedSabotages)) {
+      planned = alreadyPlannedSabotages;
+    } else {
+      readContext(alreadyPlannedSabotages);
+    }
+    readContext(context);
+    if (submitted === null && gameState.phase === 'MISSION_EXECUTION'
+      && Array.isArray(gameState.missionSubmissions)) {
+      submitted = gameState.missionSubmissions
+        .filter((c) => c === MISSION_CARDS.SABOTAGE).length;
+    }
+    // planned (bots) e submitted (humanos+bots) se sobrepõem: usa o maior,
+    // nunca a soma, para não contar a mesma sabotagem duas vezes.
+    const coveredSabotages = Math.max(planned, submitted ?? 0);
+
+    // If the required sabotages are already covered, play Success to avoid revealing extra spies
+    if (coveredSabotages >= failsRequired) {
       return MISSION_CARDS.SUCCESS;
     }
 
@@ -153,8 +231,12 @@ export class BotAI {
     const resistancePlayers = gameState.players.filter((p) => p.faction === FACTIONS.RESISTANCE);
     if (resistancePlayers.length === 0) return 0;
 
-    // Score which Resistance player most consistently rejected Spy-tainted teams
-    const spyIds = new Set(gameState.players.filter((p) => p.faction === FACTIONS.SPY).map((p) => p.id));
+    // Score which Resistance player most consistently rejected Spy-tainted teams.
+    // Só contam os espiões que o Assassino CONHECE (ele mesmo + aliados da
+    // revelação): o Espião Cego é desconhecido para ele, então rejeitar uma
+    // equipe que só tinha o Cego não é sinal de Comandante.
+    const knowledge = computeRoleKnowledge(botPlayer, gameState.players);
+    const spyIds = new Set([botPlayer.id, ...knowledge.knownPlayers.map((k) => k.id)]);
     const signal = new Map();
     for (const p of resistancePlayers) signal.set(p.id, this._rng() * 0.2);
 

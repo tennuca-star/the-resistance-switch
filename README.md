@@ -6,8 +6,8 @@ Jogo de dedução social **The Resistance** (5 a 10 jogadores) feito para jogar 
 - Elenco fixo da família (18 primos) + Bots (CPU) opcionais
 - Funciona com **1 controle** (pass-and-play) ou **até 8 controles** votando ao mesmo tempo
 - **Pausa com Auto-Save** (pode fechar o jogo e continuar depois)
-- **Atualização por Wi-Fi** do PC direto para o Switch, dentro do próprio jogo
-- 60 FPS, Canvas 2D 1280×720, sons sintetizados, sem internet
+- **Atualização dentro do jogo**: um botão baixa a versão nova do GitHub pelo Wi-Fi (com backup automático); PC vira Plano B
+- 30 FPS no Switch (controle responsivo, animações mantidas), Canvas 2D 1280×720, sons sintetizados, sem internet
 
 ---
 
@@ -33,7 +33,7 @@ npm install
 npm test                 # roda todos os testes automáticos
 npm run build:web        # gera dist/the-resistance-offline.html (abra com duplo clique)
 npm run release:switch   # gera the-resistance-switch.nro (sprites + bundle + .nro FAT)
-npm run update-server    # serve o .nro pelo Wi-Fi para a aba ATUALIZAÇÕES do Switch
+npm run update-server    # Plano B: serve o .nro pelo Wi-Fi para a aba ATUALIZAÇÕES do Switch
 ```
 
 No Windows também dá para usar os atalhos com duplo clique:

@@ -16,39 +16,79 @@ export const SPRITE_KEYS = Object.freeze([
 export class SpriteBank {
   constructor() {
     this._images = new Map();
+    this._loading = new Set();
   }
 
   loadAll(baseUrl = '', dataUrlMap = null) {
     if (typeof globalThis.Image === 'undefined') return;
+    const queue = [];
     for (const key of SPRITE_KEYS) {
+      if (this._images.has(key) || this._loading.has(key)) continue;
       const src = dataUrlMap && dataUrlMap[key]
         ? dataUrlMap[key]
         : baseUrl
           ? `${baseUrl.replace(/\/$/, '')}/${key}.png`
           : null;
       if (!src) continue;
-      try {
-        const img = new globalThis.Image();
-        img.onload = () => {
-          this._images.set(key, img);
-        };
-        img.onerror = () => {
-          // Vector fallback stays active seamlessly.
-        };
-        img.src = src;
-      } catch {
-        // Ignore and keep vector fallback.
-      }
+      queue.push({ key, src });
     }
+
+    // Escalonado: no máximo 2 decodes por vez (disparar os 12 de uma vez
+    // engasga o boot no Switch). Cada onload/onerror libera o próximo;
+    // o fallback vetorial cobre os sprites que ainda não chegaram.
+    const MAX_PARALLEL_LOADS = 2;
+    let inFlight = 0;
+    const pump = () => {
+      while (inFlight < MAX_PARALLEL_LOADS && queue.length > 0) {
+        const { key, src } = queue.shift();
+        this._loading.add(key);
+        inFlight++;
+        let settled = false;
+        let timer = null;
+        const settle = () => {
+          if (settled) return;
+          settled = true;
+          if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer);
+          this._loading.delete(key);
+          inFlight--;
+          pump();
+        };
+        try {
+          const img = new globalThis.Image();
+          img.onload = () => {
+            this._images.set(key, img);
+            settle();
+          };
+          img.onerror = () => {
+            // Vector fallback stays active seamlessly.
+            settle();
+          };
+          // Se um decode travar sem onload/onerror, não segura a fila:
+          // libera a vaga (a imagem ainda pode chegar depois via onload).
+          if (typeof setTimeout === 'function') {
+            timer = setTimeout(settle, 4000);
+          }
+          img.src = src;
+        } catch {
+          settle();
+        }
+      }
+    };
+    pump();
   }
 
   draw(ctx, key, x, y, size) {
+    // Coordenadas/tamanho inteiros: evita resampling fracionário a cada
+    // frame (ex.: sprites com "bob" senoidal na tela de título).
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    const isize = Math.max(1, Math.round(size));
     const img = this._images.get(key);
     if (img && img.width > 0) {
-      ctx.drawImage(img, x, y, size, size);
+      ctx.drawImage(img, ix, iy, isize, isize);
       return;
     }
-    this._drawVectorFallback(ctx, key, x + size / 2, y + size / 2, size * 0.44);
+    this._drawVectorFallback(ctx, key, ix + isize / 2, iy + isize / 2, isize * 0.44);
   }
 
   _drawVectorFallback(ctx, key, cx, cy, r) {

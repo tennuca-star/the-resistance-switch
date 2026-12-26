@@ -1,5 +1,5 @@
 import { THEME, font, displayFont } from '../theme.js';
-import { drawRoundedRect, drawControlBar, drawVirtualKeyboard } from '../ui-components.js';
+import { drawRoundedRect, drawControlBar, drawVirtualKeyboard, drawFocusGlowRect } from '../ui-components.js';
 import { MODES, MISSION_TABLE, ROLE_META, ROLES } from '../../core/rules.js';
 import { VOTE_MODES, REVEAL_MODES, CONTROL_MODES } from '../../core/game-engine.js';
 
@@ -23,7 +23,7 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
 
   ctx.fillStyle = THEME.COLORS.commander;
   ctx.font = displayFont(19, '700');
-  ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  60 FPS', cx, 312);
+  ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  30 FPS', cx, 312);
 
   const buttons = [];
   if (ui.hasSavedMatch) {
@@ -37,7 +37,7 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
   buttons.push(
     { id: 'play', label: 'NOVA PARTIDA', sub: 'Elenco da Família • Modo Clássico & Completo (Papéis Especiais)', color: THEME.COLORS.resistance },
     { id: 'rules', label: 'REGRAS E CONFIGURAÇÕES', sub: 'Guia rápido, controles (até 8 Joy-Cons), áudio e gráficos', color: '#334155' },
-    { id: 'updates', label: `ATUALIZAÇÕES (PC -> SWITCH)  •  v${ui.appVersion || '1.0.0'}`, sub: 'Baixe novas versões e temas direto do seu computador pelo Wi-Fi', color: '#0E7490' },
+    { id: 'updates', label: `ATUALIZAÇÕES  •  v${ui.appVersion || '1.0.0'}`, sub: 'Baixe a versão nova direto do GitHub pelo Wi-Fi, sem PC ligado', color: '#0E7490' },
   );
 
   const bh = buttons.length >= 4 ? 66 : 78;
@@ -50,10 +50,8 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
     const bx = cx - bw / 2;
     const by = startY + idx * (bh + gap);
 
-    ctx.save();
     if (focused) {
-      ctx.shadowColor = THEME.COLORS.focusGlow;
-      ctx.shadowBlur = 18;
+      drawFocusGlowRect(ctx, bx, by, bw, bh, 14, 12);
     }
     drawRoundedRect(
       ctx,
@@ -66,7 +64,6 @@ export function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
       focused ? THEME.COLORS.focus : btn.color,
       focused ? 3.5 : 2,
     );
-    ctx.restore();
 
     ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
     ctx.font = displayFont(buttons.length >= 4 ? 21 : 24, '900');
@@ -409,9 +406,9 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
       sub: 'Use ◄/► para ajustar o volume (0%, 40%, 70%, 100%) e (A) para alternar a vibração.',
     },
     {
-      label: 'GRÁFICOS (60 FPS SWITCH 1 & OLED)',
+      label: 'GRÁFICOS (30 FPS NO SWITCH)',
       value: cfg.graphicsQuality === 'HIGH' ? 'ALTO (BRILHOS + PARTÍCULAS)' : 'DESEMPENHO (ULTRA LEVE)',
-      sub: 'Ambos rodam a 60 fps cravados; modo Desempenho desliga brilhos extras no Switch V1/Applet.',
+      sub: 'Desenho limitado a 30 fps no Switch para não travar; modo Desempenho desliga brilhos extras.',
     },
   ];
 

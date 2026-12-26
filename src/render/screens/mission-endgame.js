@@ -6,6 +6,7 @@ import {
   drawControlBar,
   drawHoldRing,
   drawRoundedRect,
+  drawFocusGlowRect,
 } from '../ui-components.js';
 import { FACTIONS, ROLES, ROLE_META } from '../../core/rules.js';
 import { MISSION_CARDS } from '../../core/game-engine.js';
@@ -90,10 +91,8 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
     const isSelected = turn.selectedCard === cardType;
     const isConfirming = isSelected && turn.awaitingConfirm;
 
-    ctx.save();
     if (isSelected) {
-      ctx.shadowColor = THEME.COLORS.focusGlow;
-      ctx.shadowBlur = 24;
+      drawFocusGlowRect(ctx, cardX, cardY, cw, ch, 20, 16);
     }
     drawRoundedRect(
       ctx,
@@ -106,7 +105,6 @@ export function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites,
       isSelected ? THEME.COLORS.focus : isSuccess ? THEME.COLORS.resistance : THEME.COLORS.spy,
       isSelected ? 5 : 2.5,
     );
-    ctx.restore();
 
     sprites.draw(ctx, isSuccess ? 'card_success' : 'card_sabotage', cardX + cw / 2 - 64, cardY + 34, 128);
 

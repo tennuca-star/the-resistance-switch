@@ -106,17 +106,32 @@ export class SoundFX {
     this.rumbleEnabled = Boolean(flag);
   }
 
-  unlock() {
-    if (this._ctx) {
-      if (this._ctx.state === 'suspended' && typeof this._ctx.resume === 'function') {
-        this._ctx.resume().catch(() => {});
-      }
-      return;
-    }
-    const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AudioCtx) return;
+  // resume() pode não retornar Promise (nx.js) ou até lançar: nunca
+  // assume .catch nem deixa exceção escapar.
+  _resumeCtx() {
     try {
+      if (this._ctx && this._ctx.state === 'suspended' && typeof this._ctx.resume === 'function') {
+        const result = this._ctx.resume();
+        if (result && typeof result.catch === 'function') {
+          result.catch(() => {});
+        }
+      }
+    } catch {
+      // Áudio é opcional: segue mudo sem quebrar o jogo.
+    }
+  }
+
+  unlock() {
+    // Idempotente e sem throw: pode ser chamado a cada input.
+    try {
+      if (this._ctx) {
+        this._resumeCtx();
+        return;
+      }
+      const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AudioCtx) return;
       this._ctx = new AudioCtx();
+      this._resumeCtx();
     } catch {
       this._ctx = null;
     }
@@ -141,15 +156,25 @@ export class SoundFX {
     if (!this._ctx) this.unlock();
     const buffer = this._getBuffer(name);
     if (!buffer || !this._ctx) return;
+    let src = null;
+    let gain = null;
     try {
-      const src = this._ctx.createBufferSource();
-      const gain = this._ctx.createGain();
+      src = this._ctx.createBufferSource();
+      gain = this._ctx.createGain();
       gain.gain.value = this.volume;
       src.buffer = buffer;
       src.connect(gain);
       gain.connect(this._ctx.destination);
+      // Desconecta os nós ao terminar para não acumular grafo de áudio.
+      src.onended = () => {
+        try { src.disconnect(); } catch { /* já desconectado */ }
+        try { gain.disconnect(); } catch { /* já desconectado */ }
+        src.onended = null;
+      };
       src.start(0);
     } catch {
+      try { if (src) src.disconnect(); } catch { /* ignora */ }
+      try { if (gain) gain.disconnect(); } catch { /* ignora */ }
       // Graceful silent fallback if audio output is restricted.
     }
   }
@@ -160,11 +185,14 @@ export class SoundFX {
       const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
       for (const pad of pads || []) {
         if (pad && pad.vibrationActuator && typeof pad.vibrationActuator.playEffect === 'function') {
-          pad.vibrationActuator.playEffect('dual-rumble', {
+          const result = pad.vibrationActuator.playEffect('dual-rumble', {
             duration: ms,
             strongMagnitude: 0.35,
             weakMagnitude: 0.25,
-          }).catch(() => {});
+          });
+          if (result && typeof result.catch === 'function') {
+            result.catch(() => {});
+          }
           break;
         }
       }

@@ -41,7 +41,68 @@ export function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = n
   }
 }
 
-export function drawBackground(ctx, animator, highQuality = true) {
+// ---------------------------------------------------------------------------
+// Performance (Switch/nx.js): caches de gradiente e do fundo estático.
+// Gradientes são reutilizados por chave (geometria + cores); o fundo é
+// pré-renderizado 1x num canvas offscreen e por frame vira só drawImage.
+// ---------------------------------------------------------------------------
+const gradientObjectCache = new Map();
+
+const CARD_GRADIENT_STOPS = Object.freeze({
+  normal: Object.freeze([[0, THEME.COLORS.cardBgTop], [1, THEME.COLORS.cardBg]]),
+  focused: Object.freeze([[0, '#1D2C46'], [1, '#121B2E']]),
+  spy: Object.freeze([[0, '#4A101B'], [1, '#29070E']]),
+  resistance: Object.freeze([[0, '#0E3556'], [1, '#061B2E']]),
+});
+
+function cachedLinearGradient(ctx, key, x0, y0, x1, y1, stops) {
+  const hit = gradientObjectCache.get(key);
+  if (hit && hit.owner === ctx) return hit.gradient;
+  const gradient = ctx.createLinearGradient(x0, y0, x1, y1);
+  for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+  if (gradientObjectCache.size >= 64) gradientObjectCache.clear();
+  gradientObjectCache.set(key, { owner: ctx, gradient });
+  return gradient;
+}
+
+// Glow de foco SEM blur de sombra (caríssimo no nx.js): retângulos
+// arredondados alfa empilhados, visual equivalente ao brilho aprovado.
+const FOCUS_GLOW_FILLS = Object.freeze([
+  'rgba(250, 204, 21, 0.05)',
+  'rgba(250, 204, 21, 0.09)',
+  'rgba(250, 204, 21, 0.15)',
+]);
+
+export function drawFocusGlowRect(ctx, x, y, w, h, r = 14, spread = 12) {
+  for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
+    const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
+    drawRoundedRect(
+      ctx,
+      x - pad,
+      y - pad,
+      w + pad * 2,
+      h + pad * 2,
+      r + pad,
+      FOCUS_GLOW_FILLS[i],
+      null,
+      0,
+    );
+  }
+}
+
+export function drawFocusGlowCircle(ctx, cx, cy, radius, spread = 10) {
+  for (let i = 0; i < FOCUS_GLOW_FILLS.length; i++) {
+    const pad = spread - (spread / FOCUS_GLOW_FILLS.length) * i;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + pad, 0, Math.PI * 2);
+    ctx.fillStyle = FOCUS_GLOW_FILLS[i];
+    ctx.fill();
+  }
+}
+
+// Parte ESTÁTICA do fundo (gradientes + faixa diagonal). Os dots animados
+// ficam fora daqui e são desenhados por frame sobre o bitmap em cache.
+function paintStaticBackground(ctx, highQuality) {
   // Rich midnight obsidian gradient (no generic wireframe grid)
   const bgGrad = ctx.createLinearGradient(0, 0, 0, THEME.HEIGHT);
   bgGrad.addColorStop(0, '#070B14');
@@ -50,7 +111,6 @@ export function drawBackground(ctx, animator, highQuality = true) {
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  ctx.save();
   // Subtle stage atmospheric lighting (Resistance Cyan Left / Spy Crimson Right)
   const gLeft = ctx.createRadialGradient(160, 110, 20, 160, 110, 420);
   gLeft.addColorStop(0, 'rgba(14, 165, 233, 0.13)');
@@ -74,17 +134,79 @@ export function drawBackground(ctx, animator, highQuality = true) {
     ctx.lineTo(240, THEME.HEIGHT);
     ctx.closePath();
     ctx.fill();
+  }
+}
 
-    if (animator && animator.ambientDots) {
-      for (const dot of animator.ambientDots) {
-        ctx.fillStyle = dot.color;
-        ctx.beginPath();
-        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-        ctx.fill();
+const backgroundBitmapCache = new Map();
+
+export function clearBackgroundCache() {
+  backgroundBitmapCache.clear();
+}
+
+function createOffscreenCanvas(width, height) {
+  try {
+    if (typeof OffscreenCanvas !== 'undefined') {
+      return new OffscreenCanvas(width, height);
+    }
+  } catch {
+    // Cai para a próxima opção.
+  }
+  try {
+    if (typeof document !== 'undefined' && document.createElement) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      return canvas;
+    }
+  } catch {
+    // Sem canvas offscreen: desenha direto, como antes.
+  }
+  return null;
+}
+
+export function drawBackground(ctx, animator, highQuality = true) {
+  const cacheKey = `${THEME.WIDTH}x${THEME.HEIGHT}|${highQuality ? 'hq' : 'lq'}`;
+  let bitmap = backgroundBitmapCache.get(cacheKey);
+  if (bitmap === undefined) {
+    bitmap = null;
+    const offscreen = createOffscreenCanvas(THEME.WIDTH, THEME.HEIGHT);
+    if (offscreen && typeof offscreen.getContext === 'function') {
+      try {
+        const offCtx = offscreen.getContext('2d');
+        if (offCtx) {
+          paintStaticBackground(offCtx, highQuality);
+          bitmap = offscreen;
+        }
+      } catch {
+        bitmap = null;
       }
     }
+    // Guarda até o null: se não há offscreen, não tenta criar de novo
+    // a cada frame. clearBackgroundCache() força nova tentativa.
+    backgroundBitmapCache.set(cacheKey, bitmap);
   }
-  ctx.restore();
+
+  if (bitmap) {
+    try {
+      ctx.drawImage(bitmap, 0, 0);
+    } catch {
+      // Plataforma aceitou criar o offscreen mas não desenhar dele:
+      // invalida o cache e volta ao desenho direto, sem quebrar o frame.
+      backgroundBitmapCache.set(cacheKey, null);
+      paintStaticBackground(ctx, highQuality);
+    }
+  } else {
+    paintStaticBackground(ctx, highQuality);
+  }
+
+  if (highQuality && animator && animator.ambientDots) {
+    for (const dot of animator.ambientDots) {
+      ctx.fillStyle = dot.color;
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 export function computePlayerGridLayout(playerCount) {
@@ -129,9 +251,10 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const y = safe.top;
   const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
 
-  const headerGrad = ctx.createLinearGradient(0, y, 0, y + h);
-  headerGrad.addColorStop(0, '#101828');
-  headerGrad.addColorStop(1, '#0A0F1A');
+  const headerGrad = cachedLinearGradient(ctx, `hud|${y}|${h}`, 0, y, 0, y + h, [
+    [0, '#101828'],
+    [1, '#0A0F1A'],
+  ]);
   drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, headerGrad, THEME.COLORS.cardBorder, 2);
 
   // Subtle top highlight rim
@@ -197,10 +320,8 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
       stroke = THEME.COLORS.focus;
     }
 
-    ctx.save();
     if (isCurrent) {
-      ctx.shadowColor = THEME.COLORS.focus;
-      ctx.shadowBlur = 14;
+      drawFocusGlowCircle(ctx, mx, medY, rad, 10);
     }
     ctx.beginPath();
     ctx.arc(mx, medY, rad, 0, Math.PI * 2);
@@ -209,7 +330,6 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.lineWidth = isCurrent ? 3.5 : 2.5;
     ctx.strokeStyle = stroke;
     ctx.stroke();
-    ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = displayFont(22, '900');
@@ -296,18 +416,24 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
 
   if (!targetable) ctx.globalAlpha = 0.42;
 
-  // Elevated layered card fill
-  const cardGrad = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
+  // Elevated layered card fill (gradiente em cache por y/h/variante:
+  // os 10 cards da grade reutilizam os mesmos objetos entre frames)
+  let cardVariant = 'normal';
   if (revealRole && player.role && ROLE_META[player.role]) {
-    cardGrad.addColorStop(0, player.faction === FACTIONS.SPY ? '#4A101B' : '#0E3556');
-    cardGrad.addColorStop(1, player.faction === FACTIONS.SPY ? '#29070E' : '#061B2E');
+    cardVariant = player.faction === FACTIONS.SPY ? 'spy' : 'resistance';
   } else if (focused) {
-    cardGrad.addColorStop(0, '#1D2C46');
-    cardGrad.addColorStop(1, '#121B2E');
-  } else {
-    cardGrad.addColorStop(0, THEME.COLORS.cardBgTop);
-    cardGrad.addColorStop(1, THEME.COLORS.cardBg);
+    cardVariant = 'focused';
   }
+  const cardStops = CARD_GRADIENT_STOPS[cardVariant];
+  const cardGrad = cachedLinearGradient(
+    ctx,
+    `card|${rect.y}|${rect.h}|${cardVariant}`,
+    0,
+    rect.y,
+    0,
+    rect.y + rect.h,
+    cardStops,
+  );
 
   let stroke = focused ? THEME.COLORS.focus : selected ? THEME.COLORS.resistance : isLeader ? 'rgba(250, 204, 21, 0.55)' : THEME.COLORS.cardBorder;
   let lw = focused ? 3.5 : selected ? 3 : isLeader ? 2.5 : 1.5;
@@ -324,11 +450,9 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
   }
 
   if (focused && highQuality) {
-    ctx.shadowColor = THEME.COLORS.focusGlow;
-    ctx.shadowBlur = 18;
+    drawFocusGlowRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, 12);
   }
   drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, cardGrad, stroke, lw);
-  ctx.shadowBlur = 0;
 
   // Radiant golden top bar when this player is the Leader nominating
   if (isLeader) {
@@ -478,9 +602,10 @@ export function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
   const barH = 54;
-  const grad = ctx.createLinearGradient(0, barY, 0, barY + barH);
-  grad.addColorStop(0, '#101828');
-  grad.addColorStop(1, '#080C15');
+  const grad = cachedLinearGradient(ctx, `bar|${barY}|${barH}`, 0, barY, 0, barY + barH, [
+    [0, '#101828'],
+    [1, '#080C15'],
+  ]);
   drawRoundedRect(ctx, safe.left, barY, safe.width, barH, 14, grad, THEME.COLORS.cardBorder, 2);
 
   ctx.fillStyle = THEME.COLORS.cardRim;
@@ -517,7 +642,7 @@ export function drawControlBar(ctx, hints = []) {
     ctx.textAlign = 'left';
     ctx.fillText(item.label, cursorX, cy + 0.5);
 
-    const textW = ctx.measureText(item.label).width || item.label.length * 8;
+    const textW = ((ctx.measureText(item.label) || {}).width || item.label.length * 8);
     cursorX += textW + 20;
   }
 }

@@ -92,14 +92,25 @@ test('updater normalizes PC IP, compares semver, checks manifest, and verifies N
   validBuf[18] = 0x4f; // 'O'
   validBuf[19] = 0x30; // '0'
   let writtenBytes = 0;
+  const sdFiles = new Map([['sdmc:/switch/the-resistance-switch.nro', new Uint8Array(32)]]);
   const goodInstall = await downloadAndInstallUpdate({
     serverUrl: 'http://192.168.1.25:8787',
     manifest: mockManifest,
     fetchImpl: async () => ({ ok: true, arrayBuffer: async () => validBuf.buffer }),
-    writeBinary: (_path, bytes) => { writtenBytes = bytes.byteLength; },
+    writeBinary: (path, bytes) => { writtenBytes = bytes.byteLength; sdFiles.set(path, bytes); },
+    renameSync: (from, to) => {
+      if (!sdFiles.has(from)) throw new Error('ENOENT');
+      sdFiles.set(to, sdFiles.get(from));
+      sdFiles.delete(from);
+    },
+    removeSync: (path) => {
+      if (!sdFiles.delete(path)) throw new Error('ENOENT');
+    },
   });
   assert.equal(goodInstall.ok, true);
   assert.equal(writtenBytes, 64);
+  assert.equal(sdFiles.get('sdmc:/switch/the-resistance-switch.nro').byteLength, 64);
+  assert.ok(sdFiles.has('sdmc:/switch/the-resistance-switch-backup.nro'), 'backup da versão anterior');
 });
 
 test('8 connected Switch controllers cast simultaneous individual votes in MULTI_CONTROLLER mode', () => {

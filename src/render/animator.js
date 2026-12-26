@@ -19,6 +19,7 @@ export class Animator {
     this.particles = [];
     this.rings = [];
     this.focusSpring = { active: false, x: 0, y: 0, w: 0, h: 0 };
+    this._shakeOffset = { x: 0, y: 0 };
     this.ambientDots = Array.from({ length: 20 }, (_, i) => ({
       x: ((i * 211) % 1280),
       y: ((i * 137) % 720),
@@ -91,13 +92,17 @@ export class Animator {
   }
 
   getShakeOffset() {
-    if (this.shakeTimer <= 0) return { x: 0, y: 0 };
+    // Objeto reutilizado (lido na hora por quem chama): zero alocação/frame.
+    if (this.shakeTimer <= 0) {
+      this._shakeOffset.x = 0;
+      this._shakeOffset.y = 0;
+      return this._shakeOffset;
+    }
     const ratio = this.shakeTimer / this.shakeDuration;
     const amp = this.shakeIntensity * ratio;
-    return {
-      x: Math.sin(this.time * 75) * amp,
-      y: Math.cos(this.time * 63) * amp * 0.7,
-    };
+    this._shakeOffset.x = Math.sin(this.time * 75) * amp;
+    this._shakeOffset.y = Math.cos(this.time * 63) * amp * 0.7;
+    return this._shakeOffset;
   }
 
   spawnVictoryBurst(primaryColor = '#0EA5E9') {
@@ -121,17 +126,18 @@ export class Animator {
   }
 
   renderParticles(ctx) {
+    // Anéis não mexem na transform: sem save/restore por anel, só
+    // restaura o globalAlpha no fim.
     for (const ring of this.rings) {
       const t = easeOutCubic(ring.age / ring.duration);
-      ctx.save();
       ctx.globalAlpha = Math.max(0, (1 - t) * 0.65);
       ctx.strokeStyle = ring.color;
       ctx.lineWidth = Math.max(1.5, 5 * (1 - t));
       ctx.beginPath();
       ctx.arc(ring.x, ring.y, 18 + ring.maxRadius * t, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
     }
+    if (this.rings.length > 0) ctx.globalAlpha = 1;
 
     for (const p of this.particles) {
       ctx.save();

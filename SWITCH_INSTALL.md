@@ -9,7 +9,7 @@ O executável **`the-resistance-switch.nro`** (modo **FAT**, 100% independente, 
    ```text
    sdmc:/switch/the-resistance-switch.nro
    ```
-3. No Nintendo Switch, segure o botão **`R`** ao abrir qualquer jogo instalado na Tela Inicial *(modo **Title Override** — libera memória completa e aceleração de vídeo para rodar liso a 60 FPS no Modo Portátil e na TV)*.
+3. No Nintendo Switch, segure o botão **`R`** ao abrir qualquer jogo instalado na Tela Inicial *(modo **Title Override** — libera memória completa e aceleração de vídeo para rodar liso a 30 FPS no Modo Portátil e na TV)*.
 4. No Homebrew Menu, escolha **The Resistance** e bom jogo!
 
 ### Dica para aparecer direto na Tela Inicial do Switch (Ícone no Menu HOME):
@@ -18,25 +18,24 @@ O executável **`the-resistance-switch.nro`** (modo **FAT**, 100% independente, 
 
 ---
 
-## 2. Atualizações pelo Wi-Fi (Computador → Nintendo Switch)
-Sempre que quiser adicionar um novo tema (ex.: Natal, Ano Novo), mudar cores, fontes ou regras:
+## 2. Atualizações dentro do jogo (GitHub, sem PC ligado)
 
-1. No computador, aumente a versão em `package.json` (campo `"version"`, ex.: `"1.0.1"`) e em `src/platform/updater.js` (`APP_VERSION`), e rode:
-   ```bash
-   npm run release:switch
-   ```
-   *(Isso regenera os sprites, empacota `romfs/main.js` e cria o novo `the-resistance-switch.nro`.)*
-2. Ainda no computador (conectado no **mesmo Wi-Fi** que o Switch), inicie o servidor local de atualização:
-   ```bash
-   npm run update-server
-   ```
-   O terminal vai mostrar o endereço IP do seu PC, por exemplo:
-   ```text
-   ->  192.168.1.25:8787
-   ```
-3. No **Nintendo Switch**, abra **The Resistance** → selecione **ATUALIZAÇÕES (PC -> SWITCH)** na tela inicial (ou aperte **`-`** → aba **ATUALIZAÇÕES**).
-4. Digite o IP mostrado no computador, aperte **`(A)` em Verificar Atualização** e depois **`(A)` em Baixar e Instalar**.
-5. O jogo valida a assinatura binária `NRO0` antes de gravar (para nunca corromper o aplicativo) e substitui `sdmc:/switch/the-resistance-switch.nro` automaticamente. Feche e abra novamente o jogo no Homebrew Menu para carregar a nova versão!
+No Switch, abra **The Resistance → ATUALIZAÇÕES → Verificar Atualização no GitHub → Baixar e Instalar**.
+O jogo baixa a versão nova pelo Wi-Fi, confere o arquivo inteiro (tamanho + SHA-256),
+guarda um backup jogável da versão atual (`the-resistance-switch-backup.nro`) e só então
+troca o arquivo — exatamente o mesmo arquivo que o seu atalho da Tela Inicial abre.
+Se cair a internet ou a energia no meio, o jogo atual continua intacto.
+Depois de instalar, feche e abra o jogo de novo pelo atalho.
+
+> Para isso funcionar, precisa existir o repositório **público só de downloads**
+> `tennuca-star/the-resistance-switch-downloads` (sem código-fonte), com
+> `manifest.json` na branch `main` apontando para o `.nro` de uma Release.
+> O repositório do código continua privado.
+
+### Plano B: atualizar pelo computador
+Se o GitHub falhar: no PC, `npm run release:switch` e `npm run update-server`;
+no Switch, **ATUALIZAÇÕES → Plano B**, digite o IP do PC, verifique e instale.
+A instalação usa a mesma troca segura com backup.
 
 ---
 

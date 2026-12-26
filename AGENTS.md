@@ -19,7 +19,7 @@ npm run version:bump -- <patch|minor|major|X.Y.Z> "notas"
 ```
 
 ## Regras inegociáveis
-- Um único **Canvas 2D 1280×720**, 60 FPS. **Zero HTML/CSS/DOM dentro do jogo.**
+- Um único **Canvas 2D 1280×720**, desenho limitado a ~30 FPS no Switch (input a cada frame; decisão do dono em 26/12/2026). **Zero HTML/CSS/DOM dentro do jogo.**
 - **Zero emoji colorido** em `src/render/**` (vira `□` no Switch; há teste).
 - Tudo dentro da Safe Zone `x 64..1216, y 36..684`.
 - Navegação **só por foco discreto** (D-Pad/analógico + botões). Nada de cursor.

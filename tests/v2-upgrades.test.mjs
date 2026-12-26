@@ -58,10 +58,21 @@ test('TABLE_EYES_CLOSED reveal mode runs guided narration steps cleanly before T
   });
   engine.startMatch();
   assert.equal(engine.state.phase, STATES.ROLE_REVEAL);
+  // Revelação digital primeiro (cada um sabe o próprio papel);
+  // o ritual de olhos fechados vem depois.
+  assert.equal(engine.state.nightNarration.pending, true);
+  assert.equal(engine.state.nightNarration.active, false);
+
+  let guard = 0;
+  while (!engine.state.nightNarration.active && guard < 30) {
+    guard++;
+    if (!engine.state.revealCardOpen) engine.openRevealCard();
+    engine.confirmRevealSeen();
+  }
   assert.equal(engine.state.nightNarration.active, true);
   assert.equal(engine.state.nightNarration.stepIndex, 0);
 
-  let guard = 0;
+  guard = 0;
   while (engine.state.phase === STATES.ROLE_REVEAL && guard < 20) {
     guard++;
     engine.advanceNightNarration();
