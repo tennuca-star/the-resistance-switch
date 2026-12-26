@@ -14,7 +14,7 @@ import { Animator } from './render/animator.js';
 import { SpriteBank } from './render/sprites.js';
 import { THEME, font, setFont } from './render/theme.js';
 import { diagActionLabel } from './platform/diagnostics.js';
-import { drawBackground, VIRTUAL_KB_ROWS, IP_KB_ROWS, drawVirtualKeyboard, computePlayerGridLayout } from './render/ui-components.js';
+import { drawBackground, drawRoundedRect, drawFocusGlowRect, VIRTUAL_KB_ROWS, IP_KB_ROWS, drawVirtualKeyboard, computePlayerGridLayout } from './render/ui-components.js';
 import { renderTitleScreen, renderSetupScreen } from './render/screens/title-setup.js';
 import { renderRoleRevealScreen } from './render/screens/role-reveal.js';
 import { renderTeamProposalScreen, renderTeamVoteScreen } from './render/screens/board-vote.js';
@@ -1501,15 +1501,14 @@ export class ResistanceApp {
         s: this.engine.state,
         o: this.overlay,
         ui: {
-          titleFocus: inTitle ? ui.titleFocus : 0,
+          // v1.1.8: FOCO FORA da chave da base. Log v1.1.7: cada miss
+          // +~114MiB permanentes; foco vira moldura pequena por cima
+          // do bitmap (hit), nao bitmap fullscreen novo por foco.
           setupTab: inSetup ? ui.setupTab : 0,
-          setupFocus: inSetup ? ui.setupFocus : 0,
           boardFocus: !this.overlay && phase !== STATES.TITLE && phase !== STATES.SETUP
             ? ui.boardFocus : 0,
           historyPage: this.overlay === 'HISTORY' ? ui.historyPage : 0,
           rulesTab: inRules ? ui.rulesTab : 0,
-          pauseFocus: inRules && ui.rulesTab === 3 ? ui.pauseFocus : 0,
-          updateFocus: inRules && ui.rulesTab === 4 ? ui.updateFocus : 0,
           hasSavedMatch: inTitle ? ui.hasSavedMatch : false,
           savedMatchLabel: inTitle ? ui.savedMatchLabel : '',
           isMatchPaused: inRules && ui.rulesTab === 3 ? ui.isMatchPaused : false,
@@ -1548,7 +1547,9 @@ export class ResistanceApp {
     const animStep = this._isTransientAnim()
       ? Math.floor((this.animator.time * 1000) / animStepMs)
       : 0;
-    return `${this._sceneKey()}|anim=${animStep}|e=${this._emergencyMode ? 1 : 0}`;
+    const ui = this.ui;
+    return `${this._sceneKey()}|anim=${animStep}|e=${this._emergencyMode ? 1 : 0}`
+      + `|foco=${ui.titleFocus},${ui.setupFocus},${ui.pauseFocus},${ui.updateFocus},${ui.boardFocus}`;
   }
 
   setScreenCacheEnabled(enabled, maxEntries = 6, scale = 1) {
@@ -1571,19 +1572,22 @@ export class ResistanceApp {
     const dummyCtx = {
       drawImage() {}, save() {}, restore() {}, scale() {},
       fillRect() {}, fillText() {},
-      set fillStyle(_v) {}, set textAlign(_v) {}, set textBaseline(_v) {},
+      // Moldura de foco (v1.1.8) desenha por cima tambem no preparo.
+      beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
+      closePath() {}, arc() {}, fill() {}, stroke() {},
+      set fillStyle(_v) {}, set strokeStyle(_v) {}, set lineWidth(_v) {},
+      set textAlign(_v) {}, set textBaseline(_v) {},
       set font(_v) {},
     };
     try {
-      for (let focus = 0; focus < 5; focus++) {
-        this.overlay = null;
-        this.ui.titleFocus = focus;
-        this._invalidateFrameKey();
-        this._renderCached(dummyCtx, null, null);
-        prepared.push(`title-foco-${focus}`);
-      }
+      // v1.1.8: prepara BASES (titulo + abas), nao focos — foco e
+      // moldura por cima e nao precisa de bitmap proprio.
+      this.overlay = null;
+      this._invalidateFrameKey();
+      this._renderCached(dummyCtx, null, null);
+      prepared.push('title-base');
       this.overlay = 'RULES';
-      for (let tab = 0; tab < 3; tab++) {
+      for (let tab = 0; tab < 5; tab++) {
         this.ui.rulesTab = tab;
         this._invalidateFrameKey();
         this._renderCached(dummyCtx, null, null);
@@ -1772,6 +1776,51 @@ export class ResistanceApp {
     this._renderScene(ctx, hooks, true);
   }
 
+
+  // v1.1.8: indice da hitbox focada nas telas de base+foco (menu,
+  // regras/config/atualizacoes, setup). null = sem moldura (aba ativa
+  // ja esta na base; teclado aberto cobre a tela).
+  _focusHitIndex() {
+    const ui = this.ui;
+    if (ui.keyboard.open) return null;
+    const phase = this.engine.state.phase;
+    if (this.overlay === 'RULES') {
+      if (ui.rulesTab === 3) return 5 + ui.pauseFocus;
+      if (ui.rulesTab === 4) return 5 + ui.updateFocus;
+      return null;
+    }
+    if (this.overlay) return null;
+    if (phase === STATES.TITLE) return ui.titleFocus;
+    if (phase === STATES.SETUP) {
+      if (ui.setupTab !== 1) return 4 + ui.setupFocus;
+      // Aba de primos: hitboxes = 3 abas + iniciar + (badge CPU se na
+      // mesa) + card, por primo. Conta ate o card focado.
+      const family = this.engine.getFamilyPool();
+      const selected = this.engine.getSelectedFamilyIndices();
+      let idx = 4;
+      for (let i = 0; i < family.length; i++) {
+        if (selected.includes(i)) idx++; // badge HUMANO/CPU
+        if (i === ui.setupFocus) return idx;
+        idx++; // card
+      }
+      return null;
+    }
+    return null;
+  }
+
+  // Moldura de foco: regiao pequena por cima da base reaproveitada
+  // (glow + tinta + borda). Poucas operacoes, sem texto nem bitmap
+  // novo — trocar de foco nao pode custar um desenho completo.
+  _drawFocusOverlay(ctx, hitBoxes) {
+    const idx = this._focusHitIndex();
+    if (idx === null || !hitBoxes || !hitBoxes[idx]) return;
+    const box = hitBoxes[idx];
+    if (!(box.w > 0 && box.h > 0) || box.w >= THEME.WIDTH) return;
+    drawFocusGlowRect(ctx, box.x, box.y, box.w, box.h, 14, 12);
+    drawRoundedRect(ctx, box.x, box.y, box.w, box.h, 14,
+      'rgba(250, 204, 21, 0.10)', THEME.COLORS.focus, 3.5);
+  }
+
   // Retorna true se desenhou via cache (hit ou miss); false se nao ha
   // offscreen utilizavel (quem chama desenha direto).
   _renderCached(ctx, hooks, onLayer) {
@@ -1787,6 +1836,7 @@ export class ResistanceApp {
         if (this._screenCacheScale === 1) ctx.drawImage(entry.canvas, 0, 0);
         else ctx.drawImage(entry.canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = entry.hitBoxes.slice();
+        this._drawFocusOverlay(ctx, entry.hitBoxes);
         if (onLayer) onLayer('cache-hit');
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
         if (onLayer) onLayer('diag');
@@ -1798,12 +1848,21 @@ export class ResistanceApp {
         : null;
       if (canvas && offCtx) {
         this._screenCacheStats.misses++;
-        if (this._screenCacheScale !== 1 && typeof offCtx.scale === 'function') {
-          offCtx.save();
-          offCtx.scale(this._screenCacheScale, this._screenCacheScale);
-          try { this._renderScene(offCtx, hooks, false); } finally { offCtx.restore(); }
-        } else {
-          this._renderScene(offCtx, hooks, false);
+        // Base NEUTRA: foco desligado no bitmap guardado; a moldura do
+        // foco atual e desenhada por cima, na tela, a cada hit/miss.
+        const ui = this.ui;
+        const savedFocus = [ui.titleFocus, ui.setupFocus, ui.pauseFocus, ui.updateFocus];
+        ui.titleFocus = -1; ui.setupFocus = -1; ui.pauseFocus = -1; ui.updateFocus = -1;
+        try {
+          if (this._screenCacheScale !== 1 && typeof offCtx.scale === 'function') {
+            offCtx.save();
+            offCtx.scale(this._screenCacheScale, this._screenCacheScale);
+            try { this._renderScene(offCtx, hooks, false); } finally { offCtx.restore(); }
+          } else {
+            this._renderScene(offCtx, hooks, false);
+          }
+        } finally {
+          [ui.titleFocus, ui.setupFocus, ui.pauseFocus, ui.updateFocus] = savedFocus;
         }
         const hitBoxes = this._hitBoxes.slice();
         this._screenCache.set(key, { canvas, hitBoxes });
@@ -1811,6 +1870,7 @@ export class ResistanceApp {
         if (this._screenCacheScale === 1) ctx.drawImage(canvas, 0, 0);
         else ctx.drawImage(canvas, 0, 0, THEME.WIDTH, THEME.HEIGHT);
         this._hitBoxes = hitBoxes.slice();
+        this._drawFocusOverlay(ctx, hitBoxes);
         if (this._wantsDiagCounter()) this._drawDiagCounter(ctx);
         return true;
       }

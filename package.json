@@ -1,6 +1,6 @@
 {
   "name": "the-resistance-switch",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "description": "The Resistance — Edição Nintendo Switch OLED & Preview Web Offline",
   "type": "module",
   "author": "Resistance Party",
@@ -8,9 +8,9 @@
   "nacp": {
     "title": "The Resistance",
     "author": "Resistance Party",
-    "version": "1.1.7"
+    "version": "1.1.8"
   },
-  "releaseNotes": "v1.1.7: cache que acerta (chave estavel), pasta unica the-resistance/, log com sistema, atualizador com retry",
+  "releaseNotes": "v1.1.8: base+foco: foco e moldura pequena, sem bitmap fullscreen por foco (misses de um digito no menu/regras/config/atualizacoes)",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "sprites": "python3 scripts/generate-sprites.py",

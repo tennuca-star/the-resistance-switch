@@ -77,17 +77,17 @@ test('v114 cache: revisitar estado desenha so drawImage + contador (sem redesenh
     app.ui.titleFocus = 1;
     app._invalidateFrameKey();
     app.render(countingCtx({ gradients: 0 }));
-    assert.equal(app.getScreenCacheStats().misses, 2, 'foco novo e outro estado (miss)');
+    assert.equal(app.getScreenCacheStats().misses, 1, 'v118: foco novo reaproveita a base (hit)');
 
     app.ui.titleFocus = 0;
     app._invalidateFrameKey();
     const screen3 = { gradients: 0 };
     app.render(countingCtx(screen3));
     const stats = app.getScreenCacheStats();
-    assert.equal(stats.hits, 1, 'voltar ao estado anterior e hit');
+    assert.equal(stats.hits, 2, 'foco e moldura por cima da base: so hits');
     assert.equal(screen3.drawImage, 1, 'hit = 1 drawImage');
     assert.ok((screen3.fillText || 0) <= 1, `hit so desenha o contador diag (fillText=${screen3.fillText})`);
-    assert.equal(screen3.beginPath || 0, 0, 'hit nao constroi paths');
+    assert.ok((screen3.fill || 0) + (screen3.stroke || 0) <= 5, 'hit so desenha a moldura de foco');
     assert.ok(fake.created.length <= 2, 'canvases do pool sao reutilizados');
     assert.ok(app._hitBoxes.length > 0, 'hitboxes restauradas no hit');
   } finally {
@@ -207,7 +207,7 @@ test('v114 atualizador: progresso no maximo a cada 500ms ou 5%', () => {
 
 test('v114 diag: cabecalho e linha citam cache/economico e delta por desenho', () => {
   const header = formatDiagHeader({ version: '1.1.4', docked: false, nroPath: 'x.nro', screenWidth: 1280, screenHeight: 720 });
-  assert.match(header, /cache de telas/);
+  assert.match(header, /cache base\+foco/);
   const line = formatDiagLine({
     elapsedMs: 54000, phase: 'TITLE', frames: 20, lastButton: 'DOWN',
     gamepads: 1, errors: 0, memory: 'nativeHeapUsed=1030MiB',

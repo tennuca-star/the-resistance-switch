@@ -635,3 +635,52 @@ Testes: 122/122 (6 novos em `tests/memory-v117.test.mjs`).
    memória ficar estável e baixa.
 4. Se algo falhar, mande a pasta `the-resistance/` (ou só o
    `diagnostico.log` de dentro dela).
+
+## v1.1.8 — base + foco (foco não é tela nova)
+
+Log real da v1.1.7 (`diagnostico.log` do aparelho): o cache acerta —
+hit=288, miss=16, hit com delta=0. Mas cada miss/desenho completo custa
++~114 MiB permanentes (camada tela +99,8 MiB), mesmo em GPU: 16 estados
+novos levaram a arena a ~1.333 MiB e o pico de nativeHeapUsed a
+2.173 MiB. Boot 184 MiB, regime aplicação, RAM total 3.110 MiB. Uma
+superfície 720p tem ~3,5 MiB; o custo constante por desenho (~100 MiB
+independente da complexidade da tela) aponta para arena/recording do
+motor retido por desenho completo, não para os pixels. Defesa: desenhar
+completo o mínimo de vezes.
+
+1. **Base estática 1x por tela/aba, foco como moldura**: título, abas
+   de regras (incl. PAUSA & CONFIG e ATUALIZAÇÕES) e abas do setup têm
+   1 bitmap-base cada, desenhado com foco neutro. Trocar de foco =
+   drawImage da base (hit, delta=0 no log) + moldura pequena (glow +
+   tinta + borda) só sobre o botão/linha/card focado. Sem bitmap
+   fullscreen por foco, sem offscreen novo por estado de foco.
+2. **Chave da base sem foco** (titleFocus/setupFocus/pauseFocus/
+   updateFocus fora); a chave de frame continua mudando com o foco
+   para redesenhar a moldura na hora. Preparo (prewarm) prepara bases:
+   título + 5 abas.
+3. Mantidos: resolução cheia 1280×720 nítida, GPU gpu_cache=32, pasta
+   única `sdmc:/switch/the-resistance/` com log único + sistema,
+   atualizador com 3 tentativas e erro detalhado, GC após desenho
+   completo, pool de 12 bases com canvas reutilizado no despejo.
+
+Meta mensurável no log: navegar menu + regras + config + atualizações
+(+ setup) com misses de um dígito (1 título + 5 abas + 3 setup = 9) e
+arena final < 600 MiB. Provado em teste automatizado o teto de misses
+(200 navegações, misses <= 9, hits > 180); o número final de arena só
+o aparelho confirma.
+
+Testes: 126/126 (4 novos em `tests/memory-v118.test.mjs`; expectativas
+v114/v115/v117 atualizadas para base+foco).
+`.nro` v1.1.8: 57.185.222 bytes, SHA-256
+`8569197f10bae7e68f8b5b24724d8fe98ba09013c4fd22292520d02931bec2f0`.
+
+### Como testar a v1.1.8
+
+1. Atualize pelo botão (ATUALIZAÇÕES → Verificar → Baixar e Instalar)
+   ou baixe o `.nro` da Release v1.1.8 e copie por cima de
+   `sdmc:/switch/the-resistance-switch.nro`.
+2. Navegue 100+ cliques entre menu, regras, config, atualizações e
+   setup. No contador/log: `miss=` de um dígito, `hit=` subindo,
+   memória estável e bem abaixo de 1 GiB.
+3. Confira a moldura amarela acompanhando o foco e a nitidez cheia.
+4. Mande a pasta `the-resistance/` (ou só o `diagnostico.log`).

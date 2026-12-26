@@ -268,7 +268,9 @@ diagLog.boot(
 
 const app = new ResistanceApp({ platform });
 // v1.1.6: resolucao CHEIA 1280x720 (meia-resolucao borrou e foi
-// rejeitada), pool de 12 estados (~44MiB de bitmaps).
+// rejeitada). v1.1.8: pool de 12 BASES (titulo + 5 abas + 3 setup +
+// folga); foco e moldura pequena por cima, sem bitmap por foco —
+// log v1.1.7: hit=288 delta=0, mas cada miss +~114MiB permanentes.
 app.setScreenCacheEnabled(true, 12, 1);
 if (app.sprites && typeof app.sprites.setVectorOnly === 'function') {
   app.sprites.setVectorOnly(true);
@@ -302,7 +304,7 @@ const cacheInfo = ensureVersionedCache(
 );
 diagLog.boot(
   bootElapsedMs(),
-  `loading concluido: cache sob demanda em resolucao cheia | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
+  `loading concluido: cache base+foco sob demanda em resolucao cheia | cache=${cacheInfo.dir} reaproveitado=${cacheInfo.reused ? 'sim' : 'nao'}`,
   diagMemoryText(),
 );
 

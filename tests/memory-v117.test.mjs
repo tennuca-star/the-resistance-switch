@@ -70,9 +70,9 @@ test('v117 cache acerta na revisita mesmo com emergencia/controles mudando', () 
     app.render(ctx);
 
     const stats = app.getScreenCacheStats();
-    assert.equal(stats.misses, 9, 'so a primeira visita de cada estado desenha');
+    assert.equal(stats.misses, 5, 'v118: 1 base do titulo + 4 abas; foco nao desenha');
     assert.ok(stats.hits >= 10, `revisitas devem acertar (hits=${stats.hits})`);
-    assert.equal(stats.size, 9);
+    assert.equal(stats.size, 5);
   } finally { globalThis.OffscreenCanvas = previous; }
 });
 

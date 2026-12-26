@@ -107,7 +107,7 @@ test('v115 loading: prewarm prepara menu/regras e navegar vira hit', () => {
     app.init();
     app.setScreenCacheEnabled(true, 18, 0.5);
     const prepared = app.prewarmCommonScenes();
-    assert.equal(prepared.length, 8, '5 focos do titulo + 3 abas de regras');
+    assert.equal(prepared.length, 6, 'v118: base do titulo + 5 abas de regras');
     assert.equal(app.ui.titleFocus, 0, 'foco restaurado');
     assert.equal(app.overlay, null, 'overlay restaurado');
     const missesAfterWarm = app.getScreenCacheStats().misses;
@@ -119,7 +119,7 @@ test('v115 loading: prewarm prepara menu/regras e navegar vira hit', () => {
     }
     assert.equal(app.getScreenCacheStats().misses, missesAfterWarm, 'so hits depois do loading');
     assert.ok(app.getScreenCacheStats().hits >= 7);
-    assert.match(app.getDiagnostics().cache, /escala=0\.5,preparo=8/);
+    assert.match(app.getDiagnostics().cache, /escala=0\.5,preparo=6/);
   } finally {
     setBackgroundDirectMode(false);
     fake.restore();

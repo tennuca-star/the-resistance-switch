@@ -94,7 +94,7 @@ export function formatDiagHeader({
       + `motor=${sys.motor || 'desconhecido'} controles=${sys.controles ?? 'desconhecido'} `
       + `sdLivre=${sys.sdLivre || 'desconhecido'}`,
     `renderer=${sys.renderer || 'gpu'} gpu_cache=${sys.gpuCache || '32MiB'} jit=${sys.jit || 'off'} `
-      + `heap_limit=${sys.heapLimit || '128MiB'} gc=exposto cache de telas resolucao-cheia sob demanda, chave estavel (v1.1.7)`,
+      + `heap_limit=${sys.heapLimit || '128MiB'} gc=exposto cache base+foco resolucao-cheia sob demanda (v1.1.8: foco e moldura, nao bitmap novo)`,
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | cache | ops acumuladas; notas desenho#N mostram delta de memoria por desenho e por camada (fundo/tela/overlay/diag)',
   ].join('\n');
 }
