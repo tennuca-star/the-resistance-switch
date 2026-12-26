@@ -17,12 +17,14 @@ export class Animator {
     this.shakeDuration = 0.001;
     this.shakeIntensity = 0;
     this.particles = [];
-    this.ambientDots = Array.from({ length: 24 }, (_, i) => ({
-      x: ((i * 197) % 1280),
-      y: ((i * 131) % 720),
-      r: 1.5 + (i % 3),
-      speed: 8 + (i % 5) * 4,
-      color: i % 2 === 0 ? 'rgba(14, 165, 233, 0.16)' : 'rgba(239, 68, 68, 0.14)',
+    this.rings = [];
+    this.focusSpring = { active: false, x: 0, y: 0, w: 0, h: 0 };
+    this.ambientDots = Array.from({ length: 20 }, (_, i) => ({
+      x: ((i * 211) % 1280),
+      y: ((i * 137) % 720),
+      r: 1.4 + (i % 3) * 0.8,
+      speed: 7 + (i % 5) * 3.5,
+      color: i % 2 === 0 ? 'rgba(14, 165, 233, 0.14)' : 'rgba(239, 68, 68, 0.12)',
     }));
   }
 
@@ -39,6 +41,14 @@ export class Animator {
       if (d.y < -10) d.y = 730;
     }
 
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const ring = this.rings[i];
+      ring.age += step;
+      if (ring.age >= ring.duration) {
+        this.rings.splice(i, 1);
+      }
+    }
+
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= step;
@@ -51,6 +61,27 @@ export class Animator {
       p.vy += 260 * step;
       p.rot += p.vrot * step;
     }
+  }
+
+  trackFocusRect(targetRect, dt = 0.016) {
+    if (!targetRect) {
+      this.focusSpring.active = false;
+      return null;
+    }
+    if (!this.focusSpring.active) {
+      this.focusSpring = { active: true, x: targetRect.x, y: targetRect.y, w: targetRect.w, h: targetRect.h };
+      return this.focusSpring;
+    }
+    const alpha = 1 - Math.exp(-20 * Math.min(dt, 0.05));
+    this.focusSpring.x += (targetRect.x - this.focusSpring.x) * alpha;
+    this.focusSpring.y += (targetRect.y - this.focusSpring.y) * alpha;
+    this.focusSpring.w += (targetRect.w - this.focusSpring.w) * alpha;
+    this.focusSpring.h += (targetRect.h - this.focusSpring.h) * alpha;
+    return this.focusSpring;
+  }
+
+  spawnPulseRing(x, y, color = '#FACC15', maxRadius = 110, duration = 0.45) {
+    this.rings.push({ x, y, color, maxRadius, duration, age: 0 });
   }
 
   triggerShake(intensity = 10, duration = 0.28) {
@@ -71,12 +102,12 @@ export class Animator {
 
   spawnVictoryBurst(primaryColor = '#0EA5E9') {
     const palette = [primaryColor, '#FACC15', '#F9FAFB', '#22C55E'];
-    for (let i = 0; i < 60; i++) {
-      const angle = (Math.PI * 2 * i) / 60 + (i % 5) * 0.07;
+    for (let i = 0; i < 64; i++) {
+      const angle = (Math.PI * 2 * i) / 64 + (i % 5) * 0.07;
       const speed = 150 + (i % 7) * 55;
       this.particles.push({
         x: 640 + ((i % 9) - 4) * 28,
-        y: 260 + ((i % 5) - 2) * 18,
+        y: 250 + ((i % 5) - 2) * 18,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 130,
         size: 5 + (i % 6),
@@ -90,6 +121,18 @@ export class Animator {
   }
 
   renderParticles(ctx) {
+    for (const ring of this.rings) {
+      const t = easeOutCubic(ring.age / ring.duration);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - t) * 0.65);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = Math.max(1.5, 5 * (1 - t));
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, 18 + ring.maxRadius * t, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.8));

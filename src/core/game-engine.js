@@ -1,4 +1,5 @@
 import {
+  FAMILY_ROSTER,
   FACTIONS,
   MODES,
   ROLES,
@@ -7,6 +8,7 @@ import {
   reconcileRoleOptions,
   assignRoles,
   computeRoleKnowledge,
+  buildNightNarrationSteps,
   shuffle,
 } from './rules.js';
 
@@ -27,24 +29,41 @@ export const VOTE_MODES = Object.freeze({
   SECRET_PASS: 'SECRET_PASS',
 });
 
+export const REVEAL_MODES = Object.freeze({
+  DIGITAL_PASS: 'DIGITAL_PASS',
+  TABLE_EYES_CLOSED: 'TABLE_EYES_CLOSED',
+});
+
+export const CONTROL_MODES = Object.freeze({
+  SINGLE_CONTROLLER: 'SINGLE_CONTROLLER',
+  MULTI_CONTROLLER: 'MULTI_CONTROLLER',
+  PAIRS_CONTROLLER: 'PAIRS_CONTROLLER',
+});
+
 export const MISSION_CARDS = Object.freeze({
   SUCCESS: 'SUCCESS',
   SABOTAGE: 'SABOTAGE',
 });
 
-const DEFAULT_NAMES = [
-  'Jogador 1', 'Jogador 2', 'Jogador 3', 'Jogador 4', 'Jogador 5',
-  'Jogador 6', 'Jogador 7', 'Jogador 8', 'Jogador 9', 'Jogador 10',
-];
+export function getPlayerMissionBadges(playerId, missionResults = []) {
+  return Array.from({ length: 5 }, (_, idx) => {
+    const res = missionResults[idx];
+    if (!res || !Array.isArray(res.teamIds)) return null;
+    if (!res.teamIds.includes(playerId)) return null;
+    return res.outcome;
+  });
+}
 
 export class GameEngine {
   constructor(options = {}) {
     this._rng = options.rng || Math.random;
-    this._roster = DEFAULT_NAMES.map((name, i) => ({
-      id: i,
+    this._familyPool = FAMILY_ROSTER.map((name, i) => ({
+      familyId: i,
       name,
       isBot: false,
     }));
+    // Default 8 cousins seated: Thiago, Bruna 1, Bruna 2, Yasmin, Caio, Jennifer, Letícia, Mateus
+    this._selectedFamilyIndices = [0, 1, 2, 3, 4, 5, 6, 7];
 
     this.state = {
       phase: STATES.TITLE,
@@ -54,8 +73,13 @@ export class GameEngine {
         roleOptions: { ...DEFAULT_COMPLETE_ROLES },
         roleWarnings: [],
         voteMode: VOTE_MODES.ROOM_QUICK,
+        revealMode: REVEAL_MODES.DIGITAL_PASS,
+        controlMode: CONTROL_MODES.SINGLE_CONTROLLER,
         discussionSeconds: 180,
         mediatorMode: false,
+        graphicsQuality: 'HIGH',
+        audioVolume: 0.8,
+        rumbleEnabled: true,
       },
       players: [],
       leaderIndex: 0,
@@ -69,6 +93,11 @@ export class GameEngine {
       revealCursor: 0,
       revealCardOpen: false,
       revealCompleteBanner: false,
+      nightNarration: {
+        active: false,
+        steps: [],
+        stepIndex: 0,
+      },
       quickVotes: {},
       secretVoteQueue: [],
       secretVoteCursor: 0,
@@ -104,39 +133,116 @@ export class GameEngine {
     this._syncSetupPlayers();
   }
 
+  getFamilyPool() {
+    return this._familyPool;
+  }
+
+  getSelectedFamilyIndices() {
+    return this._selectedFamilyIndices.slice();
+  }
+
+  toggleFamilyMember(familyIdx) {
+    if (familyIdx < 0 || familyIdx >= this._familyPool.length) return false;
+    const pos = this._selectedFamilyIndices.indexOf(familyIdx);
+    if (pos >= 0) {
+      if (this._selectedFamilyIndices.length <= 5) return false;
+      this._selectedFamilyIndices.splice(pos, 1);
+    } else {
+      if (this._selectedFamilyIndices.length >= 10) return false;
+      this._selectedFamilyIndices.push(familyIdx);
+    }
+    this.state.config.playerCount = this._selectedFamilyIndices.length;
+    this._syncSetupPlayers();
+    return true;
+  }
+
+  renameFamilyMember(familyIdx, name) {
+    if (familyIdx < 0 || familyIdx >= this._familyPool.length) return;
+    const cleaned = String(name || '').trim().slice(0, 14);
+    this._familyPool[familyIdx].name = cleaned || FAMILY_ROSTER[familyIdx] || `Primo ${familyIdx + 1}`;
+    if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
+      this._syncSetupPlayers();
+    }
+  }
+
+  toggleFamilyBot(familyIdx) {
+    if (familyIdx < 0 || familyIdx >= this._familyPool.length) return;
+    this._familyPool[familyIdx].isBot = !this._familyPool[familyIdx].isBot;
+    if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
+      this._syncSetupPlayers();
+    }
+  }
+
+  _adjustSelectedIndicesToCount(targetCount) {
+    const count = Math.max(5, Math.min(10, Math.round(targetCount)));
+    while (this._selectedFamilyIndices.length > count) {
+      this._selectedFamilyIndices.pop();
+    }
+    for (let i = 0; i < this._familyPool.length && this._selectedFamilyIndices.length < count; i++) {
+      if (!this._selectedFamilyIndices.includes(i)) {
+        this._selectedFamilyIndices.push(i);
+      }
+    }
+    this.state.config.playerCount = this._selectedFamilyIndices.length;
+  }
+
   _syncSetupPlayers(preferredRoleKey = null) {
     const count = this.state.config.playerCount;
-    const reconciled = reconcileRoleOptions(count, this.state.config.mode, this.state.config.roleOptions, preferredRoleKey);
+    if (this._selectedFamilyIndices.length !== count) {
+      this._adjustSelectedIndicesToCount(count);
+    }
+    const reconciled = reconcileRoleOptions(this.state.config.playerCount, this.state.config.mode, this.state.config.roleOptions, preferredRoleKey);
     this.state.config.roleOptions = reconciled.options;
     this.state.config.roleWarnings = reconciled.warnings;
-    this.state.players = this._roster.slice(0, count).map((p, idx) => ({
-      id: idx,
-      name: p.name,
-      isBot: p.isBot,
-      role: null,
-      faction: null,
-      hasSeenRole: false,
-      lastVote: null,
-    }));
+    this.state.players = this._selectedFamilyIndices.map((famIdx, seatIdx) => {
+      const member = this._familyPool[famIdx];
+      return {
+        id: seatIdx,
+        familyId: famIdx,
+        name: member.name,
+        isBot: member.isBot,
+        role: null,
+        faction: null,
+        hasSeenRole: false,
+        lastVote: null,
+      };
+    });
   }
 
   getSetupRoster() {
-    return this._roster.slice(0, this.state.config.playerCount);
+    return this.state.players.slice();
   }
 
   loadSavedPreferences(saved) {
     if (!saved || typeof saved !== 'object') return;
-    if (Array.isArray(saved.names)) {
-      saved.names.slice(0, 10).forEach((name, idx) => {
+    if (Array.isArray(saved.familyNames)) {
+      saved.familyNames.slice(0, this._familyPool.length).forEach((name, idx) => {
         if (typeof name === 'string' && name.trim()) {
-          this._roster[idx].name = name.trim().slice(0, 14);
+          this._familyPool[idx].name = name.trim().slice(0, 14);
+        }
+      });
+    } else if (Array.isArray(saved.names)) {
+      saved.names.slice(0, 10).forEach((name, idx) => {
+        if (typeof name === 'string' && name.trim() && this._familyPool[idx]) {
+          this._familyPool[idx].name = name.trim().slice(0, 14);
         }
       });
     }
-    if (Array.isArray(saved.bots)) {
-      saved.bots.slice(0, 10).forEach((flag, idx) => {
-        this._roster[idx].isBot = Boolean(flag);
+    if (Array.isArray(saved.familyBots)) {
+      saved.familyBots.slice(0, this._familyPool.length).forEach((flag, idx) => {
+        this._familyPool[idx].isBot = Boolean(flag);
       });
+    } else if (Array.isArray(saved.bots)) {
+      saved.bots.slice(0, 10).forEach((flag, idx) => {
+        if (this._familyPool[idx]) this._familyPool[idx].isBot = Boolean(flag);
+      });
+    }
+    if (Array.isArray(saved.selectedFamilyIndices)) {
+      const valid = saved.selectedFamilyIndices
+        .filter((i) => Number.isInteger(i) && i >= 0 && i < this._familyPool.length);
+      if (valid.length >= 5 && valid.length <= 10) {
+        this._selectedFamilyIndices = Array.from(new Set(valid));
+      }
     }
     const patch = {};
     if (typeof saved.playerCount === 'number' && saved.playerCount >= 5 && saved.playerCount <= 10) {
@@ -151,25 +257,46 @@ export class GameEngine {
     if (saved.voteMode === VOTE_MODES.ROOM_QUICK || saved.voteMode === VOTE_MODES.SECRET_PASS) {
       patch.voteMode = saved.voteMode;
     }
+    if (saved.revealMode === REVEAL_MODES.DIGITAL_PASS || saved.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED) {
+      patch.revealMode = saved.revealMode;
+    }
+    if (Object.values(CONTROL_MODES).includes(saved.controlMode)) {
+      patch.controlMode = saved.controlMode;
+    }
     if ([0, 120, 180, 300].includes(saved.discussionSeconds)) {
       patch.discussionSeconds = saved.discussionSeconds;
     }
     if (typeof saved.mediatorMode === 'boolean') {
       patch.mediatorMode = saved.mediatorMode;
     }
+    if (saved.graphicsQuality === 'HIGH' || saved.graphicsQuality === 'PERFORMANCE') {
+      patch.graphicsQuality = saved.graphicsQuality;
+    }
+    if (typeof saved.audioVolume === 'number' && saved.audioVolume >= 0 && saved.audioVolume <= 1) {
+      patch.audioVolume = saved.audioVolume;
+    }
+    if (typeof saved.rumbleEnabled === 'boolean') {
+      patch.rumbleEnabled = saved.rumbleEnabled;
+    }
     this.updateConfig(patch);
   }
 
   exportPreferences() {
     return {
-      names: this._roster.map((p) => p.name),
-      bots: this._roster.map((p) => p.isBot),
+      familyNames: this._familyPool.map((p) => p.name),
+      familyBots: this._familyPool.map((p) => p.isBot),
+      selectedFamilyIndices: this._selectedFamilyIndices.slice(),
       playerCount: this.state.config.playerCount,
       mode: this.state.config.mode,
       roleOptions: { ...this.state.config.roleOptions },
       voteMode: this.state.config.voteMode,
+      revealMode: this.state.config.revealMode,
+      controlMode: this.state.config.controlMode,
       discussionSeconds: this.state.config.discussionSeconds,
       mediatorMode: this.state.config.mediatorMode,
+      graphicsQuality: this.state.config.graphicsQuality,
+      audioVolume: this.state.config.audioVolume,
+      rumbleEnabled: this.state.config.rumbleEnabled,
     };
   }
 
@@ -189,7 +316,7 @@ export class GameEngine {
   updateConfig(patch = {}, preferredRoleKey = null) {
     const cfg = this.state.config;
     if (patch.playerCount !== undefined) {
-      cfg.playerCount = Math.max(5, Math.min(10, Math.round(patch.playerCount)));
+      this._adjustSelectedIndicesToCount(patch.playerCount);
     }
     if (patch.mode === MODES.CLASSIC || patch.mode === MODES.COMPLETE) {
       cfg.mode = patch.mode;
@@ -200,11 +327,26 @@ export class GameEngine {
     if (patch.voteMode === VOTE_MODES.ROOM_QUICK || patch.voteMode === VOTE_MODES.SECRET_PASS) {
       cfg.voteMode = patch.voteMode;
     }
+    if (patch.revealMode === REVEAL_MODES.DIGITAL_PASS || patch.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED) {
+      cfg.revealMode = patch.revealMode;
+    }
+    if (Object.values(CONTROL_MODES).includes(patch.controlMode)) {
+      cfg.controlMode = patch.controlMode;
+    }
     if (patch.discussionSeconds !== undefined) {
       cfg.discussionSeconds = patch.discussionSeconds;
     }
     if (patch.mediatorMode !== undefined) {
       cfg.mediatorMode = Boolean(patch.mediatorMode);
+    }
+    if (patch.graphicsQuality === 'HIGH' || patch.graphicsQuality === 'PERFORMANCE') {
+      cfg.graphicsQuality = patch.graphicsQuality;
+    }
+    if (typeof patch.audioVolume === 'number') {
+      cfg.audioVolume = Math.max(0, Math.min(1, patch.audioVolume));
+    }
+    if (patch.rumbleEnabled !== undefined) {
+      cfg.rumbleEnabled = Boolean(patch.rumbleEnabled);
     }
     this._syncSetupPlayers(preferredRoleKey);
   }
@@ -213,14 +355,17 @@ export class GameEngine {
     this.updateConfig({ playerCount: count });
   }
 
-  setPlayer(index, patch = {}) {
-    if (index < 0 || index >= this._roster.length) return;
+  setPlayer(seatIndex, patch = {}) {
+    if (seatIndex < 0 || seatIndex >= this._selectedFamilyIndices.length) return;
+    const famIdx = this._selectedFamilyIndices[seatIndex];
+    const member = this._familyPool[famIdx];
+    if (!member) return;
     if (typeof patch.name === 'string') {
       const cleaned = patch.name.trim().slice(0, 14);
-      this._roster[index].name = cleaned || DEFAULT_NAMES[index];
+      member.name = cleaned || FAMILY_ROSTER[famIdx];
     }
     if (typeof patch.isBot === 'boolean') {
-      this._roster[index].isBot = patch.isBot;
+      member.isBot = patch.isBot;
     }
     if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
       this._syncSetupPlayers();
@@ -237,10 +382,11 @@ export class GameEngine {
     cfg.roleOptions = reconciled.options;
     cfg.roleWarnings = reconciled.warnings;
 
-    const basePlayers = this._roster.slice(0, cfg.playerCount).map((p, idx) => ({
-      id: idx,
-      name: p.name,
-      isBot: p.isBot,
+    const basePlayers = this._selectedFamilyIndices.map((famIdx, seatIdx) => ({
+      id: seatIdx,
+      familyId: famIdx,
+      name: this._familyPool[famIdx].name,
+      isBot: this._familyPool[famIdx].isBot,
     }));
 
     const assigned = assignRoles(basePlayers, cfg.mode, cfg.roleOptions, this._rng);
@@ -261,7 +407,6 @@ export class GameEngine {
     this.state.voteBannerActive = false;
     this.state.assassination = { assassinId: null, targetId: null, hitCommander: null };
 
-    // Only human players pass through secret role reveal; bots mark seen automatically.
     const humanIds = [];
     for (const p of assigned) {
       if (p.isBot) {
@@ -274,12 +419,33 @@ export class GameEngine {
     this.state.revealCursor = 0;
     this.state.revealCardOpen = false;
     this.state.revealCompleteBanner = false;
+    this.state.nightNarration = {
+      active: false,
+      steps: buildNightNarrationSteps(cfg.mode, cfg.roleOptions),
+      stepIndex: 0,
+    };
 
-    if (humanIds.length === 0) {
+    if (cfg.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED && humanIds.length > 0) {
+      // Guided classic table ritual (great with physical cards or post-reveal)
+      for (const p of assigned) p.hasSeenRole = true;
+      this.state.nightNarration.active = true;
+      this.state.phase = STATES.ROLE_REVEAL;
+    } else if (humanIds.length === 0) {
       this.state.phase = STATES.TEAM_PROPOSAL;
     } else {
       this.state.phase = STATES.ROLE_REVEAL;
     }
+  }
+
+  advanceNightNarration() {
+    if (this.state.phase !== STATES.ROLE_REVEAL || !this.state.nightNarration.active) return false;
+    this.state.nightNarration.stepIndex += 1;
+    if (this.state.nightNarration.stepIndex >= this.state.nightNarration.steps.length) {
+      this.state.nightNarration.active = false;
+      this.state.phase = STATES.TEAM_PROPOSAL;
+      this.state.proposedTeam = [];
+    }
+    return true;
   }
 
   rematchSamePlayers() {

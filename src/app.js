@@ -1,4 +1,11 @@
-import { GameEngine, STATES, VOTE_MODES, MISSION_CARDS } from './core/game-engine.js';
+import {
+  GameEngine,
+  STATES,
+  VOTE_MODES,
+  REVEAL_MODES,
+  CONTROL_MODES,
+  MISSION_CARDS,
+} from './core/game-engine.js';
 import { BotAI } from './core/bot-ai.js';
 import { FACTIONS, MODES, ROLES } from './core/rules.js';
 import { InputManager, ACTIONS } from './input/input-manager.js';
@@ -6,7 +13,7 @@ import { SoundFX } from './audio/sound-fx.js';
 import { Animator } from './render/animator.js';
 import { SpriteBank } from './render/sprites.js';
 import { THEME } from './render/theme.js';
-import { drawBackground, VIRTUAL_KB_ROWS } from './render/ui-components.js';
+import { drawBackground, VIRTUAL_KB_ROWS, computePlayerGridLayout } from './render/ui-components.js';
 import { renderTitleScreen, renderSetupScreen } from './render/screens/title-setup.js';
 import { renderRoleRevealScreen } from './render/screens/role-reveal.js';
 import { renderTeamProposalScreen, renderTeamVoteScreen } from './render/screens/board-vote.js';
@@ -19,6 +26,12 @@ import {
 import { renderHistoryOverlay, renderRulesOverlay } from './render/screens/overlays.js';
 
 const TIMER_CHOICES = [0, 120, 180, 300];
+const VOLUME_STEPS = [0, 0.4, 0.7, 1.0];
+const CONTROL_ORDER = [
+  CONTROL_MODES.SINGLE_CONTROLLER,
+  CONTROL_MODES.MULTI_CONTROLLER,
+  CONTROL_MODES.PAIRS_CONTROLLER,
+];
 
 export class ResistanceApp {
   constructor({ platform, rng = Math.random } = {}) {
@@ -59,15 +72,25 @@ export class ResistanceApp {
       botPlannedSabotages: 0,
       assassinConfirmTarget: null,
       timer: { enabled: false, remaining: 180, paused: false },
-      keyboard: { open: false, playerIndex: 0, targetName: '', value: '', row: 0, col: 0 },
-      // Tap callbacks filled in bind
+      keyboard: { open: false, familyIndex: 0, targetName: '', value: '', row: 0, col: 0 },
       onTitleTap: (idx) => this._activateTitle(idx),
       onSetupTabTap: (idx) => { this.ui.setupTab = idx; this.ui.setupFocus = 0; this.sfx.play('move'); },
-      onSetupRowTap: (idx) => { this.ui.setupFocus = idx; this._activateSetupRow(1); },
-      onPlayerEditTap: (idx) => { this.ui.setupFocus = idx; this._openVirtualKeyboard(idx); },
-      onPlayerBotTap: (idx) => { this.ui.setupFocus = idx; this._togglePlayerBot(idx); },
+      onSetupRowTap: (idx) => { this.ui.setupFocus = idx; this._activateSetupRow(1, true); },
+      onPlayerEditTap: (seatIdx) => {
+        const p = this.engine.state.players[seatIdx];
+        const famIdx = p && p.familyId !== undefined ? p.familyId : seatIdx;
+        this.ui.setupFocus = famIdx;
+        this._openVirtualKeyboard(famIdx);
+      },
+      onPlayerBotTap: (seatIdx) => {
+        const p = this.engine.state.players[seatIdx];
+        const famIdx = p && p.familyId !== undefined ? p.familyId : seatIdx;
+        this._toggleFamilyBot(famIdx);
+      },
+      onFamilyToggleTap: (famIdx) => { this.ui.setupFocus = famIdx; this._toggleFamilySeat(famIdx); },
+      onFamilyBotTap: (famIdx) => { this.ui.setupFocus = famIdx; this._toggleFamilyBot(famIdx); },
       onStartMatchTap: () => this._startMatch(),
-      onQuickRevealTap: () => this._openRevealCardNow(),
+      onAdvanceNightTap: () => this._advanceNightNarration(),
       onConfirmRevealTap: () => this._confirmRevealNow(),
       onBoardCardTap: (idx) => { this.ui.boardFocus = idx; this._toggleProposalCard(idx); },
       onConfirmTeamTap: () => this._confirmProposedTeam(),
@@ -76,7 +99,6 @@ export class ResistanceApp {
       onConfirmVotesTap: () => this._confirmQuickVotes(),
       onFinishVoteBannerTap: () => this._finishVoteBanner(),
       onSecretVoteTap: (approve) => this._handleSecretVoteTap(approve),
-      onQuickMissionOpenTap: () => this._openMissionTerminalNow(),
       onMissionCardTap: (cardType) => this._handleMissionCardTap(cardType),
       onFinishMissionRevealTap: () => this._finishMissionReveal(),
       onAssassinationTap: (idx) => this._handleAssassinationSelect(idx),
@@ -95,7 +117,14 @@ export class ResistanceApp {
     } catch {
       // Ignore corrupt storage gracefully.
     }
+    this._syncAudioFromConfig();
     this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+  }
+
+  _syncAudioFromConfig() {
+    const cfg = this.engine.state.config;
+    this.sfx.setVolume(cfg.audioVolume ?? 0.8);
+    this.sfx.setRumble(cfg.rumbleEnabled !== false);
   }
 
   _persistPreferences() {
@@ -136,7 +165,7 @@ export class ResistanceApp {
       this.sfx.play('back');
       return true;
     }
-    if (key.length === 1 && this.ui.keyboard.value.length < 14 && /[a-zA-Z0-9 çÇáéíóúÁÉÍÓÚãõÃÕâêôÂÊÔ-]/.test(key)) {
+    if (key.length === 1 && this.ui.keyboard.value.length < 14 && /[a-zA-Z0-9 çÇáéíóúÁÉÍÓÚãõÃÕâêôÂÊÔ.-]/.test(key)) {
       this.ui.keyboard.value += key;
       this.sfx.play('move');
       return true;
@@ -145,7 +174,7 @@ export class ResistanceApp {
   }
 
   _onPhaseChanged(nextPhase) {
-    this._fadeAlpha = 0.35;
+    this._fadeAlpha = 0.32;
     this.ui.keyboard.open = false;
     this.input.resetConfirmHold();
     this.ui.confirmHoldSeconds = 0;
@@ -210,13 +239,11 @@ export class ResistanceApp {
       this._onPhaseChanged(this.engine.state.phase);
     }
 
-    // Virtual keyboard modal intercepts all inputs
     if (this.ui.keyboard.open) {
       this._updateVirtualKeyboard(inState.pressed);
       return;
     }
 
-    // Global overlays [Y] History and [-] Rules/Pause (disabled during private open cards)
     const isPrivateOpen =
       (this.engine.state.phase === STATES.ROLE_REVEAL && this.engine.state.revealCardOpen) ||
       (this.engine.state.phase === STATES.MISSION_EXECUTION && this.engine.state.missionTurn.terminalOpen);
@@ -243,19 +270,17 @@ export class ResistanceApp {
       }
     }
 
-    // Dispatch per phase
     const phase = this.engine.state.phase;
     if (phase === STATES.TITLE) this._updateTitle(inState.pressed);
     else if (phase === STATES.SETUP) this._updateSetup(inState.pressed);
     else if (phase === STATES.ROLE_REVEAL) this._updateRoleReveal(step, inState);
     else if (phase === STATES.TEAM_PROPOSAL) this._updateTeamProposal(step, inState.pressed);
-    else if (phase === STATES.TEAM_VOTE) this._updateTeamVote(step, inState.pressed);
+    else if (phase === STATES.TEAM_VOTE) this._updateTeamVote(step, inState);
     else if (phase === STATES.MISSION_EXECUTION) this._updateMissionExecution(step, inState);
     else if (phase === STATES.MISSION_REVEAL) this._updateMissionReveal(step, inState.pressed);
     else if (phase === STATES.ASSASSINATION) this._updateAssassination(step, inState.pressed);
     else if (phase === STATES.GAME_OVER) this._updateGameOver(inState.pressed);
 
-    // Check phase change immediately for crisp transitions
     if (this.engine.state.phase !== this._lastPhase) {
       this._lastPhase = this.engine.state.phase;
       this._onPhaseChanged(this.engine.state.phase);
@@ -283,7 +308,6 @@ export class ResistanceApp {
       return;
     }
 
-    // RULES / PAUSE overlay
     if (pressed.has(ACTIONS.PREV_TAB) || pressed.has(ACTIONS.LEFT)) {
       this.ui.rulesTab = (this.ui.rulesTab + 3) % 4;
       this.sfx.play('move');
@@ -292,11 +316,12 @@ export class ResistanceApp {
       this.sfx.play('move');
     }
     if (this.ui.rulesTab === 3) {
+      const count = 7;
       if (pressed.has(ACTIONS.UP)) {
-        this.ui.pauseFocus = (this.ui.pauseFocus + 3) % 4;
+        this.ui.pauseFocus = (this.ui.pauseFocus + count - 1) % count;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.DOWN)) {
-        this.ui.pauseFocus = (this.ui.pauseFocus + 1) % 4;
+        this.ui.pauseFocus = (this.ui.pauseFocus + 1) % count;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.CONFIRM)) {
         this._activatePauseAction();
@@ -304,14 +329,47 @@ export class ResistanceApp {
     }
   }
 
+  _cycleVolume(dir = 1) {
+    const cur = this.engine.state.config.audioVolume ?? 0.8;
+    let idx = VOLUME_STEPS.findIndex((v) => Math.abs(v - cur) < 0.15);
+    if (idx < 0) idx = 2;
+    const next = VOLUME_STEPS[(idx + (dir < 0 ? VOLUME_STEPS.length - 1 : 1)) % VOLUME_STEPS.length];
+    this.engine.updateConfig({ audioVolume: next });
+    this._syncAudioFromConfig();
+    this._persistPreferences();
+  }
+
+  _cycleControlMode(dir = 1) {
+    const cur = this.engine.state.config.controlMode;
+    const idx = Math.max(0, CONTROL_ORDER.indexOf(cur));
+    const next = CONTROL_ORDER[(idx + (dir < 0 ? CONTROL_ORDER.length - 1 : 1)) % CONTROL_ORDER.length];
+    this.engine.updateConfig({ controlMode: next });
+    this._persistPreferences();
+  }
+
   _activatePauseAction() {
-    if (this.ui.pauseFocus === 0) {
+    const idx = this.ui.pauseFocus;
+    if (idx === 0) {
       this.overlay = null;
       this.sfx.play('confirm');
-    } else if (this.ui.pauseFocus === 1) {
-      this.sfx.setMuted(!this.sfx.muted);
+    } else if (idx === 1) {
+      this._cycleVolume(1);
       if (!this.sfx.muted) this.sfx.play('confirm');
-    } else if (this.ui.pauseFocus === 2) {
+    } else if (idx === 2) {
+      this.engine.updateConfig({ rumbleEnabled: !this.engine.state.config.rumbleEnabled });
+      this._syncAudioFromConfig();
+      this._persistPreferences();
+      this.sfx.play('confirm');
+      this.sfx.vibrate(45);
+    } else if (idx === 3) {
+      const next = this.engine.state.config.graphicsQuality === 'HIGH' ? 'PERFORMANCE' : 'HIGH';
+      this.engine.updateConfig({ graphicsQuality: next });
+      this._persistPreferences();
+      this.sfx.play('confirm');
+    } else if (idx === 4) {
+      this._cycleControlMode(1);
+      this.sfx.play('confirm');
+    } else if (idx === 5) {
       this.overlay = null;
       this.engine.returnToSetup();
       this.sfx.play('back');
@@ -377,31 +435,34 @@ export class ResistanceApp {
         this.ui.setupFocus = (this.ui.setupFocus + 1) % maxRows;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.LEFT)) {
-        this._activateSetupRow(-1);
+        this._activateSetupRow(-1, false);
       } else if (pressed.has(ACTIONS.RIGHT) || pressed.has(ACTIONS.CONFIRM)) {
-        this._activateSetupRow(1);
+        this._activateSetupRow(1, pressed.has(ACTIONS.CONFIRM));
       }
     } else if (this.ui.setupTab === 1) {
-      const count = this.engine.state.players.length;
-      if (pressed.has(ACTIONS.LEFT) || pressed.has(ACTIONS.RIGHT)) {
-        const next = this.ui.setupFocus % 2 === 0 ? this.ui.setupFocus + 1 : this.ui.setupFocus - 1;
-        if (next >= 0 && next < count) {
-          this.ui.setupFocus = next;
-          this.sfx.play('move');
-        }
+      const total = this.engine.getFamilyPool().length;
+      const cols = 3;
+      if (pressed.has(ACTIONS.LEFT)) {
+        this.ui.setupFocus = (this.ui.setupFocus + total - 1) % total;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.RIGHT)) {
+        this.ui.setupFocus = (this.ui.setupFocus + 1) % total;
+        this.sfx.play('move');
       } else if (pressed.has(ACTIONS.UP)) {
-        this.ui.setupFocus = this.ui.setupFocus - 2 >= 0 ? this.ui.setupFocus - 2 : Math.max(0, count - 1);
+        this.ui.setupFocus = (this.ui.setupFocus - cols + total) % total;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.DOWN)) {
-        this.ui.setupFocus = this.ui.setupFocus + 2 < count ? this.ui.setupFocus + 2 : this.ui.setupFocus % 2;
+        this.ui.setupFocus = (this.ui.setupFocus + cols) % total;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.CONFIRM)) {
+        this._toggleFamilySeat(this.ui.setupFocus);
+      } else if (pressed.has(ACTIONS.HISTORY)) {
         this._openVirtualKeyboard(this.ui.setupFocus);
       } else if (pressed.has(ACTIONS.ACTION_X)) {
-        this._togglePlayerBot(this.ui.setupFocus);
+        this._toggleFamilyBot(this.ui.setupFocus);
       }
     } else {
-      const maxRows = 3;
+      const maxRows = 7;
       if (pressed.has(ACTIONS.UP)) {
         this.ui.setupFocus = (this.ui.setupFocus + maxRows - 1) % maxRows;
         this.sfx.play('move');
@@ -409,14 +470,14 @@ export class ResistanceApp {
         this.ui.setupFocus = (this.ui.setupFocus + 1) % maxRows;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.LEFT)) {
-        this._activateSetupRow(-1);
+        this._activateSetupRow(-1, false);
       } else if (pressed.has(ACTIONS.RIGHT) || pressed.has(ACTIONS.CONFIRM)) {
-        this._activateSetupRow(1);
+        this._activateSetupRow(1, pressed.has(ACTIONS.CONFIRM));
       }
     }
   }
 
-  _activateSetupRow(dir) {
+  _activateSetupRow(dir, isConfirm) {
     const cfg = this.engine.state.config;
     if (this.ui.setupTab === 0) {
       if (this.ui.setupFocus === 0) {
@@ -435,36 +496,59 @@ export class ResistanceApp {
     } else if (this.ui.setupTab === 2) {
       if (this.ui.setupFocus === 0) {
         this.engine.updateConfig({
-          voteMode: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? VOTE_MODES.SECRET_PASS : VOTE_MODES.ROOM_QUICK,
+          revealMode: cfg.revealMode === REVEAL_MODES.DIGITAL_PASS ? REVEAL_MODES.TABLE_EYES_CLOSED : REVEAL_MODES.DIGITAL_PASS,
         });
       } else if (this.ui.setupFocus === 1) {
+        this._cycleControlMode(dir);
+      } else if (this.ui.setupFocus === 2) {
+        this.engine.updateConfig({
+          voteMode: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? VOTE_MODES.SECRET_PASS : VOTE_MODES.ROOM_QUICK,
+        });
+      } else if (this.ui.setupFocus === 3) {
         const idx = TIMER_CHOICES.indexOf(cfg.discussionSeconds);
         const nextIdx = (idx + (dir < 0 ? TIMER_CHOICES.length - 1 : 1)) % TIMER_CHOICES.length;
         this.engine.updateConfig({ discussionSeconds: TIMER_CHOICES[nextIdx] });
-      } else if (this.ui.setupFocus === 2) {
+      } else if (this.ui.setupFocus === 4) {
         this.engine.updateConfig({ mediatorMode: !cfg.mediatorMode });
+      } else if (this.ui.setupFocus === 5) {
+        if (isConfirm) {
+          this.engine.updateConfig({ rumbleEnabled: !cfg.rumbleEnabled });
+          this._syncAudioFromConfig();
+          this.sfx.vibrate(40);
+        } else {
+          this._cycleVolume(dir);
+        }
+      } else if (this.ui.setupFocus === 6) {
+        this.engine.updateConfig({ graphicsQuality: cfg.graphicsQuality === 'HIGH' ? 'PERFORMANCE' : 'HIGH' });
       }
     }
     this._persistPreferences();
     this.sfx.play('confirm');
   }
 
-  _togglePlayerBot(idx) {
-    const player = this.engine.state.players[idx];
-    if (!player) return;
-    this.engine.setPlayer(idx, { isBot: !player.isBot });
+  _toggleFamilySeat(famIdx) {
+    if (this.engine.toggleFamilyMember(famIdx)) {
+      this._persistPreferences();
+      this.sfx.play('confirm');
+    } else {
+      this.sfx.play('back');
+    }
+  }
+
+  _toggleFamilyBot(famIdx) {
+    this.engine.toggleFamilyBot(famIdx);
     this._persistPreferences();
     this.sfx.play('confirm');
   }
 
-  _openVirtualKeyboard(idx) {
-    const player = this.engine.state.players[idx];
-    if (!player) return;
+  _openVirtualKeyboard(famIdx) {
+    const member = this.engine.getFamilyPool()[famIdx];
+    if (!member) return;
     this.ui.keyboard = {
       open: true,
-      playerIndex: idx,
-      targetName: `Assento #${idx + 1}`,
-      value: player.name,
+      familyIndex: famIdx,
+      targetName: member.name,
+      value: member.name,
       row: 0,
       col: 0,
     };
@@ -519,7 +603,7 @@ export class ResistanceApp {
   }
 
   _commitVirtualKeyboard() {
-    this.engine.setPlayer(this.ui.keyboard.playerIndex, { name: this.ui.keyboard.value });
+    this.engine.renameFamilyMember(this.ui.keyboard.familyIndex, this.ui.keyboard.value);
     this.ui.keyboard.open = false;
     this._persistPreferences();
     this.sfx.play('confirm');
@@ -529,6 +613,13 @@ export class ResistanceApp {
     this._persistPreferences();
     this.engine.startMatch();
     this.sfx.play('confirm');
+  }
+
+  _advanceNightNarration() {
+    if (this.engine.advanceNightNarration()) {
+      this.sfx.play('confirm');
+      this.sfx.vibrate(25);
+    }
   }
 
   _openRevealCardNow() {
@@ -548,6 +639,13 @@ export class ResistanceApp {
   }
 
   _updateRoleReveal(step, inState) {
+    if (this.engine.state.nightNarration && this.engine.state.nightNarration.active) {
+      if (inState.pressed.has(ACTIONS.ADVANCE) || inState.pressed.has(ACTIONS.CONFIRM)) {
+        this._advanceNightNarration();
+      }
+      return;
+    }
+
     if (!this.engine.state.revealCardOpen) {
       if (inState.confirmHoldSeconds >= 0.8) {
         this._openRevealCardNow();
@@ -589,6 +687,11 @@ export class ResistanceApp {
 
   _toggleProposalCard(idx) {
     if (this.engine.toggleTeamMember(idx)) {
+      const rects = computePlayerGridLayout(this.engine.state.players.length);
+      const r = rects[idx];
+      if (r && this.engine.state.config.graphicsQuality !== 'PERFORMANCE') {
+        this.animator.spawnPulseRing(r.x + r.w / 2, r.y + r.h / 2, THEME.COLORS.resistance, 90, 0.36);
+      }
       this.sfx.play('confirm');
     } else {
       this.sfx.play('back');
@@ -622,6 +725,11 @@ export class ResistanceApp {
       this.ui.timer.paused = !this.ui.timer.paused;
       this.sfx.play('move');
     }
+    if (pressed.has(ACTIONS.NEXT_TAB) && this.ui.timer.enabled) {
+      this.ui.timer.remaining = this.engine.state.config.discussionSeconds;
+      this.ui.timer.paused = false;
+      this.sfx.play('move');
+    }
 
     this._moveGridFocus(pressed, this.engine.state.players.length);
 
@@ -649,16 +757,27 @@ export class ResistanceApp {
 
   _handleSecretVoteTap(approve) {
     if (this.ui.secretVoteChoice === approve) {
-      this.engine.submitSecretVote(approve);
-      this.ui.secretVoteChoice = null;
-      this.sfx.play('curtain_closed');
+      this._submitSecretBallotWithFeedback(approve);
     } else {
       this.ui.secretVoteChoice = approve;
       this.sfx.play('move');
     }
   }
 
-  _updateTeamVote(step, pressed) {
+  _submitSecretBallotWithFeedback(approve) {
+    this.engine.submitSecretVote(approve);
+    this.ui.secretVoteChoice = null;
+    if (this.engine.state.voteBannerActive && this.engine.state.lastVoteResult) {
+      const ok = this.engine.state.lastVoteResult.approved;
+      this.sfx.play(ok ? 'success' : 'sabotage');
+      if (!ok) this.animator.triggerShake(8, 0.25);
+    } else {
+      this.sfx.play('curtain_closed');
+    }
+  }
+
+  _updateTeamVote(step, inState) {
+    const pressed = inState.pressed;
     if (this.engine.state.voteBannerActive) {
       if (pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
         this._finishVoteBanner();
@@ -674,28 +793,53 @@ export class ResistanceApp {
           this.ui.voteCountdownLastBeep = ceil;
           this.sfx.play('countdown');
         }
-        if (this.ui.voteCountdown === 0 || pressed.has(ACTIONS.CONFIRM)) {
+        if (this.ui.voteCountdown === 0 || pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
           this.ui.voteCountdown = 0;
           this.sfx.play('countdown_go');
         }
         return;
       }
 
-      // If all players are Bots, auto-submit quick votes smoothly
       if (this.engine.state.players.every((p) => p.isBot)) {
         this.ui.botActionTimer -= step;
         if (this.ui.botActionTimer <= 0) this._confirmQuickVotes();
         return;
       }
 
-      this._moveGridFocus(pressed, this.engine.state.players.length);
-      if (pressed.has(ACTIONS.CONFIRM)) {
-        const p = this.engine.state.players[this.ui.boardFocus];
-        if (p && !p.isBot) {
-          this.engine.toggleQuickVote(p.id);
-          this.sfx.play('move');
+      // Multi-Controller / Pairs direct simultaneous voting via connected pads (A = Approve, B = Reject)
+      const cMode = this.engine.state.config.controlMode;
+      const perPad = inState.perPadPressed || [];
+      if (cMode !== CONTROL_MODES.SINGLE_CONTROLLER && perPad.length > 1) {
+        perPad.forEach((padEdge, padIdx) => {
+          if (!padEdge) return;
+          const seats = cMode === CONTROL_MODES.PAIRS_CONTROLLER
+            ? [padIdx * 2, padIdx * 2 + 1]
+            : [padIdx];
+          if (padEdge.has(ACTIONS.CONFIRM)) {
+            seats.forEach((id) => {
+              const p = this.engine.state.players[id];
+              if (p && !p.isBot) this.engine.setQuickVote(id, true);
+            });
+            this.sfx.play('move');
+          } else if (padEdge.has(ACTIONS.BACK)) {
+            seats.forEach((id) => {
+              const p = this.engine.state.players[id];
+              if (p && !p.isBot) this.engine.setQuickVote(id, false);
+            });
+            this.sfx.play('move');
+          }
+        });
+      } else {
+        this._moveGridFocus(pressed, this.engine.state.players.length);
+        if (pressed.has(ACTIONS.CONFIRM)) {
+          const p = this.engine.state.players[this.ui.boardFocus];
+          if (p && !p.isBot) {
+            this.engine.toggleQuickVote(p.id);
+            this.sfx.play('move');
+          }
         }
       }
+
       if (pressed.has(ACTIONS.ADVANCE)) {
         this._confirmQuickVotes();
       }
@@ -708,7 +852,7 @@ export class ResistanceApp {
     if (voter.isBot) {
       this.ui.botActionTimer -= step;
       if (this.ui.botActionTimer <= 0) {
-        this.engine.submitSecretVote(this.botAI.voteTeam(voter, this.engine.state));
+        this._submitSecretBallotWithFeedback(this.botAI.voteTeam(voter, this.engine.state));
         this.ui.botActionTimer = 0.25;
       }
       return;
@@ -720,9 +864,7 @@ export class ResistanceApp {
       this.ui.secretVoteChoice = false;
       this.sfx.play('move');
     } else if (pressed.has(ACTIONS.CONFIRM) && this.ui.secretVoteChoice !== null) {
-      this.engine.submitSecretVote(this.ui.secretVoteChoice);
-      this.ui.secretVoteChoice = null;
-      this.sfx.play('curtain_closed');
+      this._submitSecretBallotWithFeedback(this.ui.secretVoteChoice);
     }
   }
 
@@ -748,7 +890,6 @@ export class ResistanceApp {
         this.input.resetConfirmHold();
         this.sfx.play('curtain_closed');
       } else {
-        // Keep identical neutral sound to prevent audible leak!
         this.sfx.play('move');
       }
     }
@@ -798,7 +939,6 @@ export class ResistanceApp {
           this.input.resetConfirmHold();
           this.sfx.play('curtain_closed');
         } else {
-          // Neutral sound on Resistance block to guarantee anti-leak parity
           this.sfx.play('move');
         }
       }
@@ -824,9 +964,11 @@ export class ResistanceApp {
         if (nextCard === MISSION_CARDS.SABOTAGE) {
           this.sfx.play('sabotage');
           this.animator.triggerShake(12, 0.3);
+          this.animator.spawnPulseRing(THEME.WIDTH / 2, 370, THEME.COLORS.spy, 220, 0.5);
           this.sfx.vibrate(90);
         } else {
           this.sfx.play('success');
+          this.animator.spawnPulseRing(THEME.WIDTH / 2, 370, THEME.COLORS.resistance, 190, 0.45);
         }
       }
       return;
@@ -901,21 +1043,21 @@ export class ResistanceApp {
 
   render(ctx) {
     this._hitBoxes = [];
-    const docked = Boolean(this.platform.isDocked && this.platform.isDocked());
+    const state = this.engine.state;
+    const highQuality = state.config.graphicsQuality !== 'PERFORMANCE';
     const shake = this.animator.getShakeOffset();
 
     ctx.save();
     ctx.translate(shake.x, shake.y);
-    drawBackground(ctx, this.animator, docked);
+    drawBackground(ctx, this.animator, highQuality);
 
-    const state = this.engine.state;
     this.ui.requiredTeamSize = this.engine.getCurrentMissionConfig().teamSize;
     this.ui.currentSecretVoter = this.engine.getCurrentSecretVoter();
 
     if (state.phase === STATES.TITLE) {
       renderTitleScreen(ctx, this.ui, this.sprites, this.animator, this._hitBoxes);
     } else if (state.phase === STATES.SETUP) {
-      renderSetupScreen(ctx, state, this.ui, this.sprites, this._hitBoxes);
+      renderSetupScreen(ctx, state, this.engine, this.ui, this.sprites, this._hitBoxes);
     } else if (state.phase === STATES.ROLE_REVEAL) {
       renderRoleRevealScreen(
         ctx,
@@ -949,7 +1091,7 @@ export class ResistanceApp {
     } else if (this.overlay === 'RULES') {
       this._hitBoxes.length = 0;
       this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
-      renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx.muted, this._hitBoxes);
+      renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx, this._hitBoxes);
     }
 
     if (this._fadeAlpha > 0) {

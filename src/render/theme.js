@@ -10,14 +10,16 @@ export const THEME = Object.freeze({
     height: 648,
   }),
   COLORS: Object.freeze({
-    bg: '#05070C',
-    bgGrid: '#0B1220',
-    headerBg: '#0B0F1A',
-    cardBg: '#111827',
-    cardBgHover: '#172235',
-    cardBorder: '#1F2937',
+    bg: '#060911',
+    bgElevated: '#0C1220',
+    headerBg: '#0B111E',
+    cardBg: '#121A2A',
+    cardBgTop: '#182236',
+    cardBgHover: '#19263D',
+    cardBorder: '#243247',
+    cardRim: 'rgba(255, 255, 255, 0.08)',
     focus: '#FACC15',
-    focusGlow: 'rgba(250, 204, 21, 0.35)',
+    focusGlow: 'rgba(250, 204, 21, 0.36)',
     resistance: '#0EA5E9',
     resistanceDeep: '#092B47',
     commander: '#38BDF8',
@@ -30,18 +32,23 @@ export const THEME = Object.freeze({
     blindSpy: '#EC4899',
     approve: '#22C55E',
     reject: '#EF4444',
-    textPrimary: '#F9FAFB',
-    textSecondary: '#9CA3AF',
-    textMuted: '#6B7280',
-    overlayBg: 'rgba(5, 7, 12, 0.90)',
+    textPrimary: '#F8FAFC',
+    textSecondary: '#94A3B8',
+    textMuted: '#64748B',
+    overlayBg: 'rgba(5, 8, 15, 0.92)',
   }),
   AVATAR_COLORS: Object.freeze([
     '#38BDF8', '#F472B6', '#34D399', '#FBBF24', '#A78BFA',
     '#FB7185', '#2DD4BF', '#FB923C', '#818CF8', '#A3E635',
   ]),
-  FONT_FAMILY: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  DISPLAY_FONT: '"Bahnschrift", "DIN Alternate", "Rajdhani", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif',
+  FONT_FAMILY: '"Segoe UI", "Inter", "Liberation Sans", "DejaVu Sans", system-ui, -apple-system, sans-serif',
 });
 
 export function font(size, weight = '700') {
   return `${weight} ${size}px ${THEME.FONT_FAMILY}`;
+}
+
+export function displayFont(size, weight = '800') {
+  return `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
 }

@@ -1,6 +1,7 @@
-import { THEME, font } from '../theme.js';
+import { THEME, font, displayFont } from '../theme.js';
 import { drawRoundedRect, drawControlBar } from '../ui-components.js';
 import { FACTIONS, MODES, ROLE_META, ROLES } from '../../core/rules.js';
+import { CONTROL_MODES } from '../../core/game-engine.js';
 
 export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   const safe = THEME.SAFE;
@@ -8,10 +9,10 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   ctx.fillStyle = THEME.COLORS.overlayBg;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B101B', THEME.COLORS.focus, 3);
+  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B111E', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = font(26, '900');
+  ctx.font = displayFont(26, '900');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('HISTÓRICO DE DEDUÇÃO E VOTOS', safe.left + 28, safe.top + 38);
@@ -25,7 +26,6 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   ctx.textAlign = 'right';
   ctx.fillText(`Página ${page + 1} / ${totalPages}`, safe.right - 28, safe.top + 38);
 
-  // Column headers
   const headerY = safe.top + 82;
   ctx.fillStyle = '#94A3B8';
   ctx.font = font(13, '800');
@@ -55,7 +55,7 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
 
     slice.forEach((entry, idx) => {
       const ry = headerY + 46 + idx * 54;
-      drawRoundedRect(ctx, safe.left + 20, ry - 20, safe.width - 40, 44, 8, idx % 2 === 0 ? '#111827' : '#0E1525', '#1F2937', 1);
+      drawRoundedRect(ctx, safe.left + 20, ry - 20, safe.width - 40, 44, 8, idx % 2 === 0 ? '#121A2A' : '#0E1525', '#243247', 1);
 
       ctx.fillStyle = THEME.COLORS.textPrimary;
       ctx.font = font(14, '800');
@@ -101,23 +101,23 @@ export function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   ctx.restore();
 }
 
-export function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBoxes) {
+export function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
   const safe = THEME.SAFE;
   ctx.save();
   ctx.fillStyle = THEME.COLORS.overlayBg;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B101B', THEME.COLORS.resistance, 3);
+  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B111E', THEME.COLORS.resistance, 3);
 
-  const tabs = ['REGRAS RÁPIDAS', 'PAPÉIS', 'CONTROLES', 'OPÇÕES / PAUSA'];
+  const tabs = ['REGRAS RÁPIDAS', 'PAPÉIS', 'CONTROLES', 'CONFIG & PAUSA'];
   tabs.forEach((label, idx) => {
     const active = ui.rulesTab === idx;
     const tw = 248;
     const tx = safe.left + 24 + idx * (tw + 16);
     const ty = safe.top + 20;
-    drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? THEME.COLORS.resistance : '#1E293B', active ? '#BAE6FD' : '#334155', 2);
+    drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? THEME.COLORS.resistance : '#1A2436', active ? '#BAE6FD' : '#334155', 2);
     ctx.fillStyle = active ? '#05070C' : THEME.COLORS.textPrimary;
-    ctx.font = font(14, '900');
+    ctx.font = displayFont(14, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, tx + tw / 2, ty + 23);
@@ -131,14 +131,14 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBox
 
   if (ui.rulesTab === 0) {
     const lines = [
-      '• OBJETIVO: A Resistência (Azul) vence ao completar 3 de 5 missões. Os Espiões (Vermelho) vencem se sabotarem 3 missões ou causarem 5 rejeições consecutivas de equipe.',
+      '• OBJETIVO: A Resistência (Azul) vence ao completar 3 de 5 missões. Os Espiões (Vermelho) vencem se sabotarem 3 missões ou causarem 5 rejeições seguidas de equipe.',
+      '• TRILHA VISUAL NOS CARDS (M1..M5): Cada card mostra em Azul ou Vermelho quais missões aquele jogador participou — dedução imediata sem precisar abrir o histórico!',
       '• VOTAÇÃO DE EQUIPE: Maioria aprova (Aprovar > Rejeitar). Empate sempre REJEITA e passa o Líder no sentido horário.',
       '• MISSÃO 4 (7 A 10 JOGADORES): Exige 2 cartas de SABOTAGEM para falhar! Todas as outras missões falham com apenas 1 sabotagem.',
-      '• ANTI-COLA NA MISSÃO: Todos os agentes veem as duas cartas (em lados sorteados). Resistência só pode enviar SUCESSO; Espiões podem escolher SUCESSO ou SABOTAGEM.',
       '• MODO COMPLETO (ASSASSINATO): Se a Resistência fizer 3 pontos, os Espiões se revelam e o Assassino tem 1 chute para matar o Comandante e roubar a vitória!',
     ];
     lines.forEach((line, idx) => {
-      drawRoundedRect(ctx, bodyX, bodyY + idx * 92, safe.width - 64, 78, 12, '#111827', '#1F2937', 1.5);
+      drawRoundedRect(ctx, bodyX, bodyY + idx * 92, safe.width - 64, 78, 12, '#121A2A', '#243247', 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
       ctx.font = font(16, '600');
       drawWrappedText(ctx, line, bodyX + 20, bodyY + idx * 92 + 28, safe.width - 104, 24);
@@ -150,10 +150,10 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBox
     roleList.forEach((rId, idx) => {
       const meta = ROLE_META[rId];
       const ry = bodyY + idx * 78;
-      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 68, 12, '#111827', meta.color, 1.5);
+      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 68, 12, '#121A2A', meta.color, 1.5);
       sprites.draw(ctx, meta.spriteKey, bodyX + 12, ry + 12, 44);
       ctx.fillStyle = meta.color;
-      ctx.font = font(17, '900');
+      ctx.font = displayFont(17, '900');
       ctx.fillText(meta.name.toUpperCase(), bodyX + 70, ry + 23);
       ctx.fillStyle = THEME.COLORS.textSecondary;
       ctx.font = font(14, '600');
@@ -161,47 +161,57 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBox
     });
   } else if (ui.rulesTab === 2) {
     const controls = [
-      ['D-Pad / Analógico Esq. (ou Setas / WASD)', 'Navegar entre cards, opções e cartas (100% discreto)'],
-      ['Botão (A) (ou Enter / Espaço)', 'Confirmar / Selecionar / Segurar para revelar papel'],
-      ['Botão (B) (ou Esc / Backspace)', 'Voltar / Cancelar / Fechar janela'],
-      ['Botão (X) (ou tecla X)', 'Pausar Timer na partida / Alternar Bot CPU no Setup'],
-      ['Botão (Y) (ou Y / H / Tab)', 'Abrir ou fechar Histórico de Rodadas e Votos'],
-      ['Botões (L / R) ou (SL / SR) (ou Q / E)', 'Trocar abas / Mudar páginas'],
-      ['Botão (+) (ou Shift / F)', 'Confirmar Equipe / Confirmar Votos / Iniciar Partida'],
-      ['Botão (-) (ou M / P)', 'Abrir ou fechar este Guia Rápido & Menu de Pausa'],
+      ['D-Pad / Analógico Esq. (Setas / WASD)', 'Navegar entre cards, opções e cartas (100% discreto)'],
+      ['Botão (A) (Enter / Espaço)', 'Confirmar / Selecionar / Segurar para revelar papel'],
+      ['Botão (B) (Esc / Backspace)', 'Voltar / Cancelar / Fechar janela'],
+      ['Botão (X) (tecla X)', 'Pausar Timer na partida / Alternar Bot CPU no Setup'],
+      ['Botão (Y) (Y / H / Tab)', 'Histórico de Rodadas / Renomear Primo no Setup'],
+      ['Botões (L / R) ou (SL / SR) (Q / E)', 'Trocar abas / Mudar páginas / Zerar Timer (R)'],
+      ['Botão (+) (Shift / F)', 'Botão Seguro: Confirmar Equipe / Votos / Avançar Fase'],
+      ['Botão (-) ou Clique no Stick (M / P)', 'Abrir ou fechar Regras, Áudio, Gráficos & Controles'],
     ];
     controls.forEach(([k, v], idx) => {
       const ry = bodyY + idx * 56;
-      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 48, 10, '#111827', '#1F2937', 1);
+      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 48, 10, '#121A2A', '#243247', 1);
       ctx.fillStyle = THEME.COLORS.focus;
-      ctx.font = font(15, '800');
+      ctx.font = displayFont(15, '800');
       ctx.fillText(k, bodyX + 18, ry + 25);
       ctx.fillStyle = THEME.COLORS.textPrimary;
       ctx.font = font(15, '600');
       ctx.fillText(v, bodyX + 430, ry + 25);
     });
   } else {
+    const cfg = gameState.config;
+    const volPct = Math.round((sfx?.volume ?? 0.8) * 100);
+    const controlText = cfg.controlMode === CONTROL_MODES.MULTI_CONTROLLER
+      ? 'MULTI-CONTROLE (ATÉ 8)'
+      : cfg.controlMode === CONTROL_MODES.PAIRS_CONTROLLER
+        ? 'DUPLAS (1 P/ 2)'
+        : '1 CONTROLE';
     const actions = [
-      { id: 'resume', label: '► RETOMAR JOGO' },
-      { id: 'mute', label: sfxMuted ? '[SOM OFF] EFEITOS SONOROS: DESLIGADOS (ATIVAR)' : '[SOM ON] EFEITOS SONOROS: LIGADOS (SILENCIAR)' },
-      { id: 'setup', label: '[CONFIG] VOLTAR PARA A CONFIGURAÇÃO' },
+      { id: 'resume', label: '► RETOMAR PARTIDA' },
+      { id: 'volume', label: `[ÁUDIO] VOLUME: ${sfx?.muted ? 'MUDO (0%)' : `${volPct}%`}  (A) ALTERNAR` },
+      { id: 'rumble', label: `[VIBRAÇÃO] RUMBLE DO CONTROLE: ${sfx?.rumbleEnabled ? 'LIGADO' : 'DESLIGADO'}` },
+      { id: 'graphics', label: `[GRÁFICOS] QUALIDADE: ${cfg.graphicsQuality === 'HIGH' ? 'ALTO (60 FPS + BRILHO)' : 'DESEMPENHO (LEVE)'}` },
+      { id: 'controls', label: `[CONTROLES] MODO: ${controlText}` },
+      { id: 'setup', label: '[MESA] VOLTAR PARA A CONFIGURAÇÃO' },
       { id: 'title', label: '[INÍCIO] VOLTAR PARA A TELA INICIAL' },
     ];
     actions.forEach((act, idx) => {
-      const ry = bodyY + 24 + idx * 92;
+      const ry = bodyY + 4 + idx * 66;
       const focused = ui.pauseFocus === idx;
-      drawRoundedRect(ctx, bodyX + 160, ry, safe.width - 384, 72, 14, focused ? '#17253B' : '#111827', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
+      drawRoundedRect(ctx, bodyX + 120, ry, safe.width - 304, 56, 12, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
       ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-      ctx.font = font(21, '800');
+      ctx.font = displayFont(18, '800');
       ctx.textAlign = 'center';
-      ctx.fillText(act.label, THEME.WIDTH / 2, ry + 37);
-      hitBoxes.push({ x: bodyX + 160, y: ry, w: safe.width - 384, h: 72, onTap: () => ui.onPauseActionTap(idx) });
+      ctx.fillText(act.label, THEME.WIDTH / 2, ry + 29);
+      hitBoxes.push({ x: bodyX + 120, y: ry, w: safe.width - 304, h: 56, onTap: () => ui.onPauseActionTap(idx) });
     });
   }
 
   drawControlBar(ctx, [
     { button: 'L/R', label: 'Trocar Aba' },
-    ...(ui.rulesTab === 3 ? [{ button: 'A', label: 'Executar' }] : []),
+    ...(ui.rulesTab === 3 ? [{ button: 'A', label: 'Alterar / Executar' }] : []),
     { button: 'B / -', label: 'Fechar' },
   ]);
   ctx.restore();

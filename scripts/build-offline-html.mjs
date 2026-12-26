@@ -119,7 +119,7 @@ ${bundledParts.join('\n\n')}
   })();
   </script>`;
 
-  const outputHtml = indexHtml.replace(/<script type="module">[\s\S]*?<\/script>/, inlineScript);
+  const outputHtml = indexHtml.replace(/<script type="module">[\s\S]*?<\/script>/, () => inlineScript);
   const distDir = path.join(ROOT, 'dist');
   fs.mkdirSync(distDir, { recursive: true });
   const outPath = path.join(distDir, 'the-resistance-offline.html');

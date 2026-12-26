@@ -1,6 +1,27 @@
 'use strict';
 (function() {
 // === src/core/rules.js ===
+const FAMILY_ROSTER = Object.freeze([
+  'Thiago',
+  'Bruna 1',
+  'Bruna 2',
+  'Yasmin',
+  'Caio',
+  'Jennifer',
+  'Letícia',
+  'Mateus',
+  'João',
+  'Fernanda',
+  'Lara',
+  'Israel',
+  'Juliane',
+  'Louro',
+  'Nana',
+  'Igor',
+  'Luana',
+  'Luan',
+]);
+
 const FACTIONS = Object.freeze({
   RESISTANCE: 'RESISTANCE',
   SPY: 'SPY',
@@ -34,7 +55,7 @@ const ROLE_META = Object.freeze({
   }),
   [ROLES.SPY]: Object.freeze({
     id: ROLES.SPY,
-    name: 'Espião Infiltrado',
+    name: 'Espião',
     shortName: 'Espião',
     faction: FACTIONS.SPY,
     color: '#EF4444',
@@ -79,8 +100,8 @@ const ROLE_META = Object.freeze({
   }),
   [ROLES.DEEP_COVER]: Object.freeze({
     id: ROLES.DEEP_COVER,
-    name: 'Espião Oculto',
-    shortName: 'Esp. Oculto',
+    name: 'Espião Infiltrado',
+    shortName: 'Infiltrado',
     faction: FACTIONS.SPY,
     color: '#F97316',
     spriteKey: 'deep_cover',
@@ -96,6 +117,67 @@ const ROLE_META = Object.freeze({
     summary: 'Você não conhece os outros espiões (e eles não conhecem você), mas o Comandante sabe quem você é.',
   }),
 });
+
+function buildNightNarrationSteps(mode, rawOptions = DEFAULT_COMPLETE_ROLES) {
+  const opts = { ...DEFAULT_COMPLETE_ROLES, ...(rawOptions || {}) };
+  const steps = [
+    {
+      id: 'close_eyes',
+      badge: 'PASSO 1 • TODOS',
+      title: 'TODOS FECHEM OS OLHOS',
+      script: 'Coloquem a mão fechada em punho na frente do corpo e mantenham os olhos bem fechados.',
+      accent: '#FACC15',
+      spriteKey: 'skull_alert',
+    },
+    {
+      id: 'spies_wake',
+      badge: 'PASSO 2 • ESPIÕES',
+      title: opts.blindSpy ? 'ESPIÕES (EXCETO CEGO), ABRAM OS OLHOS' : 'ESPIÕES, ABRAM OS OLHOS',
+      script: 'Olhem ao redor em silêncio e memorizem quem são seus aliados espiões. Depois fechem os olhos.',
+      accent: '#EF4444',
+      spriteKey: 'spy_mask',
+    },
+  ];
+
+  if (mode === MODES.COMPLETE) {
+    steps.push({
+      id: 'commander_wake',
+      badge: 'PASSO 3 • COMANDANTE',
+      title: 'ESPIÕES LEVANTEM O POLEGAR — COMANDANTE ABRA OS OLHOS',
+      script: opts.deepCover
+        ? 'Espiões (exceto o Espião Infiltrado) levantem o polegar. Comandante, memorize os Espiões e feche os olhos.'
+        : 'Todos os Espiões levantem o polegar. Comandante, abra os olhos, memorize os Espiões e depois feche os olhos.',
+      accent: '#38BDF8',
+      spriteKey: 'commander_star',
+    });
+
+    if (opts.bodyguard) {
+      steps.push({
+        id: 'bodyguard_wake',
+        badge: 'PASSO 4 • GUARDA-COSTAS',
+        title: opts.falseCommander
+          ? 'GUARDA-COSTAS, ABRA OS OLHOS (COMANDANTE + FALSO COMANDANTE)'
+          : 'GUARDA-COSTAS, ABRA OS OLHOS E VEJA O COMANDANTE',
+        script: opts.falseCommander
+          ? 'Comandante e Falso Comandante levantem o polegar. Guarda-Costas ("Salva-vidas"), veja os 2 candidatos — um é real e o outro é falso!'
+          : 'Comandante levante o polegar. Guarda-Costas ("Salva-vidas"), reconheça o Comandante e depois feche os olhos.',
+        accent: '#14B8A6',
+        spriteKey: 'bodyguard_shield',
+      });
+    }
+  }
+
+  steps.push({
+    id: 'everyone_wake',
+    badge: 'FINAL • MESA LIBERADA',
+    title: 'TODOS ABAIXEM OS POLEGARES E ABRAM OS OLHOS!',
+    script: 'Todos já sabem suas identidades. A missão vai começar — que vença quem blefar melhor!',
+    accent: '#22C55E',
+    spriteKey: 'resistance_shield',
+  });
+
+  return steps;
+}
 
 const MISSION_TABLE = Object.freeze({
   5: Object.freeze({ resistance: 3, spies: 2, missions: [2, 3, 2, 3, 3], failsRequired: [1, 1, 1, 1, 1] }),
@@ -319,24 +401,41 @@ const VOTE_MODES = Object.freeze({
   SECRET_PASS: 'SECRET_PASS',
 });
 
+const REVEAL_MODES = Object.freeze({
+  DIGITAL_PASS: 'DIGITAL_PASS',
+  TABLE_EYES_CLOSED: 'TABLE_EYES_CLOSED',
+});
+
+const CONTROL_MODES = Object.freeze({
+  SINGLE_CONTROLLER: 'SINGLE_CONTROLLER',
+  MULTI_CONTROLLER: 'MULTI_CONTROLLER',
+  PAIRS_CONTROLLER: 'PAIRS_CONTROLLER',
+});
+
 const MISSION_CARDS = Object.freeze({
   SUCCESS: 'SUCCESS',
   SABOTAGE: 'SABOTAGE',
 });
 
-const DEFAULT_NAMES = [
-  'Jogador 1', 'Jogador 2', 'Jogador 3', 'Jogador 4', 'Jogador 5',
-  'Jogador 6', 'Jogador 7', 'Jogador 8', 'Jogador 9', 'Jogador 10',
-];
+function getPlayerMissionBadges(playerId, missionResults = []) {
+  return Array.from({ length: 5 }, (_, idx) => {
+    const res = missionResults[idx];
+    if (!res || !Array.isArray(res.teamIds)) return null;
+    if (!res.teamIds.includes(playerId)) return null;
+    return res.outcome;
+  });
+}
 
 class GameEngine {
   constructor(options = {}) {
     this._rng = options.rng || Math.random;
-    this._roster = DEFAULT_NAMES.map((name, i) => ({
-      id: i,
+    this._familyPool = FAMILY_ROSTER.map((name, i) => ({
+      familyId: i,
       name,
       isBot: false,
     }));
+    // Default 8 cousins seated: Thiago, Bruna 1, Bruna 2, Yasmin, Caio, Jennifer, Letícia, Mateus
+    this._selectedFamilyIndices = [0, 1, 2, 3, 4, 5, 6, 7];
 
     this.state = {
       phase: STATES.TITLE,
@@ -346,8 +445,13 @@ class GameEngine {
         roleOptions: { ...DEFAULT_COMPLETE_ROLES },
         roleWarnings: [],
         voteMode: VOTE_MODES.ROOM_QUICK,
+        revealMode: REVEAL_MODES.DIGITAL_PASS,
+        controlMode: CONTROL_MODES.SINGLE_CONTROLLER,
         discussionSeconds: 180,
         mediatorMode: false,
+        graphicsQuality: 'HIGH',
+        audioVolume: 0.8,
+        rumbleEnabled: true,
       },
       players: [],
       leaderIndex: 0,
@@ -361,6 +465,11 @@ class GameEngine {
       revealCursor: 0,
       revealCardOpen: false,
       revealCompleteBanner: false,
+      nightNarration: {
+        active: false,
+        steps: [],
+        stepIndex: 0,
+      },
       quickVotes: {},
       secretVoteQueue: [],
       secretVoteCursor: 0,
@@ -396,39 +505,116 @@ class GameEngine {
     this._syncSetupPlayers();
   }
 
+  getFamilyPool() {
+    return this._familyPool;
+  }
+
+  getSelectedFamilyIndices() {
+    return this._selectedFamilyIndices.slice();
+  }
+
+  toggleFamilyMember(familyIdx) {
+    if (familyIdx < 0 || familyIdx >= this._familyPool.length) return false;
+    const pos = this._selectedFamilyIndices.indexOf(familyIdx);
+    if (pos >= 0) {
+      if (this._selectedFamilyIndices.length <= 5) return false;
+      this._selectedFamilyIndices.splice(pos, 1);
+    } else {
+      if (this._selectedFamilyIndices.length >= 10) return false;
+      this._selectedFamilyIndices.push(familyIdx);
+    }
+    this.state.config.playerCount = this._selectedFamilyIndices.length;
+    this._syncSetupPlayers();
+    return true;
+  }
+
+  renameFamilyMember(familyIdx, name) {
+    if (familyIdx < 0 || familyIdx >= this._familyPool.length) return;
+    const cleaned = String(name || '').trim().slice(0, 14);
+    this._familyPool[familyIdx].name = cleaned || FAMILY_ROSTER[familyIdx] || `Primo ${familyIdx + 1}`;
+    if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
+      this._syncSetupPlayers();
+    }
+  }
+
+  toggleFamilyBot(familyIdx) {
+    if (familyIdx < 0 || familyIdx >= this._familyPool.length) return;
+    this._familyPool[familyIdx].isBot = !this._familyPool[familyIdx].isBot;
+    if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
+      this._syncSetupPlayers();
+    }
+  }
+
+  _adjustSelectedIndicesToCount(targetCount) {
+    const count = Math.max(5, Math.min(10, Math.round(targetCount)));
+    while (this._selectedFamilyIndices.length > count) {
+      this._selectedFamilyIndices.pop();
+    }
+    for (let i = 0; i < this._familyPool.length && this._selectedFamilyIndices.length < count; i++) {
+      if (!this._selectedFamilyIndices.includes(i)) {
+        this._selectedFamilyIndices.push(i);
+      }
+    }
+    this.state.config.playerCount = this._selectedFamilyIndices.length;
+  }
+
   _syncSetupPlayers(preferredRoleKey = null) {
     const count = this.state.config.playerCount;
-    const reconciled = reconcileRoleOptions(count, this.state.config.mode, this.state.config.roleOptions, preferredRoleKey);
+    if (this._selectedFamilyIndices.length !== count) {
+      this._adjustSelectedIndicesToCount(count);
+    }
+    const reconciled = reconcileRoleOptions(this.state.config.playerCount, this.state.config.mode, this.state.config.roleOptions, preferredRoleKey);
     this.state.config.roleOptions = reconciled.options;
     this.state.config.roleWarnings = reconciled.warnings;
-    this.state.players = this._roster.slice(0, count).map((p, idx) => ({
-      id: idx,
-      name: p.name,
-      isBot: p.isBot,
-      role: null,
-      faction: null,
-      hasSeenRole: false,
-      lastVote: null,
-    }));
+    this.state.players = this._selectedFamilyIndices.map((famIdx, seatIdx) => {
+      const member = this._familyPool[famIdx];
+      return {
+        id: seatIdx,
+        familyId: famIdx,
+        name: member.name,
+        isBot: member.isBot,
+        role: null,
+        faction: null,
+        hasSeenRole: false,
+        lastVote: null,
+      };
+    });
   }
 
   getSetupRoster() {
-    return this._roster.slice(0, this.state.config.playerCount);
+    return this.state.players.slice();
   }
 
   loadSavedPreferences(saved) {
     if (!saved || typeof saved !== 'object') return;
-    if (Array.isArray(saved.names)) {
-      saved.names.slice(0, 10).forEach((name, idx) => {
+    if (Array.isArray(saved.familyNames)) {
+      saved.familyNames.slice(0, this._familyPool.length).forEach((name, idx) => {
         if (typeof name === 'string' && name.trim()) {
-          this._roster[idx].name = name.trim().slice(0, 14);
+          this._familyPool[idx].name = name.trim().slice(0, 14);
+        }
+      });
+    } else if (Array.isArray(saved.names)) {
+      saved.names.slice(0, 10).forEach((name, idx) => {
+        if (typeof name === 'string' && name.trim() && this._familyPool[idx]) {
+          this._familyPool[idx].name = name.trim().slice(0, 14);
         }
       });
     }
-    if (Array.isArray(saved.bots)) {
-      saved.bots.slice(0, 10).forEach((flag, idx) => {
-        this._roster[idx].isBot = Boolean(flag);
+    if (Array.isArray(saved.familyBots)) {
+      saved.familyBots.slice(0, this._familyPool.length).forEach((flag, idx) => {
+        this._familyPool[idx].isBot = Boolean(flag);
       });
+    } else if (Array.isArray(saved.bots)) {
+      saved.bots.slice(0, 10).forEach((flag, idx) => {
+        if (this._familyPool[idx]) this._familyPool[idx].isBot = Boolean(flag);
+      });
+    }
+    if (Array.isArray(saved.selectedFamilyIndices)) {
+      const valid = saved.selectedFamilyIndices
+        .filter((i) => Number.isInteger(i) && i >= 0 && i < this._familyPool.length);
+      if (valid.length >= 5 && valid.length <= 10) {
+        this._selectedFamilyIndices = Array.from(new Set(valid));
+      }
     }
     const patch = {};
     if (typeof saved.playerCount === 'number' && saved.playerCount >= 5 && saved.playerCount <= 10) {
@@ -443,25 +629,46 @@ class GameEngine {
     if (saved.voteMode === VOTE_MODES.ROOM_QUICK || saved.voteMode === VOTE_MODES.SECRET_PASS) {
       patch.voteMode = saved.voteMode;
     }
+    if (saved.revealMode === REVEAL_MODES.DIGITAL_PASS || saved.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED) {
+      patch.revealMode = saved.revealMode;
+    }
+    if (Object.values(CONTROL_MODES).includes(saved.controlMode)) {
+      patch.controlMode = saved.controlMode;
+    }
     if ([0, 120, 180, 300].includes(saved.discussionSeconds)) {
       patch.discussionSeconds = saved.discussionSeconds;
     }
     if (typeof saved.mediatorMode === 'boolean') {
       patch.mediatorMode = saved.mediatorMode;
     }
+    if (saved.graphicsQuality === 'HIGH' || saved.graphicsQuality === 'PERFORMANCE') {
+      patch.graphicsQuality = saved.graphicsQuality;
+    }
+    if (typeof saved.audioVolume === 'number' && saved.audioVolume >= 0 && saved.audioVolume <= 1) {
+      patch.audioVolume = saved.audioVolume;
+    }
+    if (typeof saved.rumbleEnabled === 'boolean') {
+      patch.rumbleEnabled = saved.rumbleEnabled;
+    }
     this.updateConfig(patch);
   }
 
   exportPreferences() {
     return {
-      names: this._roster.map((p) => p.name),
-      bots: this._roster.map((p) => p.isBot),
+      familyNames: this._familyPool.map((p) => p.name),
+      familyBots: this._familyPool.map((p) => p.isBot),
+      selectedFamilyIndices: this._selectedFamilyIndices.slice(),
       playerCount: this.state.config.playerCount,
       mode: this.state.config.mode,
       roleOptions: { ...this.state.config.roleOptions },
       voteMode: this.state.config.voteMode,
+      revealMode: this.state.config.revealMode,
+      controlMode: this.state.config.controlMode,
       discussionSeconds: this.state.config.discussionSeconds,
       mediatorMode: this.state.config.mediatorMode,
+      graphicsQuality: this.state.config.graphicsQuality,
+      audioVolume: this.state.config.audioVolume,
+      rumbleEnabled: this.state.config.rumbleEnabled,
     };
   }
 
@@ -481,7 +688,7 @@ class GameEngine {
   updateConfig(patch = {}, preferredRoleKey = null) {
     const cfg = this.state.config;
     if (patch.playerCount !== undefined) {
-      cfg.playerCount = Math.max(5, Math.min(10, Math.round(patch.playerCount)));
+      this._adjustSelectedIndicesToCount(patch.playerCount);
     }
     if (patch.mode === MODES.CLASSIC || patch.mode === MODES.COMPLETE) {
       cfg.mode = patch.mode;
@@ -492,11 +699,26 @@ class GameEngine {
     if (patch.voteMode === VOTE_MODES.ROOM_QUICK || patch.voteMode === VOTE_MODES.SECRET_PASS) {
       cfg.voteMode = patch.voteMode;
     }
+    if (patch.revealMode === REVEAL_MODES.DIGITAL_PASS || patch.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED) {
+      cfg.revealMode = patch.revealMode;
+    }
+    if (Object.values(CONTROL_MODES).includes(patch.controlMode)) {
+      cfg.controlMode = patch.controlMode;
+    }
     if (patch.discussionSeconds !== undefined) {
       cfg.discussionSeconds = patch.discussionSeconds;
     }
     if (patch.mediatorMode !== undefined) {
       cfg.mediatorMode = Boolean(patch.mediatorMode);
+    }
+    if (patch.graphicsQuality === 'HIGH' || patch.graphicsQuality === 'PERFORMANCE') {
+      cfg.graphicsQuality = patch.graphicsQuality;
+    }
+    if (typeof patch.audioVolume === 'number') {
+      cfg.audioVolume = Math.max(0, Math.min(1, patch.audioVolume));
+    }
+    if (patch.rumbleEnabled !== undefined) {
+      cfg.rumbleEnabled = Boolean(patch.rumbleEnabled);
     }
     this._syncSetupPlayers(preferredRoleKey);
   }
@@ -505,14 +727,17 @@ class GameEngine {
     this.updateConfig({ playerCount: count });
   }
 
-  setPlayer(index, patch = {}) {
-    if (index < 0 || index >= this._roster.length) return;
+  setPlayer(seatIndex, patch = {}) {
+    if (seatIndex < 0 || seatIndex >= this._selectedFamilyIndices.length) return;
+    const famIdx = this._selectedFamilyIndices[seatIndex];
+    const member = this._familyPool[famIdx];
+    if (!member) return;
     if (typeof patch.name === 'string') {
       const cleaned = patch.name.trim().slice(0, 14);
-      this._roster[index].name = cleaned || DEFAULT_NAMES[index];
+      member.name = cleaned || FAMILY_ROSTER[famIdx];
     }
     if (typeof patch.isBot === 'boolean') {
-      this._roster[index].isBot = patch.isBot;
+      member.isBot = patch.isBot;
     }
     if (this.state.phase === STATES.SETUP || this.state.phase === STATES.TITLE) {
       this._syncSetupPlayers();
@@ -529,10 +754,11 @@ class GameEngine {
     cfg.roleOptions = reconciled.options;
     cfg.roleWarnings = reconciled.warnings;
 
-    const basePlayers = this._roster.slice(0, cfg.playerCount).map((p, idx) => ({
-      id: idx,
-      name: p.name,
-      isBot: p.isBot,
+    const basePlayers = this._selectedFamilyIndices.map((famIdx, seatIdx) => ({
+      id: seatIdx,
+      familyId: famIdx,
+      name: this._familyPool[famIdx].name,
+      isBot: this._familyPool[famIdx].isBot,
     }));
 
     const assigned = assignRoles(basePlayers, cfg.mode, cfg.roleOptions, this._rng);
@@ -553,7 +779,6 @@ class GameEngine {
     this.state.voteBannerActive = false;
     this.state.assassination = { assassinId: null, targetId: null, hitCommander: null };
 
-    // Only human players pass through secret role reveal; bots mark seen automatically.
     const humanIds = [];
     for (const p of assigned) {
       if (p.isBot) {
@@ -566,12 +791,33 @@ class GameEngine {
     this.state.revealCursor = 0;
     this.state.revealCardOpen = false;
     this.state.revealCompleteBanner = false;
+    this.state.nightNarration = {
+      active: false,
+      steps: buildNightNarrationSteps(cfg.mode, cfg.roleOptions),
+      stepIndex: 0,
+    };
 
-    if (humanIds.length === 0) {
+    if (cfg.revealMode === REVEAL_MODES.TABLE_EYES_CLOSED && humanIds.length > 0) {
+      // Guided classic table ritual (great with physical cards or post-reveal)
+      for (const p of assigned) p.hasSeenRole = true;
+      this.state.nightNarration.active = true;
+      this.state.phase = STATES.ROLE_REVEAL;
+    } else if (humanIds.length === 0) {
       this.state.phase = STATES.TEAM_PROPOSAL;
     } else {
       this.state.phase = STATES.ROLE_REVEAL;
     }
+  }
+
+  advanceNightNarration() {
+    if (this.state.phase !== STATES.ROLE_REVEAL || !this.state.nightNarration.active) return false;
+    this.state.nightNarration.stepIndex += 1;
+    if (this.state.nightNarration.stepIndex >= this.state.nightNarration.steps.length) {
+      this.state.nightNarration.active = false;
+      this.state.phase = STATES.TEAM_PROPOSAL;
+      this.state.proposedTeam = [];
+    }
+    return true;
   }
 
   rematchSamePlayers() {
@@ -1167,6 +1413,8 @@ const GAMEPAD_BUTTON_MAP = [
   [7, ACTIONS.NEXT_TAB],
   [8, ACTIONS.RULES_PAUSE],
   [9, ACTIONS.ADVANCE],
+  [10, ACTIONS.RULES_PAUSE],
+  [11, ACTIONS.RULES_PAUSE],
   [12, ACTIONS.UP],
   [13, ACTIONS.DOWN],
   [14, ACTIONS.LEFT],
@@ -1181,6 +1429,7 @@ class InputManager {
   constructor() {
     this._keysDown = new Set();
     this._prevHeld = new Set();
+    this._prevPerPadHeld = new Map();
     this._repeatTimers = new Map();
     this._confirmHoldSeconds = 0;
     this._confirmHoldLockedUntilRelease = false;
@@ -1203,6 +1452,25 @@ class InputManager {
     this._confirmHoldLockedUntilRelease = true;
   }
 
+  _collectPadActions(pad) {
+    const held = new Set();
+    if (!pad) return held;
+    const buttons = pad.buttons || [];
+    for (const [idx, action] of GAMEPAD_BUTTON_MAP) {
+      if (buttons[idx] && buttons[idx].pressed) {
+        held.add(action);
+      }
+    }
+    const axes = pad.axes || [];
+    const ax = Number(axes[0] || 0);
+    const ay = Number(axes[1] || 0);
+    if (ax < -STICK_DEADZONE) held.add(ACTIONS.LEFT);
+    if (ax > STICK_DEADZONE) held.add(ACTIONS.RIGHT);
+    if (ay < -STICK_DEADZONE) held.add(ACTIONS.UP);
+    if (ay > STICK_DEADZONE) held.add(ACTIONS.DOWN);
+    return held;
+  }
+
   _collectHeldActions(gamepads) {
     const held = new Set();
 
@@ -1211,32 +1479,33 @@ class InputManager {
       if (action) held.add(action);
     }
 
+    const perPadHeld = [];
     if (Array.isArray(gamepads)) {
-      for (const pad of gamepads) {
-        if (!pad) continue;
-        const buttons = pad.buttons || [];
-        for (const [idx, action] of GAMEPAD_BUTTON_MAP) {
-          if (buttons[idx] && buttons[idx].pressed) {
-            held.add(action);
-          }
-        }
-        const axes = pad.axes || [];
-        const ax = Number(axes[0] || 0);
-        const ay = Number(axes[1] || 0);
-        if (ax < -STICK_DEADZONE) held.add(ACTIONS.LEFT);
-        if (ax > STICK_DEADZONE) held.add(ACTIONS.RIGHT);
-        if (ay < -STICK_DEADZONE) held.add(ACTIONS.UP);
-        if (ay > STICK_DEADZONE) held.add(ACTIONS.DOWN);
-      }
+      gamepads.forEach((pad, idx) => {
+        const padActions = this._collectPadActions(pad);
+        perPadHeld[idx] = padActions;
+        for (const a of padActions) held.add(a);
+      });
     }
 
-    return held;
+    return { held, perPadHeld };
   }
 
   update(dt, gamepads = []) {
     const clampedDt = Math.min(Math.max(dt || 0, 0), 0.5);
-    const held = this._collectHeldActions(gamepads);
+    const { held, perPadHeld } = this._collectHeldActions(gamepads);
     const pressed = new Set();
+    const perPadPressed = [];
+
+    perPadHeld.forEach((padSet, idx) => {
+      const prevSet = this._prevPerPadHeld.get(idx) || new Set();
+      const padEdge = new Set();
+      for (const a of padSet) {
+        if (!prevSet.has(a)) padEdge.add(a);
+      }
+      perPadPressed[idx] = padEdge;
+      this._prevPerPadHeld.set(idx, padSet);
+    });
 
     for (const action of held) {
       if (!this._prevHeld.has(action)) {
@@ -1275,6 +1544,7 @@ class InputManager {
     return {
       pressed,
       held,
+      perPadPressed,
       confirmHoldSeconds: this._confirmHoldSeconds,
     };
   }
@@ -1368,12 +1638,26 @@ const SOUND_RECIPES = {
 class SoundFX {
   constructor() {
     this.muted = false;
+    this.volume = 0.8;
+    this.rumbleEnabled = true;
     this._ctx = null;
     this._buffers = new Map();
   }
 
   setMuted(flag) {
     this.muted = Boolean(flag);
+  }
+
+  setVolume(val) {
+    const v = Number(val);
+    if (!Number.isNaN(v)) {
+      this.volume = Math.max(0, Math.min(1, v));
+      this.muted = this.volume === 0;
+    }
+  }
+
+  setRumble(flag) {
+    this.rumbleEnabled = Boolean(flag);
   }
 
   unlock() {
@@ -1407,14 +1691,14 @@ class SoundFX {
   }
 
   play(name) {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0) return;
     if (!this._ctx) this.unlock();
     const buffer = this._getBuffer(name);
     if (!buffer || !this._ctx) return;
     try {
       const src = this._ctx.createBufferSource();
       const gain = this._ctx.createGain();
-      gain.gain.value = 0.8;
+      gain.gain.value = this.volume;
       src.buffer = buffer;
       src.connect(gain);
       gain.connect(this._ctx.destination);
@@ -1425,6 +1709,7 @@ class SoundFX {
   }
 
   vibrate(ms = 40) {
+    if (!this.rumbleEnabled) return;
     try {
       const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
       for (const pad of pads || []) {
@@ -1457,14 +1742,16 @@ const THEME = Object.freeze({
     height: 648,
   }),
   COLORS: Object.freeze({
-    bg: '#05070C',
-    bgGrid: '#0B1220',
-    headerBg: '#0B0F1A',
-    cardBg: '#111827',
-    cardBgHover: '#172235',
-    cardBorder: '#1F2937',
+    bg: '#060911',
+    bgElevated: '#0C1220',
+    headerBg: '#0B111E',
+    cardBg: '#121A2A',
+    cardBgTop: '#182236',
+    cardBgHover: '#19263D',
+    cardBorder: '#243247',
+    cardRim: 'rgba(255, 255, 255, 0.08)',
     focus: '#FACC15',
-    focusGlow: 'rgba(250, 204, 21, 0.35)',
+    focusGlow: 'rgba(250, 204, 21, 0.36)',
     resistance: '#0EA5E9',
     resistanceDeep: '#092B47',
     commander: '#38BDF8',
@@ -1477,20 +1764,25 @@ const THEME = Object.freeze({
     blindSpy: '#EC4899',
     approve: '#22C55E',
     reject: '#EF4444',
-    textPrimary: '#F9FAFB',
-    textSecondary: '#9CA3AF',
-    textMuted: '#6B7280',
-    overlayBg: 'rgba(5, 7, 12, 0.90)',
+    textPrimary: '#F8FAFC',
+    textSecondary: '#94A3B8',
+    textMuted: '#64748B',
+    overlayBg: 'rgba(5, 8, 15, 0.92)',
   }),
   AVATAR_COLORS: Object.freeze([
     '#38BDF8', '#F472B6', '#34D399', '#FBBF24', '#A78BFA',
     '#FB7185', '#2DD4BF', '#FB923C', '#818CF8', '#A3E635',
   ]),
-  FONT_FAMILY: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+  DISPLAY_FONT: '"Bahnschrift", "DIN Alternate", "Rajdhani", "Liberation Sans", "DejaVu Sans", system-ui, sans-serif',
+  FONT_FAMILY: '"Segoe UI", "Inter", "Liberation Sans", "DejaVu Sans", system-ui, -apple-system, sans-serif',
 });
 
 function font(size, weight = '700') {
   return `${weight} ${size}px ${THEME.FONT_FAMILY}`;
+}
+
+function displayFont(size, weight = '800') {
+  return `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
 }
 
 
@@ -1514,12 +1806,14 @@ class Animator {
     this.shakeDuration = 0.001;
     this.shakeIntensity = 0;
     this.particles = [];
-    this.ambientDots = Array.from({ length: 24 }, (_, i) => ({
-      x: ((i * 197) % 1280),
-      y: ((i * 131) % 720),
-      r: 1.5 + (i % 3),
-      speed: 8 + (i % 5) * 4,
-      color: i % 2 === 0 ? 'rgba(14, 165, 233, 0.16)' : 'rgba(239, 68, 68, 0.14)',
+    this.rings = [];
+    this.focusSpring = { active: false, x: 0, y: 0, w: 0, h: 0 };
+    this.ambientDots = Array.from({ length: 20 }, (_, i) => ({
+      x: ((i * 211) % 1280),
+      y: ((i * 137) % 720),
+      r: 1.4 + (i % 3) * 0.8,
+      speed: 7 + (i % 5) * 3.5,
+      color: i % 2 === 0 ? 'rgba(14, 165, 233, 0.14)' : 'rgba(239, 68, 68, 0.12)',
     }));
   }
 
@@ -1536,6 +1830,14 @@ class Animator {
       if (d.y < -10) d.y = 730;
     }
 
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const ring = this.rings[i];
+      ring.age += step;
+      if (ring.age >= ring.duration) {
+        this.rings.splice(i, 1);
+      }
+    }
+
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= step;
@@ -1548,6 +1850,27 @@ class Animator {
       p.vy += 260 * step;
       p.rot += p.vrot * step;
     }
+  }
+
+  trackFocusRect(targetRect, dt = 0.016) {
+    if (!targetRect) {
+      this.focusSpring.active = false;
+      return null;
+    }
+    if (!this.focusSpring.active) {
+      this.focusSpring = { active: true, x: targetRect.x, y: targetRect.y, w: targetRect.w, h: targetRect.h };
+      return this.focusSpring;
+    }
+    const alpha = 1 - Math.exp(-20 * Math.min(dt, 0.05));
+    this.focusSpring.x += (targetRect.x - this.focusSpring.x) * alpha;
+    this.focusSpring.y += (targetRect.y - this.focusSpring.y) * alpha;
+    this.focusSpring.w += (targetRect.w - this.focusSpring.w) * alpha;
+    this.focusSpring.h += (targetRect.h - this.focusSpring.h) * alpha;
+    return this.focusSpring;
+  }
+
+  spawnPulseRing(x, y, color = '#FACC15', maxRadius = 110, duration = 0.45) {
+    this.rings.push({ x, y, color, maxRadius, duration, age: 0 });
   }
 
   triggerShake(intensity = 10, duration = 0.28) {
@@ -1568,12 +1891,12 @@ class Animator {
 
   spawnVictoryBurst(primaryColor = '#0EA5E9') {
     const palette = [primaryColor, '#FACC15', '#F9FAFB', '#22C55E'];
-    for (let i = 0; i < 60; i++) {
-      const angle = (Math.PI * 2 * i) / 60 + (i % 5) * 0.07;
+    for (let i = 0; i < 64; i++) {
+      const angle = (Math.PI * 2 * i) / 64 + (i % 5) * 0.07;
       const speed = 150 + (i % 7) * 55;
       this.particles.push({
         x: 640 + ((i % 9) - 4) * 28,
-        y: 260 + ((i % 5) - 2) * 18,
+        y: 250 + ((i % 5) - 2) * 18,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 130,
         size: 5 + (i % 6),
@@ -1587,6 +1910,18 @@ class Animator {
   }
 
   renderParticles(ctx) {
+    for (const ring of this.rings) {
+      const t = easeOutCubic(ring.age / ring.duration);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - t) * 0.65);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = Math.max(1.5, 5 * (1 - t));
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, 18 + ring.maxRadius * t, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.8));
@@ -1819,6 +2154,8 @@ const VIRTUAL_KB_ROWS = Object.freeze([
   ['ESPAÇO', 'APAGAR', 'LIMPAR', 'OK'],
 ]);
 
+const HUD_HEADER_BOTTOM = 148;
+
 function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, lineWidth = 2) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -1843,52 +2180,51 @@ function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, li
   }
 }
 
-function drawBackground(ctx, animator, dockedPolish = false) {
-  ctx.fillStyle = THEME.COLORS.bg;
+function drawBackground(ctx, animator, highQuality = true) {
+  // Rich midnight obsidian gradient (no generic wireframe grid)
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, THEME.HEIGHT);
+  bgGrad.addColorStop(0, '#070B14');
+  bgGrad.addColorStop(0.55, '#05070D');
+  bgGrad.addColorStop(1, '#090D18');
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  // Subtle tactical grid
   ctx.save();
-  ctx.strokeStyle = THEME.COLORS.bgGrid;
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= THEME.WIDTH; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, THEME.HEIGHT);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= THEME.HEIGHT; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(THEME.WIDTH, y);
-    ctx.stroke();
-  }
-
-  // Subtle dual-faction top corner glows
-  const gLeft = ctx.createRadialGradient(140, 80, 10, 140, 80, 320);
-  gLeft.addColorStop(0, 'rgba(14, 165, 233, 0.14)');
+  // Subtle stage atmospheric lighting (Resistance Cyan Left / Spy Crimson Right)
+  const gLeft = ctx.createRadialGradient(160, 110, 20, 160, 110, 420);
+  gLeft.addColorStop(0, 'rgba(14, 165, 233, 0.13)');
   gLeft.addColorStop(1, 'rgba(14, 165, 233, 0)');
   ctx.fillStyle = gLeft;
-  ctx.fillRect(0, 0, 500, 360);
+  ctx.fillRect(0, 0, 620, 480);
 
-  const gRight = ctx.createRadialGradient(1140, 80, 10, 1140, 80, 320);
-  gRight.addColorStop(0, 'rgba(239, 68, 68, 0.14)');
+  const gRight = ctx.createRadialGradient(1120, 110, 20, 1120, 110, 420);
+  gRight.addColorStop(0, 'rgba(239, 68, 68, 0.13)');
   gRight.addColorStop(1, 'rgba(239, 68, 68, 0)');
   ctx.fillStyle = gRight;
-  ctx.fillRect(780, 0, 500, 360);
+  ctx.fillRect(660, 0, 620, 480);
 
-  if (dockedPolish && animator && animator.ambientDots) {
-    for (const dot of animator.ambientDots) {
-      ctx.fillStyle = dot.color;
-      ctx.beginPath();
-      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-      ctx.fill();
+  // Diagonal espionage spotlight band (very subtle depth)
+  if (highQuality) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.014)';
+    ctx.beginPath();
+    ctx.moveTo(460, 0);
+    ctx.lineTo(840, 0);
+    ctx.lineTo(620, THEME.HEIGHT);
+    ctx.lineTo(240, THEME.HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    if (animator && animator.ambientDots) {
+      for (const dot of animator.ambientDots) {
+        ctx.fillStyle = dot.color;
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
   ctx.restore();
 }
-
-const HUD_HEADER_BOTTOM = 148;
 
 function computePlayerGridLayout(playerCount) {
   const safe = THEME.SAFE;
@@ -1931,31 +2267,39 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const safe = THEME.SAFE;
   const y = safe.top;
   const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
-  drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
+
+  const headerGrad = ctx.createLinearGradient(0, y, 0, y + h);
+  headerGrad.addColorStop(0, '#101828');
+  headerGrad.addColorStop(1, '#0A0F1A');
+  drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, headerGrad, THEME.COLORS.cardBorder, 2);
+
+  // Subtle top highlight rim
+  ctx.fillStyle = THEME.COLORS.cardRim;
+  ctx.fillRect(safe.left + 16, y + 1, safe.width - 32, 1.5);
 
   // Left score: Resistance
   drawRoundedRect(ctx, safe.left + 16, y + 12, 214, 54, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = font(13, '700');
+  ctx.font = displayFont(14, '800');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('RESISTÊNCIA', safe.left + 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '800');
+  ctx.font = displayFont(32, '900');
   ctx.textAlign = 'right';
-  ctx.fillText(String(gameState.resistanceScore), safe.left + 214, y + 40);
+  ctx.fillText(String(gameState.resistanceScore), safe.left + 212, y + 40);
 
   // Right score: Spies
   const rightBoxX = safe.right - 230;
   drawRoundedRect(ctx, rightBoxX, y + 12, 214, 54, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
   ctx.fillStyle = '#FCA5A5';
-  ctx.font = font(13, '700');
+  ctx.font = displayFont(14, '800');
   ctx.textAlign = 'right';
   ctx.fillText('ESPIÕES', safe.right - 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '800');
+  ctx.font = displayFont(32, '900');
   ctx.textAlign = 'left';
-  ctx.fillText(String(gameState.spyScore), rightBoxX + 16, y + 40);
+  ctx.fillText(String(gameState.spyScore), rightBoxX + 18, y + 40);
 
   // Center 5 Mission Medallions
   const count = gameState.players.length || gameState.config.playerCount;
@@ -1979,7 +2323,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const pulse = isCurrent ? 1 + Math.sin((animator?.time || 0) * 5) * 0.06 : 1;
     const rad = 25 * pulse;
 
-    let fill = '#1E293B';
+    let fill = '#1A2436';
     let stroke = '#475569';
     if (res?.outcome === FACTIONS.RESISTANCE) {
       fill = THEME.COLORS.resistance;
@@ -2001,13 +2345,13 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.arc(mx, medY, rad, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.lineWidth = isCurrent ? 4 : 3;
+    ctx.lineWidth = isCurrent ? 3.5 : 2.5;
     ctx.strokeStyle = stroke;
     ctx.stroke();
     ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(21, '800');
+    ctx.font = displayFont(22, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(tableRow.missions[i]), mx, medY + 1);
@@ -2047,9 +2391,9 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
 
   const modeText = gameState.config.mode === 'COMPLETE' ? 'MODO COMPLETO' : 'MODO CLÁSSICO';
   ctx.fillStyle = '#94A3B8';
-  ctx.font = font(13, '700');
+  ctx.font = displayFont(14, '700');
   ctx.textAlign = 'center';
-  ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1}/5`, centerX, trackY);
+  ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1} DE 5`, centerX, trackY);
 
   if (timerState && timerState.enabled) {
     const secs = Math.max(0, Math.ceil(timerState.remaining));
@@ -2060,7 +2404,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const borderColor = timerState.paused ? '#64748B' : urgent ? '#EF4444' : '#38BDF8';
     drawRoundedRect(ctx, safe.right - 224, y + 76, 208, 28, 8, pillColor, borderColor, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(13, '800');
+    ctx.font = displayFont(14, '800');
     ctx.textAlign = 'center';
     const status = timerState.paused ? 'PAUSADO' : 'TEMPO';
     ctx.fillText(`${status}  ${mm}:${ss}`, safe.right - 120, y + 91);
@@ -2072,62 +2416,82 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
     focused = false,
     isLeader = false,
     selected = false,
-    voteState = null, // true = APPROVE, false = REJECT, null = none
+    voteState = null,
     revealRole = false,
     targetable = true,
     crosshair = false,
+    missionTrail = null, // Array(5) of null | 'RESISTANCE' | 'SPY'
+    highQuality = true,
   } = opts;
 
   ctx.save();
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
-  const scale = focused ? 1.04 : 1.0;
+  const scale = focused ? 1.035 : 1.0;
   ctx.translate(cx, cy);
   ctx.scale(scale, scale);
   ctx.translate(-cx, -cy);
 
-  if (!targetable) ctx.globalAlpha = 0.45;
+  if (!targetable) ctx.globalAlpha = 0.42;
 
-  let fill = focused ? THEME.COLORS.cardBgHover : THEME.COLORS.cardBg;
-  let stroke = focused ? THEME.COLORS.focus : selected ? THEME.COLORS.resistance : THEME.COLORS.cardBorder;
-  let lw = focused ? 4 : selected ? 3 : 2;
+  // Elevated layered card fill
+  const cardGrad = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
+  if (revealRole && player.role && ROLE_META[player.role]) {
+    cardGrad.addColorStop(0, player.faction === FACTIONS.SPY ? '#4A101B' : '#0E3556');
+    cardGrad.addColorStop(1, player.faction === FACTIONS.SPY ? '#29070E' : '#061B2E');
+  } else if (focused) {
+    cardGrad.addColorStop(0, '#1D2C46');
+    cardGrad.addColorStop(1, '#121B2E');
+  } else {
+    cardGrad.addColorStop(0, THEME.COLORS.cardBgTop);
+    cardGrad.addColorStop(1, THEME.COLORS.cardBg);
+  }
+
+  let stroke = focused ? THEME.COLORS.focus : selected ? THEME.COLORS.resistance : isLeader ? 'rgba(250, 204, 21, 0.55)' : THEME.COLORS.cardBorder;
+  let lw = focused ? 3.5 : selected ? 3 : isLeader ? 2.5 : 1.5;
 
   if (voteState === true) {
     stroke = focused ? THEME.COLORS.focus : THEME.COLORS.approve;
-    lw = focused ? 4 : 3;
+    lw = focused ? 3.5 : 2.5;
   } else if (voteState === false) {
     stroke = focused ? THEME.COLORS.focus : THEME.COLORS.reject;
-    lw = focused ? 4 : 3;
+    lw = focused ? 3.5 : 2.5;
+  }
+  if (revealRole && player.role && ROLE_META[player.role] && !focused) {
+    stroke = ROLE_META[player.role].color;
   }
 
-  if (revealRole && player.role && ROLE_META[player.role]) {
-    fill = player.faction === FACTIONS.SPY ? THEME.COLORS.spyDeep : THEME.COLORS.resistanceDeep;
-    if (!focused) stroke = ROLE_META[player.role].color;
-  }
-
-  if (focused) {
+  if (focused && highQuality) {
     ctx.shadowColor = THEME.COLORS.focusGlow;
     ctx.shadowBlur = 18;
   }
-  drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, fill, stroke, lw);
+  drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, cardGrad, stroke, lw);
   ctx.shadowBlur = 0;
+
+  // Radiant golden top bar when this player is the Leader nominating
+  if (isLeader) {
+    drawRoundedRect(ctx, rect.x + 2, rect.y + 2, rect.w - 4, 6, 4, THEME.COLORS.focus, null, 0);
+  } else {
+    ctx.fillStyle = THEME.COLORS.cardRim;
+    ctx.fillRect(rect.x + 14, rect.y + 1, rect.w - 28, 1.5);
+  }
 
   // Avatar circle or Role sprite
   const avatarColor = THEME.AVATAR_COLORS[player.id % THEME.AVATAR_COLORS.length];
-  const avY = rect.y + 72;
+  const avY = rect.y + 66;
   if (revealRole && player.role && sprites) {
-    sprites.draw(ctx, ROLE_META[player.role].spriteKey, cx - 34, avY - 34, 68);
+    sprites.draw(ctx, ROLE_META[player.role].spriteKey, cx - 32, avY - 32, 64);
   } else {
     ctx.beginPath();
-    ctx.arc(cx, avY, 32, 0, Math.PI * 2);
+    ctx.arc(cx, avY, 29, 0, Math.PI * 2);
     ctx.fillStyle = avatarColor;
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.strokeStyle = isLeader ? THEME.COLORS.focus : 'rgba(255,255,255,0.22)';
     ctx.stroke();
 
     ctx.fillStyle = '#05070C';
-    ctx.font = font(28, '800');
+    ctx.font = displayFont(26, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const initial = (player.name || '?').trim().charAt(0).toUpperCase();
@@ -2136,22 +2500,22 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
 
   // Bot badge
   if (player.isBot) {
-    drawRoundedRect(ctx, rect.x + 10, rect.y + 10, 44, 22, 6, '#1E293B', '#64748B', 1.5);
+    drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 42, 20, 6, '#1E293B', '#64748B', 1.5);
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = font(11, '800');
+    ctx.font = font(10, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('CPU', rect.x + 32, rect.y + 21);
+    ctx.fillText('CPU', rect.x + 31, rect.y + 22);
   }
 
-  // Leader Crown
+  // Leader Crown & "CONVOCA" badge
   if (isLeader) {
     if (sprites) {
-      sprites.draw(ctx, 'leader_crown', cx - 18, rect.y + 4, 36);
+      sprites.draw(ctx, 'leader_crown', cx - 16, rect.y + 8, 32);
     }
-    drawRoundedRect(ctx, cx - 38, rect.y + 34, 76, 18, 5, '#422006', THEME.COLORS.focus, 1.5);
+    drawRoundedRect(ctx, cx - 44, rect.y + 34, 88, 17, 5, '#422006', THEME.COLORS.focus, 1.5);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(10, '800');
+    ctx.font = font(10, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('LÍDER', cx, rect.y + 43);
@@ -2161,44 +2525,74 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
   if (player.lastVote !== null && voteState === null && !revealRole) {
     const vColor = player.lastVote ? THEME.COLORS.approve : THEME.COLORS.reject;
     ctx.beginPath();
-    ctx.arc(rect.x + rect.w - 22, rect.y + 22, 13, 0, Math.PI * 2);
+    ctx.arc(rect.x + rect.w - 20, rect.y + 22, 12, 0, Math.PI * 2);
     ctx.fillStyle = vColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = font(14, '900');
+    ctx.font = font(13, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(player.lastVote ? '✓' : '✕', rect.x + rect.w - 22, rect.y + 23);
+    ctx.fillText(player.lastVote ? '✓' : '✕', rect.x + rect.w - 20, rect.y + 23);
   }
 
-  // Player Name (large legible font)
+  // Player Name
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(22, '800');
+  ctx.font = displayFont(21, '800');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const displayName = (player.name || '').length > 12 ? `${player.name.slice(0, 11)}…` : player.name;
-  ctx.fillText(displayName, cx, rect.y + 130);
+  ctx.fillText(displayName, cx, rect.y + 116);
 
-  // Bottom tag (selected on mission / active vote / revealed role)
+  // Visual 5-Mission Participation Trail (M1..M5) — zero numbers/percentages, instant visual deduction!
+  if (Array.isArray(missionTrail) && !revealRole) {
+    const pillW = 24;
+    const pillGap = 5;
+    const totalW = 5 * pillW + 4 * pillGap;
+    const startX = cx - totalW / 2;
+    const trailY = rect.y + 135;
+
+    for (let m = 0; m < 5; m++) {
+      const outcome = missionTrail[m];
+      const px = startX + m * (pillW + pillGap);
+      let fill = '#0C1320';
+      let border = '#243247';
+      let txt = '#475569';
+      if (outcome === FACTIONS.RESISTANCE) {
+        fill = THEME.COLORS.resistance;
+        border = '#BAE6FD';
+        txt = '#05070C';
+      } else if (outcome === FACTIONS.SPY) {
+        fill = THEME.COLORS.spy;
+        border = '#FECACA';
+        txt = '#FFFFFF';
+      }
+      drawRoundedRect(ctx, px, trailY, pillW, 18, 5, fill, border, 1.2);
+      ctx.fillStyle = txt;
+      ctx.font = font(10, '900');
+      ctx.fillText(`M${m + 1}`, px + pillW / 2, trailY + 9.5);
+    }
+  }
+
+  // Bottom status tag (selected on mission / active vote / revealed role)
   if (revealRole && player.role && ROLE_META[player.role]) {
     const meta = ROLE_META[player.role];
-    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 42, rect.w - 24, 30, 8, 'rgba(5,7,12,0.7)', meta.color, 1.5);
+    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, 'rgba(5,7,12,0.75)', meta.color, 1.5);
     ctx.fillStyle = meta.color;
-    ctx.font = font(13, '800');
-    ctx.fillText(meta.shortName.toUpperCase(), cx, rect.y + rect.h - 27);
+    ctx.font = displayFont(13, '800');
+    ctx.fillText(meta.shortName.toUpperCase(), cx, rect.y + rect.h - 24);
   } else if (voteState !== null) {
     const bg = voteState ? '#14532D' : '#7F1D1D';
     const fg = voteState ? '#86EFAC' : '#FCA5A5';
     const label = voteState ? '✓ APROVAR' : '✕ REJEITAR';
-    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 42, rect.w - 24, 30, 8, bg, fg, 1.5);
+    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, bg, fg, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(13, '800');
-    ctx.fillText(label, cx, rect.y + rect.h - 27);
+    ctx.font = displayFont(13, '800');
+    ctx.fillText(label, cx, rect.y + rect.h - 24);
   } else if (selected) {
-    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 42, rect.w - 24, 30, 8, THEME.COLORS.resistance, '#BAE6FD', 1.5);
+    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, THEME.COLORS.resistance, '#BAE6FD', 1.5);
     ctx.fillStyle = '#05070C';
-    ctx.font = font(13, '900');
-    ctx.fillText('★ NA MISSÃO', cx, rect.y + rect.h - 27);
+    ctx.font = displayFont(13, '900');
+    ctx.fillText('★ NA MISSÃO', cx, rect.y + rect.h - 24);
   }
 
   // Assassination crosshair overlay
@@ -2215,15 +2609,21 @@ function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
   const barH = 54;
-  drawRoundedRect(ctx, safe.left, barY, safe.width, barH, 14, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
+  const grad = ctx.createLinearGradient(0, barY, 0, barY + barH);
+  grad.addColorStop(0, '#101828');
+  grad.addColorStop(1, '#080C15');
+  drawRoundedRect(ctx, safe.left, barY, safe.width, barH, 14, grad, THEME.COLORS.cardBorder, 2);
 
-  let cursorX = safe.left + 22;
+  ctx.fillStyle = THEME.COLORS.cardRim;
+  ctx.fillRect(safe.left + 16, barY + 1, safe.width - 32, 1.5);
+
+  let cursorX = safe.left + 20;
   const cy = barY + barH / 2;
 
   ctx.textBaseline = 'middle';
   for (const item of hints) {
     const btnText = String(item.button || '');
-    const pillW = Math.max(30, btnText.length * 10 + 16);
+    const pillW = Math.max(30, btnText.length * 9.5 + 16);
     const pillColor = btnText === 'A'
       ? '#0EA5E9'
       : btnText === 'B'
@@ -2232,22 +2632,24 @@ function drawControlBar(ctx, hints = []) {
           ? '#22C55E'
           : btnText === 'Y'
             ? '#FACC15'
-            : '#334155';
+            : btnText === 'X'
+              ? '#A855F7'
+              : '#1E293B';
 
-    drawRoundedRect(ctx, cursorX, cy - 14, pillW, 28, 14, pillColor, 'rgba(255,255,255,0.25)', 1.5);
-    ctx.fillStyle = btnText === 'Y' || btnText === '+' || btnText === 'A' ? '#05070C' : '#F9FAFB';
-    ctx.font = font(13, '900');
+    drawRoundedRect(ctx, cursorX, cy - 14, pillW, 28, 14, pillColor, 'rgba(255,255,255,0.28)', 1.5);
+    ctx.fillStyle = ['Y', '+', 'A'].includes(btnText) ? '#05070C' : '#F8FAFC';
+    ctx.font = displayFont(13, '900');
     ctx.textAlign = 'center';
-    ctx.fillText(btnText, cursorX + pillW / 2, cy + 1);
+    ctx.fillText(btnText, cursorX + pillW / 2, cy + 0.5);
 
     cursorX += pillW + 8;
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(15, '600');
+    ctx.font = font(14, '700');
     ctx.textAlign = 'left';
-    ctx.fillText(item.label, cursorX, cy + 1);
+    ctx.fillText(item.label, cursorX, cy + 0.5);
 
     const textW = ctx.measureText(item.label).width || item.label.length * 8;
-    cursorX += textW + 24;
+    cursorX += textW + 20;
   }
 }
 
@@ -2272,7 +2674,7 @@ function drawHoldRing(ctx, cx, cy, radius, progress, label, color = THEME.COLORS
   }
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '900');
+  ctx.font = displayFont(30, '900');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('A', cx, cy);
@@ -2286,7 +2688,6 @@ function drawHoldRing(ctx, cx, cy, radius, progress, label, color = THEME.COLORS
 }
 
 function drawVirtualKeyboard(ctx, kbState) {
-  const safe = THEME.SAFE;
   ctx.save();
   ctx.fillStyle = THEME.COLORS.overlayBg;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
@@ -2299,15 +2700,14 @@ function drawVirtualKeyboard(ctx, kbState) {
   drawRoundedRect(ctx, px, py, panelW, panelH, 18, '#0F172A', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(16, '700');
+  ctx.font = displayFont(16, '800');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(`EDITAR NOME: ${kbState.targetName || ''}`, px + 30, py + 34);
 
-  // Text box
   drawRoundedRect(ctx, px + 30, py + 58, panelW - 60, 56, 12, '#05070C', THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '800');
+  ctx.font = displayFont(28, '800');
   ctx.fillText(`${kbState.value || ''}_`, px + 48, py + 87);
 
   ctx.fillStyle = THEME.COLORS.textMuted;
@@ -2315,7 +2715,6 @@ function drawVirtualKeyboard(ctx, kbState) {
   ctx.textAlign = 'right';
   ctx.fillText(`${(kbState.value || '').length}/14`, px + panelW - 44, py + 87);
 
-  // Keys grid
   const startY = py + 134;
   const rowH = 56;
   const gap = 8;
@@ -2337,7 +2736,7 @@ function drawVirtualKeyboard(ctx, kbState) {
       const stroke = focused ? '#FEF08A' : isOk ? '#22C55E' : '#334155';
       drawRoundedRect(ctx, kx, ky, keyW, rowH, 10, fill, stroke, focused ? 3 : 1.5);
       ctx.fillStyle = focused ? '#05070C' : THEME.COLORS.textPrimary;
-      ctx.font = font(keyLabel.length > 2 ? 16 : 22, '800');
+      ctx.font = displayFont(keyLabel.length > 2 ? 15 : 22, '800');
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(keyLabel, kx + keyW / 2, ky + rowH / 2 + 1);
@@ -2354,43 +2753,38 @@ function drawVirtualKeyboard(ctx, kbState) {
 
 
 function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
-  const safe = THEME.SAFE;
   const cx = THEME.WIDTH / 2;
 
-  // Dual emblem hero
   const bob = Math.sin(animator.time * 2.4) * 5;
-  sprites.draw(ctx, 'resistance_shield', cx - 220, 96 + bob, 118);
-  sprites.draw(ctx, 'spy_mask', cx + 102, 96 - bob, 118);
+  sprites.draw(ctx, 'resistance_shield', cx - 230, 92 + bob, 122);
+  sprites.draw(ctx, 'spy_mask', cx + 108, 92 - bob, 122);
 
-  // Center VS badge
-  drawRoundedRect(ctx, cx - 34, 132, 68, 42, 12, '#111827', THEME.COLORS.focus, 2);
+  drawRoundedRect(ctx, cx - 36, 130, 72, 44, 12, '#111827', THEME.COLORS.focus, 2);
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = font(20, '900');
+  ctx.font = displayFont(22, '900');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('VS', cx, 154);
+  ctx.fillText('VS', cx, 153);
 
-  // Title
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(64, '900');
-  ctx.fillText('THE RESISTANCE', cx, 266);
+  ctx.font = displayFont(68, '900');
+  ctx.fillText('THE RESISTANCE', cx, 264);
 
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = font(20, '700');
-  ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  1 CONTROLE', cx, 314);
+  ctx.font = displayFont(19, '700');
+  ctx.fillText('EDIÇÃO NINTENDO SWITCH OLED  •  5 A 10 JOGADORES  •  60 FPS', cx, 312);
 
-  // Buttons
   const buttons = [
-    { id: 'play', label: 'NOVA PARTIDA', sub: 'Modo Clássico & Completo (Papéis Especiais)', color: THEME.COLORS.resistance },
-    { id: 'rules', label: 'GUIA RÁPIDO DE REGRAS', sub: 'Entenda as missões, papéis e controles na sala', color: '#334155' },
+    { id: 'play', label: 'NOVA PARTIDA', sub: 'Elenco da Família • Modo Clássico & Completo (Papéis Especiais)', color: THEME.COLORS.resistance },
+    { id: 'rules', label: 'REGRAS E CONFIGURAÇÕES', sub: 'Guia rápido, controles (1 ou vários Joy-Cons), áudio e gráficos', color: '#334155' },
   ];
 
   buttons.forEach((btn, idx) => {
     const focused = ui.titleFocus === idx;
-    const bw = 540;
+    const bw = 580;
     const bh = 86;
     const bx = cx - bw / 2;
-    const by = 372 + idx * 108;
+    const by = 368 + idx * 108;
 
     ctx.save();
     if (focused) {
@@ -2404,20 +2798,20 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
       bw,
       bh,
       16,
-      focused ? '#17253B' : '#111827',
+      focused ? '#192842' : '#121A2A',
       focused ? THEME.COLORS.focus : btn.color,
-      focused ? 4 : 2,
+      focused ? 3.5 : 2,
     );
     ctx.restore();
 
     ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-    ctx.font = font(26, '900');
+    ctx.font = displayFont(26, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(btn.label, cx, by + 32);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(15, '600');
+    ctx.font = font(14, '600');
     ctx.fillText(btn.sub, cx, by + 62);
 
     hitBoxes.push({ x: bx, y: by, w: bw, h: bh, onTap: () => ui.onTitleTap(idx) });
@@ -2426,30 +2820,30 @@ function renderTitleScreen(ctx, ui, sprites, animator, hitBoxes) {
   drawControlBar(ctx, [
     { button: 'D-Pad', label: 'Navegar' },
     { button: 'A', label: 'Confirmar' },
-    { button: '-', label: 'Regras / Áudio' },
+    { button: '+', label: 'Começar Rápido' },
+    { button: '-', label: 'Regras / Config' },
   ]);
 }
 
-function renderSetupScreen(ctx, gameState, ui, sprites, hitBoxes) {
+function renderSetupScreen(ctx, gameState, engine, ui, sprites, hitBoxes) {
   const safe = THEME.SAFE;
   const cfg = gameState.config;
   const tableRow = MISSION_TABLE[cfg.playerCount] || MISSION_TABLE[8];
 
-  // Top Header + Tabs
-  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 76, 16, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
+  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 72, 16, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(24, '900');
+  ctx.font = displayFont(23, '900');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('CONFIGURAR PARTIDA', safe.left + 24, safe.top + 38);
+  ctx.fillText('PREPARAR MESA', safe.left + 22, safe.top + 36);
 
-  const tabs = ['1. MODO & PAPÉIS', '2. JOGADORES', '3. SALA & TIMER'];
+  const tabs = ['1. MODO & PAPÉIS', `2. PRIMOS (${cfg.playerCount}/10)`, '3. SALA & CONFIG'];
   tabs.forEach((label, idx) => {
     const active = ui.setupTab === idx;
-    const tw = 210;
-    const tx = safe.left + 350 + idx * (tw + 14);
-    const ty = safe.top + 16;
+    const tw = 224;
+    const tx = safe.left + 264 + idx * (tw + 14);
+    const ty = safe.top + 14;
     drawRoundedRect(
       ctx,
       tx,
@@ -2457,47 +2851,49 @@ function renderSetupScreen(ctx, gameState, ui, sprites, hitBoxes) {
       tw,
       44,
       10,
-      active ? THEME.COLORS.resistance : '#1E293B',
+      active ? THEME.COLORS.resistance : '#1A2436',
       active ? '#BAE6FD' : '#334155',
       2,
     );
     ctx.fillStyle = active ? '#05070C' : THEME.COLORS.textPrimary;
-    ctx.font = font(15, '800');
+    ctx.font = displayFont(15, '800');
     ctx.textAlign = 'center';
     ctx.fillText(label, tx + tw / 2, ty + 23);
     hitBoxes.push({ x: tx, y: ty, w: tw, h: 44, onTap: () => ui.onSetupTabTap(idx) });
   });
 
-  // Start match button top right
-  const startX = safe.right - 166;
-  const startY = safe.top + 16;
-  drawRoundedRect(ctx, startX, startY, 150, 44, 10, THEME.COLORS.approve, '#86EFAC', 2);
+  const startX = safe.right - 170;
+  const startY = safe.top + 14;
+  drawRoundedRect(ctx, startX, startY, 154, 44, 10, THEME.COLORS.approve, '#86EFAC', 2);
   ctx.fillStyle = '#05070C';
-  ctx.font = font(15, '900');
+  ctx.font = displayFont(15, '900');
   ctx.textAlign = 'center';
-  ctx.fillText('(+) INICIAR', startX + 75, startY + 23);
-  hitBoxes.push({ x: startX, y: startY, w: 150, h: 44, onTap: () => ui.onStartMatchTap() });
+  ctx.fillText('(+) INICIAR', startX + 77, startY + 23);
+  hitBoxes.push({ x: startX, y: startY, w: 154, h: 44, onTap: () => ui.onStartMatchTap() });
 
-  // Main body panel
-  const bodyY = safe.top + 90;
-  const bodyH = 484;
-  drawRoundedRect(ctx, safe.left, bodyY, safe.width, bodyH, 16, '#0B101B', THEME.COLORS.cardBorder, 2);
+  const bodyY = safe.top + 84;
+  const bodyH = 492;
+  drawRoundedRect(ctx, safe.left, bodyY, safe.width, bodyH, 16, '#0B111E', THEME.COLORS.cardBorder, 2);
 
   if (ui.setupTab === 0) {
-    renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, safe.left + 26, bodyY + 24, safe.width - 52);
+    renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, safe.left + 24, bodyY + 20, safe.width - 48);
   } else if (ui.setupTab === 1) {
-    renderSetupPlayersTab(ctx, gameState, ui, hitBoxes, safe.left + 26, bodyY + 20, safe.width - 52);
+    renderSetupFamilyTab(ctx, engine, ui, hitBoxes, safe.left + 24, bodyY + 16, safe.width - 48);
   } else {
-    renderSetupRoomTab(ctx, cfg, ui, hitBoxes, safe.left + 26, bodyY + 24, safe.width - 52);
+    renderSetupRoomTab(ctx, cfg, ui, hitBoxes, safe.left + 24, bodyY + 18, safe.width - 48);
   }
 
-  // Bottom bar
   drawControlBar(ctx, [
-    { button: 'D-Pad', label: 'Mover / Ajustar' },
-    { button: 'A', label: ui.setupTab === 1 ? 'Editar Nome' : 'Alternar' },
-    ...(ui.setupTab === 1 ? [{ button: 'X', label: 'Humano / Bot CPU' }] : []),
+    { button: 'D-Pad', label: 'Mover' },
+    { button: 'A', label: ui.setupTab === 1 ? 'Colocar / Tirar da Mesa' : 'Alternar' },
+    ...(ui.setupTab === 1
+      ? [
+          { button: 'Y', label: 'Renomear' },
+          { button: 'X', label: 'Humano / Bot' },
+        ]
+      : []),
     { button: 'L/R', label: 'Trocar Aba' },
-    { button: '+', label: 'Começar Jogo' },
+    { button: '+', label: 'Iniciar Partida' },
     { button: 'B', label: 'Voltar' },
   ]);
 
@@ -2541,7 +2937,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
       color: THEME.COLORS.falseCommander,
     },
     {
-      label: 'ESPIÃO OCULTO (INVISÍVEL AO COMANDANTE)',
+      label: 'ESPIÃO INFILTRADO (INVISÍVEL AO COMANDANTE)',
       value: cfg.roleOptions.deepCover ? 'ATIVADO' : 'DESATIVADO',
       sub: ROLE_META[ROLES.DEEP_COVER].summary,
       sprite: 'deep_cover',
@@ -2559,7 +2955,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
   ];
 
   rows.forEach((row, idx) => {
-    const ry = y + idx * 70;
+    const ry = y + idx * 71;
     const rh = 62;
     const focused = ui.setupFocus === idx;
     ctx.save();
@@ -2571,8 +2967,8 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
       w,
       rh,
       12,
-      focused ? '#17253B' : '#111827',
-      focused ? THEME.COLORS.focus : '#1F2937',
+      focused ? '#192842' : '#121A2A',
+      focused ? THEME.COLORS.focus : '#243247',
       focused ? 3 : 1.5,
     );
 
@@ -2582,7 +2978,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
     }
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(17, '800');
+    ctx.font = displayFont(17, '800');
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(row.label, textStartX, ry + 22);
@@ -2606,7 +3002,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
       1.5,
     );
     ctx.fillStyle = isOn ? THEME.COLORS.textPrimary : THEME.COLORS.textMuted;
-    ctx.font = font(15, '800');
+    ctx.font = displayFont(15, '800');
     ctx.textAlign = 'center';
     ctx.fillText(row.value, bx + badgeW / 2, ry + 32);
     ctx.restore();
@@ -2618,31 +3014,38 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
     ctx.fillStyle = THEME.COLORS.focus;
     ctx.font = font(14, '700');
     ctx.textAlign = 'left';
-    ctx.fillText(`[!] ${cfg.roleWarnings[0]}`, x + 8, y + 436);
+    ctx.fillText(`[!] ${cfg.roleWarnings[0]}`, x + 8, y + 446);
   }
 }
 
-function renderSetupPlayersTab(ctx, gameState, ui, hitBoxes, x, y, w) {
-  const players = gameState.players;
-  const cols = 2;
-  const gapX = 20;
-  const gapY = 12;
-  const cardW = Math.floor((w - gapX) / cols);
-  const cardH = 78;
+function renderSetupFamilyTab(ctx, engine, ui, hitBoxes, x, y, w) {
+  const family = engine.getFamilyPool();
+  const selected = engine.getSelectedFamilyIndices();
+  const cols = 3;
+  const gapX = 14;
+  const gapY = 10;
+  const cardW = Math.floor((w - gapX * (cols - 1)) / cols);
+  const cardH = 62;
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(15, '600');
+  ctx.font = font(14, '600');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('Pressione (A) para editar o nome  •  Pressione (X) para alternar entre HUMANO e BOT CPU', x, y + 12);
+  ctx.fillText(
+    `ELENCO DA FAMÍLIA (${selected.length} selecionados — mín. 5, máx. 10)  •  (A) Na Mesa  •  (Y) Renomear  •  (X) Bot CPU`,
+    x,
+    y + 12,
+  );
 
-  players.forEach((p, idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
+  family.forEach((member, famIdx) => {
+    const col = famIdx % cols;
+    const row = Math.floor(famIdx / cols);
     const px = x + col * (cardW + gapX);
-    const py = y + 34 + row * (cardH + gapY);
-    const focused = ui.setupFocus === idx;
-    const avColor = THEME.AVATAR_COLORS[idx % THEME.AVATAR_COLORS.length];
+    const py = y + 32 + row * (cardH + gapY);
+    const seatPos = selected.indexOf(famIdx);
+    const isSelected = seatPos >= 0;
+    const focused = ui.setupFocus === famIdx;
+    const avColor = THEME.AVATAR_COLORS[(isSelected ? seatPos : famIdx) % THEME.AVATAR_COLORS.length];
 
     drawRoundedRect(
       ctx,
@@ -2650,80 +3053,113 @@ function renderSetupPlayersTab(ctx, gameState, ui, hitBoxes, x, y, w) {
       py,
       cardW,
       cardH,
-      12,
-      focused ? '#17253B' : '#111827',
-      focused ? THEME.COLORS.focus : '#1F2937',
-      focused ? 3 : 1.5,
+      11,
+      focused ? '#1B2B45' : isSelected ? '#112238' : '#0E1422',
+      focused ? THEME.COLORS.focus : isSelected ? THEME.COLORS.resistance : '#1E293B',
+      focused ? 3 : isSelected ? 2 : 1.2,
     );
 
+    // Avatar dot
+    ctx.save();
+    if (!isSelected) ctx.globalAlpha = 0.45;
     ctx.beginPath();
-    ctx.arc(px + 38, py + cardH / 2, 24, 0, Math.PI * 2);
+    ctx.arc(px + 28, py + cardH / 2, 18, 0, Math.PI * 2);
     ctx.fillStyle = avColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = font(20, '900');
+    ctx.font = displayFont(16, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText((p.name || '?').charAt(0).toUpperCase(), px + 38, py + cardH / 2 + 1);
+    ctx.fillText((member.name || '?').charAt(0).toUpperCase(), px + 28, py + cardH / 2 + 1);
+    ctx.restore();
 
-    ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(21, '800');
+    ctx.fillStyle = isSelected ? THEME.COLORS.textPrimary : THEME.COLORS.textMuted;
+    ctx.font = displayFont(19, '800');
     ctx.textAlign = 'left';
-    ctx.fillText(p.name, px + 76, py + 29);
+    ctx.fillText(member.name, px + 56, py + 23);
 
-    ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(13, '600');
-    ctx.fillText(`Assento #${idx + 1}`, px + 76, py + 54);
+    ctx.fillStyle = isSelected ? THEME.COLORS.commander : '#475569';
+    ctx.font = font(12, '700');
+    ctx.fillText(isSelected ? `NA MESA (#${seatPos + 1})` : 'FORA DA RODADA', px + 56, py + 44);
 
-    // Human / Bot pill
-    const pillX = px + cardW - 140;
-    const pillY = py + 21;
-    drawRoundedRect(
-      ctx,
-      pillX,
-      pillY,
-      122,
-      36,
-      8,
-      p.isBot ? '#312E81' : '#064E3B',
-      p.isBot ? '#818CF8' : '#22C55E',
-      1.5,
-    );
-    ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(14, '800');
-    ctx.textAlign = 'center';
-    ctx.fillText(p.isBot ? '[CPU] BOT' : 'HUMANO', pillX + 61, pillY + 19);
+    // Right compact badges: Bot toggle + Rename hint
+    if (isSelected) {
+      const botX = px + cardW - 92;
+      const botY = py + 15;
+      drawRoundedRect(
+        ctx,
+        botX,
+        botY,
+        80,
+        32,
+        7,
+        member.isBot ? '#312E81' : '#064E3B',
+        member.isBot ? '#818CF8' : '#22C55E',
+        1.5,
+      );
+      ctx.fillStyle = THEME.COLORS.textPrimary;
+      ctx.font = font(12, '800');
+      ctx.textAlign = 'center';
+      ctx.fillText(member.isBot ? '[CPU]' : 'HUMANO', botX + 40, botY + 17);
+      hitBoxes.push({ x: botX, y: botY, w: 80, h: 32, onTap: () => ui.onFamilyBotTap(famIdx) });
+    }
 
-    hitBoxes.push({ x: px, y: py, w: cardW - 146, h: cardH, onTap: () => ui.onPlayerEditTap(idx) });
-    hitBoxes.push({ x: pillX, y: pillY, w: 122, h: 36, onTap: () => ui.onPlayerBotTap(idx) });
+    hitBoxes.push({ x: px, y: py, w: isSelected ? cardW - 96 : cardW, h: cardH, onTap: () => ui.onFamilyToggleTap(famIdx) });
   });
 }
 
 function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
-  const timerLabels = { 0: 'DESLIGADO', 120: '2 MINUTOS', 180: '3 MINUTOS (PADRÃO)', 300: '5 MINUTOS' };
+  const timerLabels = { 0: 'DESLIGADO', 120: '2 MINUTOS', 180: '3 MINUTOS', 300: '5 MINUTOS' };
+  const controlLabels = {
+    [CONTROL_MODES.SINGLE_CONTROLLER]: '1 CONTROLE (PASS-AND-PLAY)',
+    [CONTROL_MODES.MULTI_CONTROLLER]: 'MULTI-CONTROLE (ATÉ 8 JOY-CONS)',
+    [CONTROL_MODES.PAIRS_CONTROLLER]: 'DUPLAS (1 CONTROLE P/ 2 VOTOS)',
+  };
+  const volPct = Math.round((cfg.audioVolume ?? 0.8) * 100);
+
   const rows = [
     {
+      label: 'REVELAÇÃO INICIAL DE PAPÉIS',
+      value: cfg.revealMode === REVEAL_MODES.DIGITAL_PASS ? 'DIGITAL NA TV (PASSAR CONTROLE)' : 'RITUAL DA MESA (OLHOS FECHADOS)',
+      sub: cfg.revealMode === REVEAL_MODES.DIGITAL_PASS
+        ? 'Cada primo segura (A) e vê na tela seu papel + aliados/comandantes sem precisar levantar polegar.'
+        : 'Narrador passo a passo ("Espiões abram os olhos", "Guarda-Costas veja os Comandantes") — ótimo c/ cartas físicas!',
+    },
+    {
+      label: 'ESQUEMA DE CONTROLES NO SWITCH',
+      value: controlLabels[cfg.controlMode] || controlLabels[CONTROL_MODES.SINGLE_CONTROLLER],
+      sub: 'No Switch OLED cabem até 8 controles! Multi-Controle e Duplas permitem votar simultaneamente com (A)/(B).',
+    },
+    {
       label: 'MODO DE VOTAÇÃO DA EQUIPE',
-      value: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? 'MODO A: RÁPIDA NA SALA (JOINHA)' : 'MODO B: VOTO SECRETO NO CONTROLE',
-      sub: cfg.voteMode === VOTE_MODES.ROOM_QUICK
-        ? 'Contagem 3-2-1 na TV, todos fazem joinha (aprovar/rejeitar) e quem segura o controle marca só quem rejeitou.'
-        : 'Passa o controle um por um com voto secreto antes de revelar tudo junto.',
+      value: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? 'MODO A: RÁPIDA NA SALA (JOINHA)' : 'MODO B: SECRETA NO CONTROLE',
+      sub: 'Modo A faz contagem 3-2-1 na TV; Modo B passa o controle com voto oculto.',
     },
     {
       label: 'CRONÔMETRO DE DISCUSSÃO',
       value: timerLabels[cfg.discussionSeconds] || '3 MINUTOS',
-      sub: 'Ajuda a manter o ritmo na sala. Você pode pausar (X) ou pular a qualquer momento.',
+      sub: 'Mantém o debate dinâmico. Pressione (X) para pausar ou (R) para reiniciar na rodada.',
     },
     {
-      label: 'MODO MEDIADOR / NARRADOR',
-      value: cfg.mediatorMode ? 'ATIVADO (COM DICAS DE NARRAÇÃO)' : 'DESATIVADO (PASSAR CONTROLE)',
-      sub: 'Exibe frases curtas extras nas telas para uma pessoa fora do jogo conduzir a mesa.',
+      label: 'MODO MEDIADOR / GUIA DE MESA',
+      value: cfg.mediatorMode ? 'ATIVADO (FRASES DE NARRAÇÃO)' : 'DESATIVADO',
+      sub: 'Exibe orientações curtas para 1 pessoa de fora conduzir as regras e a mesa.',
+    },
+    {
+      label: 'ÁUDIO E VIBRAÇÃO (RUMBLE)',
+      value: `VOLUME ${volPct}%  •  VIBRAÇÃO ${cfg.rumbleEnabled ? 'ON' : 'OFF'}`,
+      sub: 'Use ◄/► para ajustar o volume (0%, 40%, 70%, 100%) e (A) para alternar a vibração.',
+    },
+    {
+      label: 'GRÁFICOS (60 FPS SWITCH 1 & OLED)',
+      value: cfg.graphicsQuality === 'HIGH' ? 'ALTO (BRILHOS + PARTÍCULAS)' : 'DESEMPENHO (ULTRA LEVE)',
+      sub: 'Ambos rodam a 60 fps cravados; modo Desempenho desliga brilhos extras no Switch V1/Applet.',
     },
   ];
 
   rows.forEach((row, idx) => {
-    const ry = y + idx * 114;
-    const rh = 96;
+    const ry = y + idx * 65;
+    const rh = 58;
     const focused = ui.setupFocus === idx;
     drawRoundedRect(
       ctx,
@@ -2731,27 +3167,27 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
       ry,
       w,
       rh,
-      14,
-      focused ? '#17253B' : '#111827',
-      focused ? THEME.COLORS.focus : '#1F2937',
+      11,
+      focused ? '#192842' : '#121A2A',
+      focused ? THEME.COLORS.focus : '#243247',
       focused ? 3 : 1.5,
     );
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(20, '800');
+    ctx.font = displayFont(16, '800');
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(row.label, x + 24, ry + 32);
+    ctx.fillText(row.label, x + 18, ry + 20);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(15, '500');
-    ctx.fillText(row.sub, x + 24, ry + 66);
+    ctx.font = font(12.5, '500');
+    ctx.fillText(row.sub, x + 18, ry + 41);
 
-    drawRoundedRect(ctx, x + w - 404, ry + 26, 384, 44, 10, 'rgba(14,165,233,0.18)', THEME.COLORS.commander, 1.5);
+    drawRoundedRect(ctx, x + w - 384, ry + 11, 368, 36, 8, 'rgba(14,165,233,0.16)', THEME.COLORS.commander, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(15, '800');
+    ctx.font = displayFont(13.5, '800');
     ctx.textAlign = 'center';
-    ctx.fillText(row.value, x + w - 212, ry + 49);
+    ctx.fillText(row.value, x + w - 200, ry + 30);
 
     hitBoxes.push({ x, y: ry, w, h: rh, onTap: () => ui.onSetupRowTap(idx) });
   });
@@ -2766,43 +3202,101 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
 function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, hitBoxes) {
   const safe = THEME.SAFE;
   const cx = THEME.WIDTH / 2;
+
+  // Guided Classic Table Ritual ("Olhos Fechados / Polegares")
+  if (gameState.nightNarration && gameState.nightNarration.active) {
+    const nar = gameState.nightNarration;
+    const step = nar.steps[nar.stepIndex] || nar.steps[0];
+    if (!step) return;
+
+    drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#070B14', step.accent, 3);
+
+    // Step indicator pill
+    drawRoundedRect(ctx, cx - 180, safe.top + 28, 360, 36, 18, '#111827', step.accent, 2);
+    ctx.fillStyle = step.accent;
+    ctx.font = displayFont(15, '900');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${step.badge}  (${nar.stepIndex + 1}/${nar.steps.length})`, cx, safe.top + 47);
+
+    // Emblem
+    sprites.draw(ctx, step.spriteKey, cx - 68, safe.top + 88, 136);
+
+    // Giant readable narration headline
+    ctx.fillStyle = THEME.COLORS.textPrimary;
+    ctx.font = displayFont(34, '900');
+    ctx.fillText(step.title, cx, safe.top + 266);
+
+    // Script box for mediator / host to read aloud
+    drawRoundedRect(ctx, safe.left + 90, safe.top + 306, safe.width - 180, 120, 16, '#121A2A', '#243247', 2);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = font(21, '600');
+    drawCenteredWrapped(ctx, step.script, cx, safe.top + 350, safe.width - 230, 30);
+
+    // Progress dots
+    const dotSpan = nar.steps.length * 26;
+    const dotStartX = cx - dotSpan / 2 + 13;
+    for (let i = 0; i < nar.steps.length; i++) {
+      ctx.beginPath();
+      ctx.arc(dotStartX + i * 26, safe.top + 462, i === nar.stepIndex ? 8 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = i < nar.stepIndex ? THEME.COLORS.approve : i === nar.stepIndex ? step.accent : '#334155';
+      ctx.fill();
+    }
+
+    // Advance CTA (highlighted + safe button)
+    const isLast = nar.stepIndex >= nar.steps.length - 1;
+    const btnW = 460;
+    const btnX = cx - btnW / 2;
+    const btnY = safe.top + 494;
+    drawRoundedRect(ctx, btnX, btnY, btnW, 54, 14, isLast ? THEME.COLORS.approve : THEME.COLORS.focus, '#F8FAFC', 2);
+    ctx.fillStyle = '#05070C';
+    ctx.font = displayFont(19, '900');
+    ctx.fillText(isLast ? '(+) INICIAR MISSÃO 1!' : '(+) PRÓXIMO PASSO DO RITUAL', cx, btnY + 28);
+    hitBoxes.push({ x: btnX, y: btnY, w: btnW, h: 54, onTap: () => ui.onAdvanceNightTap() });
+
+    drawControlBar(ctx, [
+      { button: '+', label: isLast ? 'Começar Missão 1' : 'Próximo Passo (Seguro)' },
+      { button: 'A', label: 'Avançar' },
+      { button: '-', label: 'Regras / Config' },
+    ]);
+    return;
+  }
+
   if (!player) return;
 
   const avColor = THEME.AVATAR_COLORS[player.id % THEME.AVATAR_COLORS.length];
   const progressText = `AGENTE ${gameState.revealCursor + 1} DE ${gameState.revealQueue.length}`;
 
   if (!gameState.revealCardOpen) {
-    // OLED Black Curtain — Anti-Leak Private Screen
     drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#05070C', '#1F2937', 2);
 
     drawRoundedRect(ctx, cx - 120, safe.top + 28, 240, 34, 10, '#111827', '#334155', 1.5);
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(14, '800');
+    ctx.font = displayFont(14, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(progressText, cx, safe.top + 46);
 
-    // Avatar badge
     ctx.beginPath();
     ctx.arc(cx, 168, 44, 0, Math.PI * 2);
     ctx.fillStyle = avColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = font(40, '900');
+    ctx.font = displayFont(40, '900');
     ctx.fillText(player.name.charAt(0).toUpperCase(), cx, 170);
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(20, '700');
+    ctx.font = displayFont(20, '700');
     const promptLine = gameState.config.mediatorMode
       ? 'MEDIADOR: ENTREGUE O CONTROLE APENAS PARA'
       : 'PASSE O CONTROLE PARA';
     ctx.fillText(promptLine, cx, 244);
 
     ctx.fillStyle = avColor;
-    ctx.font = font(56, '900');
+    ctx.font = displayFont(56, '900');
     ctx.fillText(player.name.toUpperCase(), cx, 304);
 
-    drawRoundedRect(ctx, cx - 340, 346, 680, 48, 12, '#1F1215', '#EF4444', 1.5);
+    drawRoundedRect(ctx, cx - 350, 346, 700, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
     ctx.font = font(18, '700');
     ctx.fillText('[!] TODOS OS OUTROS JOGADORES: FECHEM OS OLHOS / DESVIEM O OLHAR', cx, 371);
@@ -2812,12 +3306,11 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
 
     drawControlBar(ctx, [
       { button: 'A', label: 'Segure (0,8s) para Revelar' },
-      { button: '-', label: 'Regras / Áudio' },
+      { button: '-', label: 'Regras / Config' },
     ]);
     return;
   }
 
-  // Revealed Role Card with 2.5D flip animation
   const flipT = Math.min(1, ui.cardFlipTimer / 0.35);
   const scaleX = Math.max(0.05, easeOutBack(flipT));
   const meta = ROLE_META[player.role];
@@ -2832,27 +3325,23 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
 
   drawRoundedRect(ctx, safe.left + 76, safe.top + 8, safe.width - 152, 562, 22, bgFill, accent, 4);
 
-  // Header faction pill
   drawRoundedRect(ctx, cx - 170, safe.top + 32, 340, 36, 18, '#05070C', accent, 2);
   ctx.fillStyle = accent;
-  ctx.font = font(16, '900');
+  ctx.font = displayFont(16, '900');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(isSpy ? 'FACÇÃO: ESPIÕES (VERMELHO)' : 'FACÇÃO: A RESISTÊNCIA (AZUL)', cx, safe.top + 51);
 
-  // Role Emblem
   sprites.draw(ctx, meta.spriteKey, cx - 64, safe.top + 84, 128);
 
-  // Role Name & Summary
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(42, '900');
+  ctx.font = displayFont(42, '900');
   ctx.fillText(meta.name.toUpperCase(), cx, safe.top + 244);
 
   ctx.fillStyle = '#E2E8F0';
   ctx.font = font(18, '600');
   ctx.fillText(meta.summary, cx, safe.top + 284);
 
-  // Confidential Knowledge Panel
   const kX = safe.left + 120;
   const kY = safe.top + 318;
   const kW = safe.width - 240;
@@ -2860,7 +3349,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
   drawRoundedRect(ctx, kX, kY, kW, kH, 14, 'rgba(5, 7, 12, 0.78)', accent, 2);
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = font(15, '900');
+  ctx.font = displayFont(15, '900');
   ctx.fillText(knowledge.headline, cx, kY + 28);
 
   if (knowledge.knownPlayers.length > 0) {
@@ -2870,7 +3359,7 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
     for (const kp of knowledge.knownPlayers) {
       drawRoundedRect(ctx, startChipX, kY + 52, chipW, 64, 10, '#111827', kp.color, 2);
       ctx.fillStyle = THEME.COLORS.textPrimary;
-      ctx.font = font(22, '800');
+      ctx.font = displayFont(22, '800');
       ctx.fillText(kp.name, startChipX + chipW / 2, kY + 75);
       ctx.fillStyle = kp.color;
       ctx.font = font(11, '800');
@@ -2887,13 +3376,12 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
   ctx.font = font(15, '600');
   ctx.fillText(knowledge.note, cx, kY + 148);
 
-  // Confirm button
   const btnW = 420;
   const btnX = cx - btnW / 2;
   const btnY = safe.top + 510;
   drawRoundedRect(ctx, btnX, btnY, btnW, 48, 12, THEME.COLORS.focus, '#FEF08A', 2);
   ctx.fillStyle = '#05070C';
-  ctx.font = font(18, '900');
+  ctx.font = displayFont(18, '900');
   ctx.fillText('(A) ENTENDI — OCULTAR E PASSAR CONTROLE', cx, btnY + 25);
   hitBoxes.push({ x: btnX, y: btnY, w: btnW, h: 48, onTap: () => ui.onConfirmRevealTap() });
 
@@ -2904,25 +3392,37 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
   ]);
 }
 
+function drawCenteredWrapped(ctx, text, cx, y, maxWidth, lineHeight) {
+  const words = text.split(' ');
+  let line = '';
+  let cy = y;
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if ((ctx.measureText(test).width || test.length * 10) > maxWidth && line) {
+      ctx.fillText(line, cx, cy);
+      line = w;
+      cy += lineHeight;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, cx, cy);
+}
+
 
 // === src/render/screens/board-vote.js ===
 
 
 
 function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
-  const safe = THEME.SAFE;
-  const cfg = gameState.getCurrentMissionConfig
-    ? gameState.getCurrentMissionConfig()
-    : { teamSize: gameState.proposedTeam.length };
   const leader = gameState.players[gameState.leaderIndex];
+  const highQuality = gameState.config.graphicsQuality !== 'PERFORMANCE';
 
   drawHudHeader(ctx, gameState, animator, ui.timer, sprites);
 
-  // Phase banner strip above grid? Put sleek banner cleanly inside header gap or overlay notice
   const chosen = gameState.proposedTeam.length;
   const ready = chosen === ui.requiredTeamSize;
 
-  // Compact banner inside the top of the player grid area? Keep cards in y:178..606 and place status pill in bottom bar + top-center overlay
   const rects = computePlayerGridLayout(gameState.players.length);
   gameState.players.forEach((player, idx) => {
     const r = rects[idx];
@@ -2932,6 +3432,8 @@ function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxe
       focused,
       isLeader: idx === gameState.leaderIndex,
       selected,
+      missionTrail: getPlayerMissionBadges(player.id, gameState.missionResults),
+      highQuality,
     }, sprites, animator);
 
     if (!leader.isBot) {
@@ -2940,14 +3442,14 @@ function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxe
   });
 
   // Floating status ribbon cleanly placed between HUD header (y<=148) and cards (y>=190)
-  const bannerW = 780;
+  const bannerW = 860;
   const bannerX = (THEME.WIDTH - bannerW) / 2;
   const bannerY = 154;
   const bannerColor = leader.isBot
     ? '#312E81'
     : ready
       ? '#14532D'
-      : '#0F172A';
+      : '#101828';
   const bannerBorder = leader.isBot
     ? '#818CF8'
     : ready
@@ -2956,14 +3458,14 @@ function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxe
 
   drawRoundedRect(ctx, bannerX, bannerY, bannerW, 28, 9, bannerColor, bannerBorder, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(14, '800');
+  ctx.font = displayFont(14, '800');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = leader.isBot
-    ? `[CPU] LÍDER ${leader.name.toUpperCase()} ESTÁ ESCALANDO A EQUIPE...`
+    ? `[CPU] CONVOCANDO: ${leader.name.toUpperCase()} ESTÁ ESCALANDO A EQUIPE...`
     : ready
-      ? `✓ EQUIPE COMPLETA (${chosen}/${ui.requiredTeamSize}) — PRESSIONE (+) PARA VOTAR!`
-      : `★ LÍDER ${leader.name.toUpperCase()}: ESCALE ${ui.requiredTeamSize} AGENTES PARA A MISSÃO ${gameState.missionIndex + 1} (${chosen}/${ui.requiredTeamSize})`;
+      ? `✓ EQUIPE COMPLETA (${chosen}/${ui.requiredTeamSize}) — PRESSIONE (+) PARA IR À VOTAÇÃO!`
+      : `★ CONVOCANDO AGORA: ${leader.name.toUpperCase()}  •  ESCOLHA ${ui.requiredTeamSize} AGENTES PARA A MISSÃO ${gameState.missionIndex + 1} (${chosen}/${ui.requiredTeamSize})`;
   ctx.fillText(msg, THEME.WIDTH / 2, bannerY + 15);
 
   if (ready && !leader.isBot) {
@@ -2975,14 +3477,16 @@ function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxe
     { button: 'A', label: 'Escalar / Remover' },
     ...(ready && !leader.isBot ? [{ button: '+', label: 'Confirmar Equipe' }] : []),
     ...(ui.timer.enabled ? [{ button: 'X', label: ui.timer.paused ? 'Retomar Timer' : 'Pausar Timer' }] : []),
+    ...(ui.timer.enabled ? [{ button: 'R', label: 'Zerar Timer' }] : []),
     { button: 'Y', label: 'Histórico' },
-    { button: '-', label: 'Regras' },
+    { button: '-', label: 'Regras / Config' },
   ]);
 }
 
 function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   const safe = THEME.SAFE;
   const cx = THEME.WIDTH / 2;
+  const highQuality = gameState.config.graphicsQuality !== 'PERFORMANCE';
   drawHudHeader(ctx, gameState, animator, { enabled: false }, sprites);
 
   // Vote Result Banner (Approved or Rejected)
@@ -2994,35 +3498,38 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
         isLeader: idx === gameState.leaderIndex,
         selected: gameState.proposedTeam.includes(player.id),
         voteState: res.approverIds.includes(player.id),
+        missionTrail: getPlayerMissionBadges(player.id, gameState.missionResults),
+        highQuality,
       }, sprites, animator);
     });
 
-    const bw = 720;
-    const bh = 156;
+    const bw = 740;
+    const bh = 160;
     const bx = cx - bw / 2;
-    const by = 310;
+    const by = 308;
     const accent = res.approved ? THEME.COLORS.approve : THEME.COLORS.reject;
     drawRoundedRect(ctx, bx, by, bw, bh, 18, 'rgba(5,7,12,0.95)', accent, 4);
 
     ctx.fillStyle = accent;
-    ctx.font = font(40, '900');
+    ctx.font = displayFont(42, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(res.approved ? '✓ EQUIPE APROVADA!' : '✕ EQUIPE REJEITADA!', cx, by + 50);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(20, '700');
+    ctx.font = font(19, '700');
     const detail = res.approved
       ? `Votos: ${res.approvals} Aprovar × ${res.rejections} Rejeitar — Hora da Missão!`
       : `Votos: ${res.approvals} Aprovar × ${res.rejections} Rejeitar (Empate rejeita) — Rejeições: ${gameState.consecutiveRejections}/5`;
-    ctx.fillText(detail, cx, by + 96);
+    ctx.fillText(detail, cx, by + 98);
 
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(16, '800');
-    ctx.fillText('Pressione (A) ou (+) para continuar', cx, by + 132);
+    ctx.font = displayFont(16, '800');
+    ctx.fillText('Pressione (+) ou (A) para continuar', cx, by + 134);
     hitBoxes.push({ x: bx, y: by, w: bw, h: bh, onTap: () => ui.onFinishVoteBannerTap() });
 
     drawControlBar(ctx, [
+      { button: '+', label: 'Continuar' },
       { button: 'A', label: 'Continuar' },
       { button: 'Y', label: 'Histórico' },
     ]);
@@ -3031,39 +3538,39 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
 
   // Mode A: Room Quick Vote Countdown (3... 2... 1... VOTEM!)
   if (gameState.config.voteMode === VOTE_MODES.ROOM_QUICK && ui.voteCountdown > 0) {
-    drawRoundedRect(ctx, safe.left + 120, 198, safe.width - 240, 386, 22, '#0B101B', THEME.COLORS.focus, 3);
+    drawRoundedRect(ctx, safe.left + 110, 196, safe.width - 220, 390, 22, '#0B111E', THEME.COLORS.focus, 3);
     const num = Math.ceil(ui.voteCountdown);
     const pulse = 1 + (ui.voteCountdown - Math.floor(ui.voteCountdown)) * 0.25;
 
     ctx.fillStyle = THEME.COLORS.textSecondary;
-    ctx.font = font(24, '700');
+    ctx.font = displayFont(22, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const teamNames = gameState.proposedTeam.map((id) => gameState.players[id].name).join('  •  ');
-    ctx.fillText(`EQUIPE PROPOSTA: ${teamNames}`, cx, 248);
+    ctx.fillText(`EQUIPE PROPOSTA: ${teamNames}`, cx, 246);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(24, '800');
-    ctx.fillText('PREPAREM O JOINHA: PARA CIMA (APROVAR) OU PARA BAIXO (REJEITAR)!', cx, 300);
+    ctx.font = displayFont(24, '800');
+    ctx.fillText('PREPAREM O JOINHA: PARA CIMA (APROVAR) OU PARA BAIXO (REJEITAR)!', cx, 298);
 
     ctx.save();
     ctx.translate(cx, 424);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = num <= 1 ? THEME.COLORS.approve : THEME.COLORS.focus;
-    ctx.font = font(128, '900');
+    ctx.font = displayFont(132, '900');
     ctx.fillText(String(num), 0, 0);
     ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textMuted;
     ctx.font = font(16, '600');
-    ctx.fillText('Pressione (A) para pular a contagem', cx, 540);
-    hitBoxes.push({ x: safe.left + 120, y: 198, w: safe.width - 240, h: 386, onTap: () => ui.onSkipCountdownTap() });
+    ctx.fillText('Pressione (A) ou (+) para pular a contagem', cx, 540);
+    hitBoxes.push({ x: safe.left + 110, y: 196, w: safe.width - 220, h: 390, onTap: () => ui.onSkipCountdownTap() });
 
     drawControlBar(ctx, [{ button: 'A', label: 'Pular Contagem' }]);
     return;
   }
 
-  // Mode A: Quick Tally Grid
+  // Mode A: Quick Tally Grid (supports 1 Controller, Multi-Controller, and Pairs!)
   if (gameState.config.voteMode === VOTE_MODES.ROOM_QUICK) {
     const rects = computePlayerGridLayout(gameState.players.length);
     let approvals = 0;
@@ -3076,6 +3583,8 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
         isLeader: idx === gameState.leaderIndex,
         selected: gameState.proposedTeam.includes(player.id),
         voteState: vote,
+        missionTrail: getPlayerMissionBadges(player.id, gameState.missionResults),
+        highQuality,
       }, sprites, animator);
       if (!player.isBot) {
         hitBoxes.push({ x: rects[idx].x, y: rects[idx].y, w: rects[idx].w, h: rects[idx].h, onTap: () => ui.onVoteCardTap(idx) });
@@ -3083,15 +3592,19 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     });
 
     const willPass = approvals > rejections;
-    const bannerW = 920;
+    const isMulti = gameState.config.controlMode !== CONTROL_MODES.SINGLE_CONTROLLER;
+    const bannerW = 980;
     const bannerX = cx - bannerW / 2;
     drawRoundedRect(ctx, bannerX, 154, bannerW, 28, 9, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(14, '800');
+    ctx.font = displayFont(14, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    const multiHint = isMulti
+      ? '  •  CONTROLES: (A) APROVA / (B) REJEITA  •  (+) CONFIRMAR'
+      : '  •  MARQUE QUEM REJEITOU E APERTE (+)';
     ctx.fillText(
-      `VOTOS: ✓ ${approvals} APROVAR × ✕ ${rejections} REJEITAR (${willPass ? 'APROVADA' : 'REJEITADA'})  •  MARQUE QUEM REJEITOU E APERTE (+)`,
+      `VOTOS: ✓ ${approvals} APROVAR × ✕ ${rejections} REJEITAR (${willPass ? 'APROVADA' : 'REJEITADA'})${multiHint}`,
       cx,
       169,
     );
@@ -3099,9 +3612,10 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
 
     drawControlBar(ctx, [
       { button: 'D-Pad', label: 'Mover' },
-      { button: 'A', label: 'Alternar Aprovar / Rejeitar' },
-      { button: '+', label: 'Confirmar Votos' },
+      { button: 'A', label: 'Alternar Voto' },
+      { button: '+', label: 'Confirmar Votos (Seguro)' },
       { button: 'Y', label: 'Histórico' },
+      { button: '-', label: 'Regras / Config' },
     ]);
     return;
   }
@@ -3112,14 +3626,14 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   const avColor = THEME.AVATAR_COLORS[voter.id % THEME.AVATAR_COLORS.length];
 
   if (voter.isBot) {
-    drawRoundedRect(ctx, safe.left + 120, 210, safe.width - 240, 340, 20, '#0B101B', '#818CF8', 2.5);
+    drawRoundedRect(ctx, safe.left + 120, 210, safe.width - 240, 340, 20, '#0B111E', '#818CF8', 2.5);
     ctx.fillStyle = '#818CF8';
-    ctx.font = font(20, '800');
+    ctx.font = displayFont(20, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('VOTO SECRETO — AGENTE CPU', cx, 320);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(38, '900');
+    ctx.font = displayFont(38, '900');
     ctx.fillText(`[CPU] ${voter.name.toUpperCase()} ESTÁ VOTANDO...`, cx, 384);
     drawControlBar(ctx, [{ button: 'CPU', label: 'Registrando voto secreto...' }]);
     return;
@@ -3127,13 +3641,13 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
 
   drawRoundedRect(ctx, safe.left + 80, 186, safe.width - 160, 412, 20, '#05070C', THEME.COLORS.cardBorder, 2);
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(18, '700');
+  ctx.font = displayFont(18, '700');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('VOTO SECRETO NO CONTROLE — DEMAIS JOGADORES DESVIEM O OLHAR', cx, 224);
 
   ctx.fillStyle = avColor;
-  ctx.font = font(42, '900');
+  ctx.font = displayFont(42, '900');
   ctx.fillText(voter.name.toUpperCase(), cx, 276);
 
   const teamNames = gameState.proposedTeam.map((id) => gameState.players[id].name).join(' • ');
@@ -3151,9 +3665,9 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     const cxCard = idx === 0 ? cx - cw - 30 : cx + 30;
     const cyCard = 368;
     const focused = ui.secretVoteChoice === c.approve;
-    drawRoundedRect(ctx, cxCard, cyCard, cw, ch, 16, focused ? c.bg : '#111827', focused ? THEME.COLORS.focus : c.color, focused ? 4 : 2);
+    drawRoundedRect(ctx, cxCard, cyCard, cw, ch, 16, focused ? c.bg : '#121A2A', focused ? THEME.COLORS.focus : c.color, focused ? 4 : 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(28, '900');
+    ctx.font = displayFont(28, '900');
     ctx.fillText(c.label, cxCard + cw / 2, cyCard + ch / 2);
     hitBoxes.push({ x: cxCard, y: cyCard, w: cw, h: ch, onTap: () => ui.onSecretVoteTap(c.approve) });
   });
@@ -3482,16 +3996,17 @@ function renderGameOverScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
 
 
 
+
 function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   const safe = THEME.SAFE;
   ctx.save();
   ctx.fillStyle = THEME.COLORS.overlayBg;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B101B', THEME.COLORS.focus, 3);
+  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B111E', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.focus;
-  ctx.font = font(26, '900');
+  ctx.font = displayFont(26, '900');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('HISTÓRICO DE DEDUÇÃO E VOTOS', safe.left + 28, safe.top + 38);
@@ -3505,7 +4020,6 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   ctx.textAlign = 'right';
   ctx.fillText(`Página ${page + 1} / ${totalPages}`, safe.right - 28, safe.top + 38);
 
-  // Column headers
   const headerY = safe.top + 82;
   ctx.fillStyle = '#94A3B8';
   ctx.font = font(13, '800');
@@ -3535,7 +4049,7 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
 
     slice.forEach((entry, idx) => {
       const ry = headerY + 46 + idx * 54;
-      drawRoundedRect(ctx, safe.left + 20, ry - 20, safe.width - 40, 44, 8, idx % 2 === 0 ? '#111827' : '#0E1525', '#1F2937', 1);
+      drawRoundedRect(ctx, safe.left + 20, ry - 20, safe.width - 40, 44, 8, idx % 2 === 0 ? '#121A2A' : '#0E1525', '#243247', 1);
 
       ctx.fillStyle = THEME.COLORS.textPrimary;
       ctx.font = font(14, '800');
@@ -3581,23 +4095,23 @@ function renderHistoryOverlay(ctx, gameState, ui, hitBoxes) {
   ctx.restore();
 }
 
-function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBoxes) {
+function renderRulesOverlay(ctx, gameState, ui, sprites, sfx, hitBoxes) {
   const safe = THEME.SAFE;
   ctx.save();
   ctx.fillStyle = THEME.COLORS.overlayBg;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B101B', THEME.COLORS.resistance, 3);
+  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 576, 18, '#0B111E', THEME.COLORS.resistance, 3);
 
-  const tabs = ['REGRAS RÁPIDAS', 'PAPÉIS', 'CONTROLES', 'OPÇÕES / PAUSA'];
+  const tabs = ['REGRAS RÁPIDAS', 'PAPÉIS', 'CONTROLES', 'CONFIG & PAUSA'];
   tabs.forEach((label, idx) => {
     const active = ui.rulesTab === idx;
     const tw = 248;
     const tx = safe.left + 24 + idx * (tw + 16);
     const ty = safe.top + 20;
-    drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? THEME.COLORS.resistance : '#1E293B', active ? '#BAE6FD' : '#334155', 2);
+    drawRoundedRect(ctx, tx, ty, tw, 44, 10, active ? THEME.COLORS.resistance : '#1A2436', active ? '#BAE6FD' : '#334155', 2);
     ctx.fillStyle = active ? '#05070C' : THEME.COLORS.textPrimary;
-    ctx.font = font(14, '900');
+    ctx.font = displayFont(14, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, tx + tw / 2, ty + 23);
@@ -3611,14 +4125,14 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBoxes) {
 
   if (ui.rulesTab === 0) {
     const lines = [
-      '• OBJETIVO: A Resistência (Azul) vence ao completar 3 de 5 missões. Os Espiões (Vermelho) vencem se sabotarem 3 missões ou causarem 5 rejeições consecutivas de equipe.',
+      '• OBJETIVO: A Resistência (Azul) vence ao completar 3 de 5 missões. Os Espiões (Vermelho) vencem se sabotarem 3 missões ou causarem 5 rejeições seguidas de equipe.',
+      '• TRILHA VISUAL NOS CARDS (M1..M5): Cada card mostra em Azul ou Vermelho quais missões aquele jogador participou — dedução imediata sem precisar abrir o histórico!',
       '• VOTAÇÃO DE EQUIPE: Maioria aprova (Aprovar > Rejeitar). Empate sempre REJEITA e passa o Líder no sentido horário.',
       '• MISSÃO 4 (7 A 10 JOGADORES): Exige 2 cartas de SABOTAGEM para falhar! Todas as outras missões falham com apenas 1 sabotagem.',
-      '• ANTI-COLA NA MISSÃO: Todos os agentes veem as duas cartas (em lados sorteados). Resistência só pode enviar SUCESSO; Espiões podem escolher SUCESSO ou SABOTAGEM.',
       '• MODO COMPLETO (ASSASSINATO): Se a Resistência fizer 3 pontos, os Espiões se revelam e o Assassino tem 1 chute para matar o Comandante e roubar a vitória!',
     ];
     lines.forEach((line, idx) => {
-      drawRoundedRect(ctx, bodyX, bodyY + idx * 92, safe.width - 64, 78, 12, '#111827', '#1F2937', 1.5);
+      drawRoundedRect(ctx, bodyX, bodyY + idx * 92, safe.width - 64, 78, 12, '#121A2A', '#243247', 1.5);
       ctx.fillStyle = THEME.COLORS.textPrimary;
       ctx.font = font(16, '600');
       drawWrappedText(ctx, line, bodyX + 20, bodyY + idx * 92 + 28, safe.width - 104, 24);
@@ -3630,10 +4144,10 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBoxes) {
     roleList.forEach((rId, idx) => {
       const meta = ROLE_META[rId];
       const ry = bodyY + idx * 78;
-      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 68, 12, '#111827', meta.color, 1.5);
+      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 68, 12, '#121A2A', meta.color, 1.5);
       sprites.draw(ctx, meta.spriteKey, bodyX + 12, ry + 12, 44);
       ctx.fillStyle = meta.color;
-      ctx.font = font(17, '900');
+      ctx.font = displayFont(17, '900');
       ctx.fillText(meta.name.toUpperCase(), bodyX + 70, ry + 23);
       ctx.fillStyle = THEME.COLORS.textSecondary;
       ctx.font = font(14, '600');
@@ -3641,47 +4155,57 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBoxes) {
     });
   } else if (ui.rulesTab === 2) {
     const controls = [
-      ['D-Pad / Analógico Esq. (ou Setas / WASD)', 'Navegar entre cards, opções e cartas (100% discreto)'],
-      ['Botão (A) (ou Enter / Espaço)', 'Confirmar / Selecionar / Segurar para revelar papel'],
-      ['Botão (B) (ou Esc / Backspace)', 'Voltar / Cancelar / Fechar janela'],
-      ['Botão (X) (ou tecla X)', 'Pausar Timer na partida / Alternar Bot CPU no Setup'],
-      ['Botão (Y) (ou Y / H / Tab)', 'Abrir ou fechar Histórico de Rodadas e Votos'],
-      ['Botões (L / R) ou (SL / SR) (ou Q / E)', 'Trocar abas / Mudar páginas'],
-      ['Botão (+) (ou Shift / F)', 'Confirmar Equipe / Confirmar Votos / Iniciar Partida'],
-      ['Botão (-) (ou M / P)', 'Abrir ou fechar este Guia Rápido & Menu de Pausa'],
+      ['D-Pad / Analógico Esq. (Setas / WASD)', 'Navegar entre cards, opções e cartas (100% discreto)'],
+      ['Botão (A) (Enter / Espaço)', 'Confirmar / Selecionar / Segurar para revelar papel'],
+      ['Botão (B) (Esc / Backspace)', 'Voltar / Cancelar / Fechar janela'],
+      ['Botão (X) (tecla X)', 'Pausar Timer na partida / Alternar Bot CPU no Setup'],
+      ['Botão (Y) (Y / H / Tab)', 'Histórico de Rodadas / Renomear Primo no Setup'],
+      ['Botões (L / R) ou (SL / SR) (Q / E)', 'Trocar abas / Mudar páginas / Zerar Timer (R)'],
+      ['Botão (+) (Shift / F)', 'Botão Seguro: Confirmar Equipe / Votos / Avançar Fase'],
+      ['Botão (-) ou Clique no Stick (M / P)', 'Abrir ou fechar Regras, Áudio, Gráficos & Controles'],
     ];
     controls.forEach(([k, v], idx) => {
       const ry = bodyY + idx * 56;
-      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 48, 10, '#111827', '#1F2937', 1);
+      drawRoundedRect(ctx, bodyX, ry, safe.width - 64, 48, 10, '#121A2A', '#243247', 1);
       ctx.fillStyle = THEME.COLORS.focus;
-      ctx.font = font(15, '800');
+      ctx.font = displayFont(15, '800');
       ctx.fillText(k, bodyX + 18, ry + 25);
       ctx.fillStyle = THEME.COLORS.textPrimary;
       ctx.font = font(15, '600');
       ctx.fillText(v, bodyX + 430, ry + 25);
     });
   } else {
+    const cfg = gameState.config;
+    const volPct = Math.round((sfx?.volume ?? 0.8) * 100);
+    const controlText = cfg.controlMode === CONTROL_MODES.MULTI_CONTROLLER
+      ? 'MULTI-CONTROLE (ATÉ 8)'
+      : cfg.controlMode === CONTROL_MODES.PAIRS_CONTROLLER
+        ? 'DUPLAS (1 P/ 2)'
+        : '1 CONTROLE';
     const actions = [
-      { id: 'resume', label: '► RETOMAR JOGO' },
-      { id: 'mute', label: sfxMuted ? '[SOM OFF] EFEITOS SONOROS: DESLIGADOS (ATIVAR)' : '[SOM ON] EFEITOS SONOROS: LIGADOS (SILENCIAR)' },
-      { id: 'setup', label: '[CONFIG] VOLTAR PARA A CONFIGURAÇÃO' },
+      { id: 'resume', label: '► RETOMAR PARTIDA' },
+      { id: 'volume', label: `[ÁUDIO] VOLUME: ${sfx?.muted ? 'MUDO (0%)' : `${volPct}%`}  (A) ALTERNAR` },
+      { id: 'rumble', label: `[VIBRAÇÃO] RUMBLE DO CONTROLE: ${sfx?.rumbleEnabled ? 'LIGADO' : 'DESLIGADO'}` },
+      { id: 'graphics', label: `[GRÁFICOS] QUALIDADE: ${cfg.graphicsQuality === 'HIGH' ? 'ALTO (60 FPS + BRILHO)' : 'DESEMPENHO (LEVE)'}` },
+      { id: 'controls', label: `[CONTROLES] MODO: ${controlText}` },
+      { id: 'setup', label: '[MESA] VOLTAR PARA A CONFIGURAÇÃO' },
       { id: 'title', label: '[INÍCIO] VOLTAR PARA A TELA INICIAL' },
     ];
     actions.forEach((act, idx) => {
-      const ry = bodyY + 24 + idx * 92;
+      const ry = bodyY + 4 + idx * 66;
       const focused = ui.pauseFocus === idx;
-      drawRoundedRect(ctx, bodyX + 160, ry, safe.width - 384, 72, 14, focused ? '#17253B' : '#111827', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
+      drawRoundedRect(ctx, bodyX + 120, ry, safe.width - 304, 56, 12, focused ? '#192842' : '#121A2A', focused ? THEME.COLORS.focus : '#334155', focused ? 3 : 1.5);
       ctx.fillStyle = focused ? THEME.COLORS.focus : THEME.COLORS.textPrimary;
-      ctx.font = font(21, '800');
+      ctx.font = displayFont(18, '800');
       ctx.textAlign = 'center';
-      ctx.fillText(act.label, THEME.WIDTH / 2, ry + 37);
-      hitBoxes.push({ x: bodyX + 160, y: ry, w: safe.width - 384, h: 72, onTap: () => ui.onPauseActionTap(idx) });
+      ctx.fillText(act.label, THEME.WIDTH / 2, ry + 29);
+      hitBoxes.push({ x: bodyX + 120, y: ry, w: safe.width - 304, h: 56, onTap: () => ui.onPauseActionTap(idx) });
     });
   }
 
   drawControlBar(ctx, [
     { button: 'L/R', label: 'Trocar Aba' },
-    ...(ui.rulesTab === 3 ? [{ button: 'A', label: 'Executar' }] : []),
+    ...(ui.rulesTab === 3 ? [{ button: 'A', label: 'Alterar / Executar' }] : []),
     { button: 'B / -', label: 'Fechar' },
   ]);
   ctx.restore();
@@ -3721,6 +4245,12 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
 
 
 const TIMER_CHOICES = [0, 120, 180, 300];
+const VOLUME_STEPS = [0, 0.4, 0.7, 1.0];
+const CONTROL_ORDER = [
+  CONTROL_MODES.SINGLE_CONTROLLER,
+  CONTROL_MODES.MULTI_CONTROLLER,
+  CONTROL_MODES.PAIRS_CONTROLLER,
+];
 
 class ResistanceApp {
   constructor({ platform, rng = Math.random } = {}) {
@@ -3761,15 +4291,25 @@ class ResistanceApp {
       botPlannedSabotages: 0,
       assassinConfirmTarget: null,
       timer: { enabled: false, remaining: 180, paused: false },
-      keyboard: { open: false, playerIndex: 0, targetName: '', value: '', row: 0, col: 0 },
-      // Tap callbacks filled in bind
+      keyboard: { open: false, familyIndex: 0, targetName: '', value: '', row: 0, col: 0 },
       onTitleTap: (idx) => this._activateTitle(idx),
       onSetupTabTap: (idx) => { this.ui.setupTab = idx; this.ui.setupFocus = 0; this.sfx.play('move'); },
-      onSetupRowTap: (idx) => { this.ui.setupFocus = idx; this._activateSetupRow(1); },
-      onPlayerEditTap: (idx) => { this.ui.setupFocus = idx; this._openVirtualKeyboard(idx); },
-      onPlayerBotTap: (idx) => { this.ui.setupFocus = idx; this._togglePlayerBot(idx); },
+      onSetupRowTap: (idx) => { this.ui.setupFocus = idx; this._activateSetupRow(1, true); },
+      onPlayerEditTap: (seatIdx) => {
+        const p = this.engine.state.players[seatIdx];
+        const famIdx = p && p.familyId !== undefined ? p.familyId : seatIdx;
+        this.ui.setupFocus = famIdx;
+        this._openVirtualKeyboard(famIdx);
+      },
+      onPlayerBotTap: (seatIdx) => {
+        const p = this.engine.state.players[seatIdx];
+        const famIdx = p && p.familyId !== undefined ? p.familyId : seatIdx;
+        this._toggleFamilyBot(famIdx);
+      },
+      onFamilyToggleTap: (famIdx) => { this.ui.setupFocus = famIdx; this._toggleFamilySeat(famIdx); },
+      onFamilyBotTap: (famIdx) => { this.ui.setupFocus = famIdx; this._toggleFamilyBot(famIdx); },
       onStartMatchTap: () => this._startMatch(),
-      onQuickRevealTap: () => this._openRevealCardNow(),
+      onAdvanceNightTap: () => this._advanceNightNarration(),
       onConfirmRevealTap: () => this._confirmRevealNow(),
       onBoardCardTap: (idx) => { this.ui.boardFocus = idx; this._toggleProposalCard(idx); },
       onConfirmTeamTap: () => this._confirmProposedTeam(),
@@ -3778,7 +4318,6 @@ class ResistanceApp {
       onConfirmVotesTap: () => this._confirmQuickVotes(),
       onFinishVoteBannerTap: () => this._finishVoteBanner(),
       onSecretVoteTap: (approve) => this._handleSecretVoteTap(approve),
-      onQuickMissionOpenTap: () => this._openMissionTerminalNow(),
       onMissionCardTap: (cardType) => this._handleMissionCardTap(cardType),
       onFinishMissionRevealTap: () => this._finishMissionReveal(),
       onAssassinationTap: (idx) => this._handleAssassinationSelect(idx),
@@ -3797,7 +4336,14 @@ class ResistanceApp {
     } catch {
       // Ignore corrupt storage gracefully.
     }
+    this._syncAudioFromConfig();
     this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+  }
+
+  _syncAudioFromConfig() {
+    const cfg = this.engine.state.config;
+    this.sfx.setVolume(cfg.audioVolume ?? 0.8);
+    this.sfx.setRumble(cfg.rumbleEnabled !== false);
   }
 
   _persistPreferences() {
@@ -3838,7 +4384,7 @@ class ResistanceApp {
       this.sfx.play('back');
       return true;
     }
-    if (key.length === 1 && this.ui.keyboard.value.length < 14 && /[a-zA-Z0-9 çÇáéíóúÁÉÍÓÚãõÃÕâêôÂÊÔ-]/.test(key)) {
+    if (key.length === 1 && this.ui.keyboard.value.length < 14 && /[a-zA-Z0-9 çÇáéíóúÁÉÍÓÚãõÃÕâêôÂÊÔ.-]/.test(key)) {
       this.ui.keyboard.value += key;
       this.sfx.play('move');
       return true;
@@ -3847,7 +4393,7 @@ class ResistanceApp {
   }
 
   _onPhaseChanged(nextPhase) {
-    this._fadeAlpha = 0.35;
+    this._fadeAlpha = 0.32;
     this.ui.keyboard.open = false;
     this.input.resetConfirmHold();
     this.ui.confirmHoldSeconds = 0;
@@ -3912,13 +4458,11 @@ class ResistanceApp {
       this._onPhaseChanged(this.engine.state.phase);
     }
 
-    // Virtual keyboard modal intercepts all inputs
     if (this.ui.keyboard.open) {
       this._updateVirtualKeyboard(inState.pressed);
       return;
     }
 
-    // Global overlays [Y] History and [-] Rules/Pause (disabled during private open cards)
     const isPrivateOpen =
       (this.engine.state.phase === STATES.ROLE_REVEAL && this.engine.state.revealCardOpen) ||
       (this.engine.state.phase === STATES.MISSION_EXECUTION && this.engine.state.missionTurn.terminalOpen);
@@ -3945,19 +4489,17 @@ class ResistanceApp {
       }
     }
 
-    // Dispatch per phase
     const phase = this.engine.state.phase;
     if (phase === STATES.TITLE) this._updateTitle(inState.pressed);
     else if (phase === STATES.SETUP) this._updateSetup(inState.pressed);
     else if (phase === STATES.ROLE_REVEAL) this._updateRoleReveal(step, inState);
     else if (phase === STATES.TEAM_PROPOSAL) this._updateTeamProposal(step, inState.pressed);
-    else if (phase === STATES.TEAM_VOTE) this._updateTeamVote(step, inState.pressed);
+    else if (phase === STATES.TEAM_VOTE) this._updateTeamVote(step, inState);
     else if (phase === STATES.MISSION_EXECUTION) this._updateMissionExecution(step, inState);
     else if (phase === STATES.MISSION_REVEAL) this._updateMissionReveal(step, inState.pressed);
     else if (phase === STATES.ASSASSINATION) this._updateAssassination(step, inState.pressed);
     else if (phase === STATES.GAME_OVER) this._updateGameOver(inState.pressed);
 
-    // Check phase change immediately for crisp transitions
     if (this.engine.state.phase !== this._lastPhase) {
       this._lastPhase = this.engine.state.phase;
       this._onPhaseChanged(this.engine.state.phase);
@@ -3985,7 +4527,6 @@ class ResistanceApp {
       return;
     }
 
-    // RULES / PAUSE overlay
     if (pressed.has(ACTIONS.PREV_TAB) || pressed.has(ACTIONS.LEFT)) {
       this.ui.rulesTab = (this.ui.rulesTab + 3) % 4;
       this.sfx.play('move');
@@ -3994,11 +4535,12 @@ class ResistanceApp {
       this.sfx.play('move');
     }
     if (this.ui.rulesTab === 3) {
+      const count = 7;
       if (pressed.has(ACTIONS.UP)) {
-        this.ui.pauseFocus = (this.ui.pauseFocus + 3) % 4;
+        this.ui.pauseFocus = (this.ui.pauseFocus + count - 1) % count;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.DOWN)) {
-        this.ui.pauseFocus = (this.ui.pauseFocus + 1) % 4;
+        this.ui.pauseFocus = (this.ui.pauseFocus + 1) % count;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.CONFIRM)) {
         this._activatePauseAction();
@@ -4006,14 +4548,47 @@ class ResistanceApp {
     }
   }
 
+  _cycleVolume(dir = 1) {
+    const cur = this.engine.state.config.audioVolume ?? 0.8;
+    let idx = VOLUME_STEPS.findIndex((v) => Math.abs(v - cur) < 0.15);
+    if (idx < 0) idx = 2;
+    const next = VOLUME_STEPS[(idx + (dir < 0 ? VOLUME_STEPS.length - 1 : 1)) % VOLUME_STEPS.length];
+    this.engine.updateConfig({ audioVolume: next });
+    this._syncAudioFromConfig();
+    this._persistPreferences();
+  }
+
+  _cycleControlMode(dir = 1) {
+    const cur = this.engine.state.config.controlMode;
+    const idx = Math.max(0, CONTROL_ORDER.indexOf(cur));
+    const next = CONTROL_ORDER[(idx + (dir < 0 ? CONTROL_ORDER.length - 1 : 1)) % CONTROL_ORDER.length];
+    this.engine.updateConfig({ controlMode: next });
+    this._persistPreferences();
+  }
+
   _activatePauseAction() {
-    if (this.ui.pauseFocus === 0) {
+    const idx = this.ui.pauseFocus;
+    if (idx === 0) {
       this.overlay = null;
       this.sfx.play('confirm');
-    } else if (this.ui.pauseFocus === 1) {
-      this.sfx.setMuted(!this.sfx.muted);
+    } else if (idx === 1) {
+      this._cycleVolume(1);
       if (!this.sfx.muted) this.sfx.play('confirm');
-    } else if (this.ui.pauseFocus === 2) {
+    } else if (idx === 2) {
+      this.engine.updateConfig({ rumbleEnabled: !this.engine.state.config.rumbleEnabled });
+      this._syncAudioFromConfig();
+      this._persistPreferences();
+      this.sfx.play('confirm');
+      this.sfx.vibrate(45);
+    } else if (idx === 3) {
+      const next = this.engine.state.config.graphicsQuality === 'HIGH' ? 'PERFORMANCE' : 'HIGH';
+      this.engine.updateConfig({ graphicsQuality: next });
+      this._persistPreferences();
+      this.sfx.play('confirm');
+    } else if (idx === 4) {
+      this._cycleControlMode(1);
+      this.sfx.play('confirm');
+    } else if (idx === 5) {
       this.overlay = null;
       this.engine.returnToSetup();
       this.sfx.play('back');
@@ -4079,31 +4654,34 @@ class ResistanceApp {
         this.ui.setupFocus = (this.ui.setupFocus + 1) % maxRows;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.LEFT)) {
-        this._activateSetupRow(-1);
+        this._activateSetupRow(-1, false);
       } else if (pressed.has(ACTIONS.RIGHT) || pressed.has(ACTIONS.CONFIRM)) {
-        this._activateSetupRow(1);
+        this._activateSetupRow(1, pressed.has(ACTIONS.CONFIRM));
       }
     } else if (this.ui.setupTab === 1) {
-      const count = this.engine.state.players.length;
-      if (pressed.has(ACTIONS.LEFT) || pressed.has(ACTIONS.RIGHT)) {
-        const next = this.ui.setupFocus % 2 === 0 ? this.ui.setupFocus + 1 : this.ui.setupFocus - 1;
-        if (next >= 0 && next < count) {
-          this.ui.setupFocus = next;
-          this.sfx.play('move');
-        }
+      const total = this.engine.getFamilyPool().length;
+      const cols = 3;
+      if (pressed.has(ACTIONS.LEFT)) {
+        this.ui.setupFocus = (this.ui.setupFocus + total - 1) % total;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.RIGHT)) {
+        this.ui.setupFocus = (this.ui.setupFocus + 1) % total;
+        this.sfx.play('move');
       } else if (pressed.has(ACTIONS.UP)) {
-        this.ui.setupFocus = this.ui.setupFocus - 2 >= 0 ? this.ui.setupFocus - 2 : Math.max(0, count - 1);
+        this.ui.setupFocus = (this.ui.setupFocus - cols + total) % total;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.DOWN)) {
-        this.ui.setupFocus = this.ui.setupFocus + 2 < count ? this.ui.setupFocus + 2 : this.ui.setupFocus % 2;
+        this.ui.setupFocus = (this.ui.setupFocus + cols) % total;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.CONFIRM)) {
+        this._toggleFamilySeat(this.ui.setupFocus);
+      } else if (pressed.has(ACTIONS.HISTORY)) {
         this._openVirtualKeyboard(this.ui.setupFocus);
       } else if (pressed.has(ACTIONS.ACTION_X)) {
-        this._togglePlayerBot(this.ui.setupFocus);
+        this._toggleFamilyBot(this.ui.setupFocus);
       }
     } else {
-      const maxRows = 3;
+      const maxRows = 7;
       if (pressed.has(ACTIONS.UP)) {
         this.ui.setupFocus = (this.ui.setupFocus + maxRows - 1) % maxRows;
         this.sfx.play('move');
@@ -4111,14 +4689,14 @@ class ResistanceApp {
         this.ui.setupFocus = (this.ui.setupFocus + 1) % maxRows;
         this.sfx.play('move');
       } else if (pressed.has(ACTIONS.LEFT)) {
-        this._activateSetupRow(-1);
+        this._activateSetupRow(-1, false);
       } else if (pressed.has(ACTIONS.RIGHT) || pressed.has(ACTIONS.CONFIRM)) {
-        this._activateSetupRow(1);
+        this._activateSetupRow(1, pressed.has(ACTIONS.CONFIRM));
       }
     }
   }
 
-  _activateSetupRow(dir) {
+  _activateSetupRow(dir, isConfirm) {
     const cfg = this.engine.state.config;
     if (this.ui.setupTab === 0) {
       if (this.ui.setupFocus === 0) {
@@ -4137,36 +4715,59 @@ class ResistanceApp {
     } else if (this.ui.setupTab === 2) {
       if (this.ui.setupFocus === 0) {
         this.engine.updateConfig({
-          voteMode: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? VOTE_MODES.SECRET_PASS : VOTE_MODES.ROOM_QUICK,
+          revealMode: cfg.revealMode === REVEAL_MODES.DIGITAL_PASS ? REVEAL_MODES.TABLE_EYES_CLOSED : REVEAL_MODES.DIGITAL_PASS,
         });
       } else if (this.ui.setupFocus === 1) {
+        this._cycleControlMode(dir);
+      } else if (this.ui.setupFocus === 2) {
+        this.engine.updateConfig({
+          voteMode: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? VOTE_MODES.SECRET_PASS : VOTE_MODES.ROOM_QUICK,
+        });
+      } else if (this.ui.setupFocus === 3) {
         const idx = TIMER_CHOICES.indexOf(cfg.discussionSeconds);
         const nextIdx = (idx + (dir < 0 ? TIMER_CHOICES.length - 1 : 1)) % TIMER_CHOICES.length;
         this.engine.updateConfig({ discussionSeconds: TIMER_CHOICES[nextIdx] });
-      } else if (this.ui.setupFocus === 2) {
+      } else if (this.ui.setupFocus === 4) {
         this.engine.updateConfig({ mediatorMode: !cfg.mediatorMode });
+      } else if (this.ui.setupFocus === 5) {
+        if (isConfirm) {
+          this.engine.updateConfig({ rumbleEnabled: !cfg.rumbleEnabled });
+          this._syncAudioFromConfig();
+          this.sfx.vibrate(40);
+        } else {
+          this._cycleVolume(dir);
+        }
+      } else if (this.ui.setupFocus === 6) {
+        this.engine.updateConfig({ graphicsQuality: cfg.graphicsQuality === 'HIGH' ? 'PERFORMANCE' : 'HIGH' });
       }
     }
     this._persistPreferences();
     this.sfx.play('confirm');
   }
 
-  _togglePlayerBot(idx) {
-    const player = this.engine.state.players[idx];
-    if (!player) return;
-    this.engine.setPlayer(idx, { isBot: !player.isBot });
+  _toggleFamilySeat(famIdx) {
+    if (this.engine.toggleFamilyMember(famIdx)) {
+      this._persistPreferences();
+      this.sfx.play('confirm');
+    } else {
+      this.sfx.play('back');
+    }
+  }
+
+  _toggleFamilyBot(famIdx) {
+    this.engine.toggleFamilyBot(famIdx);
     this._persistPreferences();
     this.sfx.play('confirm');
   }
 
-  _openVirtualKeyboard(idx) {
-    const player = this.engine.state.players[idx];
-    if (!player) return;
+  _openVirtualKeyboard(famIdx) {
+    const member = this.engine.getFamilyPool()[famIdx];
+    if (!member) return;
     this.ui.keyboard = {
       open: true,
-      playerIndex: idx,
-      targetName: `Assento #${idx + 1}`,
-      value: player.name,
+      familyIndex: famIdx,
+      targetName: member.name,
+      value: member.name,
       row: 0,
       col: 0,
     };
@@ -4221,7 +4822,7 @@ class ResistanceApp {
   }
 
   _commitVirtualKeyboard() {
-    this.engine.setPlayer(this.ui.keyboard.playerIndex, { name: this.ui.keyboard.value });
+    this.engine.renameFamilyMember(this.ui.keyboard.familyIndex, this.ui.keyboard.value);
     this.ui.keyboard.open = false;
     this._persistPreferences();
     this.sfx.play('confirm');
@@ -4231,6 +4832,13 @@ class ResistanceApp {
     this._persistPreferences();
     this.engine.startMatch();
     this.sfx.play('confirm');
+  }
+
+  _advanceNightNarration() {
+    if (this.engine.advanceNightNarration()) {
+      this.sfx.play('confirm');
+      this.sfx.vibrate(25);
+    }
   }
 
   _openRevealCardNow() {
@@ -4250,6 +4858,13 @@ class ResistanceApp {
   }
 
   _updateRoleReveal(step, inState) {
+    if (this.engine.state.nightNarration && this.engine.state.nightNarration.active) {
+      if (inState.pressed.has(ACTIONS.ADVANCE) || inState.pressed.has(ACTIONS.CONFIRM)) {
+        this._advanceNightNarration();
+      }
+      return;
+    }
+
     if (!this.engine.state.revealCardOpen) {
       if (inState.confirmHoldSeconds >= 0.8) {
         this._openRevealCardNow();
@@ -4291,6 +4906,11 @@ class ResistanceApp {
 
   _toggleProposalCard(idx) {
     if (this.engine.toggleTeamMember(idx)) {
+      const rects = computePlayerGridLayout(this.engine.state.players.length);
+      const r = rects[idx];
+      if (r && this.engine.state.config.graphicsQuality !== 'PERFORMANCE') {
+        this.animator.spawnPulseRing(r.x + r.w / 2, r.y + r.h / 2, THEME.COLORS.resistance, 90, 0.36);
+      }
       this.sfx.play('confirm');
     } else {
       this.sfx.play('back');
@@ -4324,6 +4944,11 @@ class ResistanceApp {
       this.ui.timer.paused = !this.ui.timer.paused;
       this.sfx.play('move');
     }
+    if (pressed.has(ACTIONS.NEXT_TAB) && this.ui.timer.enabled) {
+      this.ui.timer.remaining = this.engine.state.config.discussionSeconds;
+      this.ui.timer.paused = false;
+      this.sfx.play('move');
+    }
 
     this._moveGridFocus(pressed, this.engine.state.players.length);
 
@@ -4351,16 +4976,27 @@ class ResistanceApp {
 
   _handleSecretVoteTap(approve) {
     if (this.ui.secretVoteChoice === approve) {
-      this.engine.submitSecretVote(approve);
-      this.ui.secretVoteChoice = null;
-      this.sfx.play('curtain_closed');
+      this._submitSecretBallotWithFeedback(approve);
     } else {
       this.ui.secretVoteChoice = approve;
       this.sfx.play('move');
     }
   }
 
-  _updateTeamVote(step, pressed) {
+  _submitSecretBallotWithFeedback(approve) {
+    this.engine.submitSecretVote(approve);
+    this.ui.secretVoteChoice = null;
+    if (this.engine.state.voteBannerActive && this.engine.state.lastVoteResult) {
+      const ok = this.engine.state.lastVoteResult.approved;
+      this.sfx.play(ok ? 'success' : 'sabotage');
+      if (!ok) this.animator.triggerShake(8, 0.25);
+    } else {
+      this.sfx.play('curtain_closed');
+    }
+  }
+
+  _updateTeamVote(step, inState) {
+    const pressed = inState.pressed;
     if (this.engine.state.voteBannerActive) {
       if (pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
         this._finishVoteBanner();
@@ -4376,28 +5012,53 @@ class ResistanceApp {
           this.ui.voteCountdownLastBeep = ceil;
           this.sfx.play('countdown');
         }
-        if (this.ui.voteCountdown === 0 || pressed.has(ACTIONS.CONFIRM)) {
+        if (this.ui.voteCountdown === 0 || pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
           this.ui.voteCountdown = 0;
           this.sfx.play('countdown_go');
         }
         return;
       }
 
-      // If all players are Bots, auto-submit quick votes smoothly
       if (this.engine.state.players.every((p) => p.isBot)) {
         this.ui.botActionTimer -= step;
         if (this.ui.botActionTimer <= 0) this._confirmQuickVotes();
         return;
       }
 
-      this._moveGridFocus(pressed, this.engine.state.players.length);
-      if (pressed.has(ACTIONS.CONFIRM)) {
-        const p = this.engine.state.players[this.ui.boardFocus];
-        if (p && !p.isBot) {
-          this.engine.toggleQuickVote(p.id);
-          this.sfx.play('move');
+      // Multi-Controller / Pairs direct simultaneous voting via connected pads (A = Approve, B = Reject)
+      const cMode = this.engine.state.config.controlMode;
+      const perPad = inState.perPadPressed || [];
+      if (cMode !== CONTROL_MODES.SINGLE_CONTROLLER && perPad.length > 1) {
+        perPad.forEach((padEdge, padIdx) => {
+          if (!padEdge) return;
+          const seats = cMode === CONTROL_MODES.PAIRS_CONTROLLER
+            ? [padIdx * 2, padIdx * 2 + 1]
+            : [padIdx];
+          if (padEdge.has(ACTIONS.CONFIRM)) {
+            seats.forEach((id) => {
+              const p = this.engine.state.players[id];
+              if (p && !p.isBot) this.engine.setQuickVote(id, true);
+            });
+            this.sfx.play('move');
+          } else if (padEdge.has(ACTIONS.BACK)) {
+            seats.forEach((id) => {
+              const p = this.engine.state.players[id];
+              if (p && !p.isBot) this.engine.setQuickVote(id, false);
+            });
+            this.sfx.play('move');
+          }
+        });
+      } else {
+        this._moveGridFocus(pressed, this.engine.state.players.length);
+        if (pressed.has(ACTIONS.CONFIRM)) {
+          const p = this.engine.state.players[this.ui.boardFocus];
+          if (p && !p.isBot) {
+            this.engine.toggleQuickVote(p.id);
+            this.sfx.play('move');
+          }
         }
       }
+
       if (pressed.has(ACTIONS.ADVANCE)) {
         this._confirmQuickVotes();
       }
@@ -4410,7 +5071,7 @@ class ResistanceApp {
     if (voter.isBot) {
       this.ui.botActionTimer -= step;
       if (this.ui.botActionTimer <= 0) {
-        this.engine.submitSecretVote(this.botAI.voteTeam(voter, this.engine.state));
+        this._submitSecretBallotWithFeedback(this.botAI.voteTeam(voter, this.engine.state));
         this.ui.botActionTimer = 0.25;
       }
       return;
@@ -4422,9 +5083,7 @@ class ResistanceApp {
       this.ui.secretVoteChoice = false;
       this.sfx.play('move');
     } else if (pressed.has(ACTIONS.CONFIRM) && this.ui.secretVoteChoice !== null) {
-      this.engine.submitSecretVote(this.ui.secretVoteChoice);
-      this.ui.secretVoteChoice = null;
-      this.sfx.play('curtain_closed');
+      this._submitSecretBallotWithFeedback(this.ui.secretVoteChoice);
     }
   }
 
@@ -4450,7 +5109,6 @@ class ResistanceApp {
         this.input.resetConfirmHold();
         this.sfx.play('curtain_closed');
       } else {
-        // Keep identical neutral sound to prevent audible leak!
         this.sfx.play('move');
       }
     }
@@ -4500,7 +5158,6 @@ class ResistanceApp {
           this.input.resetConfirmHold();
           this.sfx.play('curtain_closed');
         } else {
-          // Neutral sound on Resistance block to guarantee anti-leak parity
           this.sfx.play('move');
         }
       }
@@ -4526,9 +5183,11 @@ class ResistanceApp {
         if (nextCard === MISSION_CARDS.SABOTAGE) {
           this.sfx.play('sabotage');
           this.animator.triggerShake(12, 0.3);
+          this.animator.spawnPulseRing(THEME.WIDTH / 2, 370, THEME.COLORS.spy, 220, 0.5);
           this.sfx.vibrate(90);
         } else {
           this.sfx.play('success');
+          this.animator.spawnPulseRing(THEME.WIDTH / 2, 370, THEME.COLORS.resistance, 190, 0.45);
         }
       }
       return;
@@ -4603,21 +5262,21 @@ class ResistanceApp {
 
   render(ctx) {
     this._hitBoxes = [];
-    const docked = Boolean(this.platform.isDocked && this.platform.isDocked());
+    const state = this.engine.state;
+    const highQuality = state.config.graphicsQuality !== 'PERFORMANCE';
     const shake = this.animator.getShakeOffset();
 
     ctx.save();
     ctx.translate(shake.x, shake.y);
-    drawBackground(ctx, this.animator, docked);
+    drawBackground(ctx, this.animator, highQuality);
 
-    const state = this.engine.state;
     this.ui.requiredTeamSize = this.engine.getCurrentMissionConfig().teamSize;
     this.ui.currentSecretVoter = this.engine.getCurrentSecretVoter();
 
     if (state.phase === STATES.TITLE) {
       renderTitleScreen(ctx, this.ui, this.sprites, this.animator, this._hitBoxes);
     } else if (state.phase === STATES.SETUP) {
-      renderSetupScreen(ctx, state, this.ui, this.sprites, this._hitBoxes);
+      renderSetupScreen(ctx, state, this.engine, this.ui, this.sprites, this._hitBoxes);
     } else if (state.phase === STATES.ROLE_REVEAL) {
       renderRoleRevealScreen(
         ctx,
@@ -4651,7 +5310,7 @@ class ResistanceApp {
     } else if (this.overlay === 'RULES') {
       this._hitBoxes.length = 0;
       this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
-      renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx.muted, this._hitBoxes);
+      renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx, this._hitBoxes);
     }
 
     if (this._fadeAlpha > 0) {

@@ -84,12 +84,26 @@ const SOUND_RECIPES = {
 export class SoundFX {
   constructor() {
     this.muted = false;
+    this.volume = 0.8;
+    this.rumbleEnabled = true;
     this._ctx = null;
     this._buffers = new Map();
   }
 
   setMuted(flag) {
     this.muted = Boolean(flag);
+  }
+
+  setVolume(val) {
+    const v = Number(val);
+    if (!Number.isNaN(v)) {
+      this.volume = Math.max(0, Math.min(1, v));
+      this.muted = this.volume === 0;
+    }
+  }
+
+  setRumble(flag) {
+    this.rumbleEnabled = Boolean(flag);
   }
 
   unlock() {
@@ -123,14 +137,14 @@ export class SoundFX {
   }
 
   play(name) {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0) return;
     if (!this._ctx) this.unlock();
     const buffer = this._getBuffer(name);
     if (!buffer || !this._ctx) return;
     try {
       const src = this._ctx.createBufferSource();
       const gain = this._ctx.createGain();
-      gain.gain.value = 0.8;
+      gain.gain.value = this.volume;
       src.buffer = buffer;
       src.connect(gain);
       gain.connect(this._ctx.destination);
@@ -141,6 +155,7 @@ export class SoundFX {
   }
 
   vibrate(ms = 40) {
+    if (!this.rumbleEnabled) return;
     try {
       const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
       for (const pad of pads || []) {

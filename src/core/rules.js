@@ -1,3 +1,24 @@
+export const FAMILY_ROSTER = Object.freeze([
+  'Thiago',
+  'Bruna 1',
+  'Bruna 2',
+  'Yasmin',
+  'Caio',
+  'Jennifer',
+  'Letícia',
+  'Mateus',
+  'João',
+  'Fernanda',
+  'Lara',
+  'Israel',
+  'Juliane',
+  'Louro',
+  'Nana',
+  'Igor',
+  'Luana',
+  'Luan',
+]);
+
 export const FACTIONS = Object.freeze({
   RESISTANCE: 'RESISTANCE',
   SPY: 'SPY',
@@ -31,7 +52,7 @@ export const ROLE_META = Object.freeze({
   }),
   [ROLES.SPY]: Object.freeze({
     id: ROLES.SPY,
-    name: 'Espião Infiltrado',
+    name: 'Espião',
     shortName: 'Espião',
     faction: FACTIONS.SPY,
     color: '#EF4444',
@@ -76,8 +97,8 @@ export const ROLE_META = Object.freeze({
   }),
   [ROLES.DEEP_COVER]: Object.freeze({
     id: ROLES.DEEP_COVER,
-    name: 'Espião Oculto',
-    shortName: 'Esp. Oculto',
+    name: 'Espião Infiltrado',
+    shortName: 'Infiltrado',
     faction: FACTIONS.SPY,
     color: '#F97316',
     spriteKey: 'deep_cover',
@@ -93,6 +114,67 @@ export const ROLE_META = Object.freeze({
     summary: 'Você não conhece os outros espiões (e eles não conhecem você), mas o Comandante sabe quem você é.',
   }),
 });
+
+export function buildNightNarrationSteps(mode, rawOptions = DEFAULT_COMPLETE_ROLES) {
+  const opts = { ...DEFAULT_COMPLETE_ROLES, ...(rawOptions || {}) };
+  const steps = [
+    {
+      id: 'close_eyes',
+      badge: 'PASSO 1 • TODOS',
+      title: 'TODOS FECHEM OS OLHOS',
+      script: 'Coloquem a mão fechada em punho na frente do corpo e mantenham os olhos bem fechados.',
+      accent: '#FACC15',
+      spriteKey: 'skull_alert',
+    },
+    {
+      id: 'spies_wake',
+      badge: 'PASSO 2 • ESPIÕES',
+      title: opts.blindSpy ? 'ESPIÕES (EXCETO CEGO), ABRAM OS OLHOS' : 'ESPIÕES, ABRAM OS OLHOS',
+      script: 'Olhem ao redor em silêncio e memorizem quem são seus aliados espiões. Depois fechem os olhos.',
+      accent: '#EF4444',
+      spriteKey: 'spy_mask',
+    },
+  ];
+
+  if (mode === MODES.COMPLETE) {
+    steps.push({
+      id: 'commander_wake',
+      badge: 'PASSO 3 • COMANDANTE',
+      title: 'ESPIÕES LEVANTEM O POLEGAR — COMANDANTE ABRA OS OLHOS',
+      script: opts.deepCover
+        ? 'Espiões (exceto o Espião Infiltrado) levantem o polegar. Comandante, memorize os Espiões e feche os olhos.'
+        : 'Todos os Espiões levantem o polegar. Comandante, abra os olhos, memorize os Espiões e depois feche os olhos.',
+      accent: '#38BDF8',
+      spriteKey: 'commander_star',
+    });
+
+    if (opts.bodyguard) {
+      steps.push({
+        id: 'bodyguard_wake',
+        badge: 'PASSO 4 • GUARDA-COSTAS',
+        title: opts.falseCommander
+          ? 'GUARDA-COSTAS, ABRA OS OLHOS (COMANDANTE + FALSO COMANDANTE)'
+          : 'GUARDA-COSTAS, ABRA OS OLHOS E VEJA O COMANDANTE',
+        script: opts.falseCommander
+          ? 'Comandante e Falso Comandante levantem o polegar. Guarda-Costas ("Salva-vidas"), veja os 2 candidatos — um é real e o outro é falso!'
+          : 'Comandante levante o polegar. Guarda-Costas ("Salva-vidas"), reconheça o Comandante e depois feche os olhos.',
+        accent: '#14B8A6',
+        spriteKey: 'bodyguard_shield',
+      });
+    }
+  }
+
+  steps.push({
+    id: 'everyone_wake',
+    badge: 'FINAL • MESA LIBERADA',
+    title: 'TODOS ABAIXEM OS POLEGARES E ABRAM OS OLHOS!',
+    script: 'Todos já sabem suas identidades. A missão vai começar — que vença quem blefar melhor!',
+    accent: '#22C55E',
+    spriteKey: 'resistance_shield',
+  });
+
+  return steps;
+}
 
 export const MISSION_TABLE = Object.freeze({
   5: Object.freeze({ resistance: 3, spies: 2, missions: [2, 3, 2, 3, 3], failsRequired: [1, 1, 1, 1, 1] }),

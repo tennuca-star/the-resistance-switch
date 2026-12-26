@@ -1,4 +1,4 @@
-import { THEME, font } from './theme.js';
+import { THEME, font, displayFont } from './theme.js';
 import { FACTIONS, MISSION_TABLE, ROLE_META } from '../core/rules.js';
 
 export const VIRTUAL_KB_ROWS = Object.freeze([
@@ -8,6 +8,8 @@ export const VIRTUAL_KB_ROWS = Object.freeze([
   ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
   ['ESPAÇO', 'APAGAR', 'LIMPAR', 'OK'],
 ]);
+
+export const HUD_HEADER_BOTTOM = 148;
 
 export function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = null, lineWidth = 2) {
   const radius = Math.min(r, w / 2, h / 2);
@@ -33,52 +35,51 @@ export function drawRoundedRect(ctx, x, y, w, h, r = 12, fill = null, stroke = n
   }
 }
 
-export function drawBackground(ctx, animator, dockedPolish = false) {
-  ctx.fillStyle = THEME.COLORS.bg;
+export function drawBackground(ctx, animator, highQuality = true) {
+  // Rich midnight obsidian gradient (no generic wireframe grid)
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, THEME.HEIGHT);
+  bgGrad.addColorStop(0, '#070B14');
+  bgGrad.addColorStop(0.55, '#05070D');
+  bgGrad.addColorStop(1, '#090D18');
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
 
-  // Subtle tactical grid
   ctx.save();
-  ctx.strokeStyle = THEME.COLORS.bgGrid;
-  ctx.lineWidth = 1;
-  for (let x = 0; x <= THEME.WIDTH; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, THEME.HEIGHT);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= THEME.HEIGHT; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(THEME.WIDTH, y);
-    ctx.stroke();
-  }
-
-  // Subtle dual-faction top corner glows
-  const gLeft = ctx.createRadialGradient(140, 80, 10, 140, 80, 320);
-  gLeft.addColorStop(0, 'rgba(14, 165, 233, 0.14)');
+  // Subtle stage atmospheric lighting (Resistance Cyan Left / Spy Crimson Right)
+  const gLeft = ctx.createRadialGradient(160, 110, 20, 160, 110, 420);
+  gLeft.addColorStop(0, 'rgba(14, 165, 233, 0.13)');
   gLeft.addColorStop(1, 'rgba(14, 165, 233, 0)');
   ctx.fillStyle = gLeft;
-  ctx.fillRect(0, 0, 500, 360);
+  ctx.fillRect(0, 0, 620, 480);
 
-  const gRight = ctx.createRadialGradient(1140, 80, 10, 1140, 80, 320);
-  gRight.addColorStop(0, 'rgba(239, 68, 68, 0.14)');
+  const gRight = ctx.createRadialGradient(1120, 110, 20, 1120, 110, 420);
+  gRight.addColorStop(0, 'rgba(239, 68, 68, 0.13)');
   gRight.addColorStop(1, 'rgba(239, 68, 68, 0)');
   ctx.fillStyle = gRight;
-  ctx.fillRect(780, 0, 500, 360);
+  ctx.fillRect(660, 0, 620, 480);
 
-  if (dockedPolish && animator && animator.ambientDots) {
-    for (const dot of animator.ambientDots) {
-      ctx.fillStyle = dot.color;
-      ctx.beginPath();
-      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-      ctx.fill();
+  // Diagonal espionage spotlight band (very subtle depth)
+  if (highQuality) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.014)';
+    ctx.beginPath();
+    ctx.moveTo(460, 0);
+    ctx.lineTo(840, 0);
+    ctx.lineTo(620, THEME.HEIGHT);
+    ctx.lineTo(240, THEME.HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+
+    if (animator && animator.ambientDots) {
+      for (const dot of animator.ambientDots) {
+        ctx.fillStyle = dot.color;
+        ctx.beginPath();
+        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
   ctx.restore();
 }
-
-export const HUD_HEADER_BOTTOM = 148;
 
 export function computePlayerGridLayout(playerCount) {
   const safe = THEME.SAFE;
@@ -121,31 +122,39 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const safe = THEME.SAFE;
   const y = safe.top;
   const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
-  drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
+
+  const headerGrad = ctx.createLinearGradient(0, y, 0, y + h);
+  headerGrad.addColorStop(0, '#101828');
+  headerGrad.addColorStop(1, '#0A0F1A');
+  drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, headerGrad, THEME.COLORS.cardBorder, 2);
+
+  // Subtle top highlight rim
+  ctx.fillStyle = THEME.COLORS.cardRim;
+  ctx.fillRect(safe.left + 16, y + 1, safe.width - 32, 1.5);
 
   // Left score: Resistance
   drawRoundedRect(ctx, safe.left + 16, y + 12, 214, 54, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = font(13, '700');
+  ctx.font = displayFont(14, '800');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('RESISTÊNCIA', safe.left + 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '800');
+  ctx.font = displayFont(32, '900');
   ctx.textAlign = 'right';
-  ctx.fillText(String(gameState.resistanceScore), safe.left + 214, y + 40);
+  ctx.fillText(String(gameState.resistanceScore), safe.left + 212, y + 40);
 
   // Right score: Spies
   const rightBoxX = safe.right - 230;
   drawRoundedRect(ctx, rightBoxX, y + 12, 214, 54, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
   ctx.fillStyle = '#FCA5A5';
-  ctx.font = font(13, '700');
+  ctx.font = displayFont(14, '800');
   ctx.textAlign = 'right';
   ctx.fillText('ESPIÕES', safe.right - 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '800');
+  ctx.font = displayFont(32, '900');
   ctx.textAlign = 'left';
-  ctx.fillText(String(gameState.spyScore), rightBoxX + 16, y + 40);
+  ctx.fillText(String(gameState.spyScore), rightBoxX + 18, y + 40);
 
   // Center 5 Mission Medallions
   const count = gameState.players.length || gameState.config.playerCount;
@@ -169,7 +178,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const pulse = isCurrent ? 1 + Math.sin((animator?.time || 0) * 5) * 0.06 : 1;
     const rad = 25 * pulse;
 
-    let fill = '#1E293B';
+    let fill = '#1A2436';
     let stroke = '#475569';
     if (res?.outcome === FACTIONS.RESISTANCE) {
       fill = THEME.COLORS.resistance;
@@ -191,13 +200,13 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.arc(mx, medY, rad, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.lineWidth = isCurrent ? 4 : 3;
+    ctx.lineWidth = isCurrent ? 3.5 : 2.5;
     ctx.strokeStyle = stroke;
     ctx.stroke();
     ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(21, '800');
+    ctx.font = displayFont(22, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(tableRow.missions[i]), mx, medY + 1);
@@ -237,9 +246,9 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
 
   const modeText = gameState.config.mode === 'COMPLETE' ? 'MODO COMPLETO' : 'MODO CLÁSSICO';
   ctx.fillStyle = '#94A3B8';
-  ctx.font = font(13, '700');
+  ctx.font = displayFont(14, '700');
   ctx.textAlign = 'center';
-  ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1}/5`, centerX, trackY);
+  ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1} DE 5`, centerX, trackY);
 
   if (timerState && timerState.enabled) {
     const secs = Math.max(0, Math.ceil(timerState.remaining));
@@ -250,7 +259,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const borderColor = timerState.paused ? '#64748B' : urgent ? '#EF4444' : '#38BDF8';
     drawRoundedRect(ctx, safe.right - 224, y + 76, 208, 28, 8, pillColor, borderColor, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(13, '800');
+    ctx.font = displayFont(14, '800');
     ctx.textAlign = 'center';
     const status = timerState.paused ? 'PAUSADO' : 'TEMPO';
     ctx.fillText(`${status}  ${mm}:${ss}`, safe.right - 120, y + 91);
@@ -262,62 +271,82 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
     focused = false,
     isLeader = false,
     selected = false,
-    voteState = null, // true = APPROVE, false = REJECT, null = none
+    voteState = null,
     revealRole = false,
     targetable = true,
     crosshair = false,
+    missionTrail = null, // Array(5) of null | 'RESISTANCE' | 'SPY'
+    highQuality = true,
   } = opts;
 
   ctx.save();
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
-  const scale = focused ? 1.04 : 1.0;
+  const scale = focused ? 1.035 : 1.0;
   ctx.translate(cx, cy);
   ctx.scale(scale, scale);
   ctx.translate(-cx, -cy);
 
-  if (!targetable) ctx.globalAlpha = 0.45;
+  if (!targetable) ctx.globalAlpha = 0.42;
 
-  let fill = focused ? THEME.COLORS.cardBgHover : THEME.COLORS.cardBg;
-  let stroke = focused ? THEME.COLORS.focus : selected ? THEME.COLORS.resistance : THEME.COLORS.cardBorder;
-  let lw = focused ? 4 : selected ? 3 : 2;
+  // Elevated layered card fill
+  const cardGrad = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
+  if (revealRole && player.role && ROLE_META[player.role]) {
+    cardGrad.addColorStop(0, player.faction === FACTIONS.SPY ? '#4A101B' : '#0E3556');
+    cardGrad.addColorStop(1, player.faction === FACTIONS.SPY ? '#29070E' : '#061B2E');
+  } else if (focused) {
+    cardGrad.addColorStop(0, '#1D2C46');
+    cardGrad.addColorStop(1, '#121B2E');
+  } else {
+    cardGrad.addColorStop(0, THEME.COLORS.cardBgTop);
+    cardGrad.addColorStop(1, THEME.COLORS.cardBg);
+  }
+
+  let stroke = focused ? THEME.COLORS.focus : selected ? THEME.COLORS.resistance : isLeader ? 'rgba(250, 204, 21, 0.55)' : THEME.COLORS.cardBorder;
+  let lw = focused ? 3.5 : selected ? 3 : isLeader ? 2.5 : 1.5;
 
   if (voteState === true) {
     stroke = focused ? THEME.COLORS.focus : THEME.COLORS.approve;
-    lw = focused ? 4 : 3;
+    lw = focused ? 3.5 : 2.5;
   } else if (voteState === false) {
     stroke = focused ? THEME.COLORS.focus : THEME.COLORS.reject;
-    lw = focused ? 4 : 3;
+    lw = focused ? 3.5 : 2.5;
+  }
+  if (revealRole && player.role && ROLE_META[player.role] && !focused) {
+    stroke = ROLE_META[player.role].color;
   }
 
-  if (revealRole && player.role && ROLE_META[player.role]) {
-    fill = player.faction === FACTIONS.SPY ? THEME.COLORS.spyDeep : THEME.COLORS.resistanceDeep;
-    if (!focused) stroke = ROLE_META[player.role].color;
-  }
-
-  if (focused) {
+  if (focused && highQuality) {
     ctx.shadowColor = THEME.COLORS.focusGlow;
     ctx.shadowBlur = 18;
   }
-  drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, fill, stroke, lw);
+  drawRoundedRect(ctx, rect.x, rect.y, rect.w, rect.h, 14, cardGrad, stroke, lw);
   ctx.shadowBlur = 0;
+
+  // Radiant golden top bar when this player is the Leader nominating
+  if (isLeader) {
+    drawRoundedRect(ctx, rect.x + 2, rect.y + 2, rect.w - 4, 6, 4, THEME.COLORS.focus, null, 0);
+  } else {
+    ctx.fillStyle = THEME.COLORS.cardRim;
+    ctx.fillRect(rect.x + 14, rect.y + 1, rect.w - 28, 1.5);
+  }
 
   // Avatar circle or Role sprite
   const avatarColor = THEME.AVATAR_COLORS[player.id % THEME.AVATAR_COLORS.length];
-  const avY = rect.y + 72;
+  const avY = rect.y + 66;
   if (revealRole && player.role && sprites) {
-    sprites.draw(ctx, ROLE_META[player.role].spriteKey, cx - 34, avY - 34, 68);
+    sprites.draw(ctx, ROLE_META[player.role].spriteKey, cx - 32, avY - 32, 64);
   } else {
     ctx.beginPath();
-    ctx.arc(cx, avY, 32, 0, Math.PI * 2);
+    ctx.arc(cx, avY, 29, 0, Math.PI * 2);
     ctx.fillStyle = avatarColor;
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.strokeStyle = isLeader ? THEME.COLORS.focus : 'rgba(255,255,255,0.22)';
     ctx.stroke();
 
     ctx.fillStyle = '#05070C';
-    ctx.font = font(28, '800');
+    ctx.font = displayFont(26, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const initial = (player.name || '?').trim().charAt(0).toUpperCase();
@@ -326,22 +355,22 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
 
   // Bot badge
   if (player.isBot) {
-    drawRoundedRect(ctx, rect.x + 10, rect.y + 10, 44, 22, 6, '#1E293B', '#64748B', 1.5);
+    drawRoundedRect(ctx, rect.x + 10, rect.y + 12, 42, 20, 6, '#1E293B', '#64748B', 1.5);
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = font(11, '800');
+    ctx.font = font(10, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('CPU', rect.x + 32, rect.y + 21);
+    ctx.fillText('CPU', rect.x + 31, rect.y + 22);
   }
 
-  // Leader Crown
+  // Leader Crown & "CONVOCA" badge
   if (isLeader) {
     if (sprites) {
-      sprites.draw(ctx, 'leader_crown', cx - 18, rect.y + 4, 36);
+      sprites.draw(ctx, 'leader_crown', cx - 16, rect.y + 8, 32);
     }
-    drawRoundedRect(ctx, cx - 38, rect.y + 34, 76, 18, 5, '#422006', THEME.COLORS.focus, 1.5);
+    drawRoundedRect(ctx, cx - 44, rect.y + 34, 88, 17, 5, '#422006', THEME.COLORS.focus, 1.5);
     ctx.fillStyle = THEME.COLORS.focus;
-    ctx.font = font(10, '800');
+    ctx.font = font(10, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('LÍDER', cx, rect.y + 43);
@@ -351,44 +380,74 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
   if (player.lastVote !== null && voteState === null && !revealRole) {
     const vColor = player.lastVote ? THEME.COLORS.approve : THEME.COLORS.reject;
     ctx.beginPath();
-    ctx.arc(rect.x + rect.w - 22, rect.y + 22, 13, 0, Math.PI * 2);
+    ctx.arc(rect.x + rect.w - 20, rect.y + 22, 12, 0, Math.PI * 2);
     ctx.fillStyle = vColor;
     ctx.fill();
     ctx.fillStyle = '#05070C';
-    ctx.font = font(14, '900');
+    ctx.font = font(13, '900');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(player.lastVote ? '✓' : '✕', rect.x + rect.w - 22, rect.y + 23);
+    ctx.fillText(player.lastVote ? '✓' : '✕', rect.x + rect.w - 20, rect.y + 23);
   }
 
-  // Player Name (large legible font)
+  // Player Name
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(22, '800');
+  ctx.font = displayFont(21, '800');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const displayName = (player.name || '').length > 12 ? `${player.name.slice(0, 11)}…` : player.name;
-  ctx.fillText(displayName, cx, rect.y + 130);
+  ctx.fillText(displayName, cx, rect.y + 116);
 
-  // Bottom tag (selected on mission / active vote / revealed role)
+  // Visual 5-Mission Participation Trail (M1..M5) — zero numbers/percentages, instant visual deduction!
+  if (Array.isArray(missionTrail) && !revealRole) {
+    const pillW = 24;
+    const pillGap = 5;
+    const totalW = 5 * pillW + 4 * pillGap;
+    const startX = cx - totalW / 2;
+    const trailY = rect.y + 135;
+
+    for (let m = 0; m < 5; m++) {
+      const outcome = missionTrail[m];
+      const px = startX + m * (pillW + pillGap);
+      let fill = '#0C1320';
+      let border = '#243247';
+      let txt = '#475569';
+      if (outcome === FACTIONS.RESISTANCE) {
+        fill = THEME.COLORS.resistance;
+        border = '#BAE6FD';
+        txt = '#05070C';
+      } else if (outcome === FACTIONS.SPY) {
+        fill = THEME.COLORS.spy;
+        border = '#FECACA';
+        txt = '#FFFFFF';
+      }
+      drawRoundedRect(ctx, px, trailY, pillW, 18, 5, fill, border, 1.2);
+      ctx.fillStyle = txt;
+      ctx.font = font(10, '900');
+      ctx.fillText(`M${m + 1}`, px + pillW / 2, trailY + 9.5);
+    }
+  }
+
+  // Bottom status tag (selected on mission / active vote / revealed role)
   if (revealRole && player.role && ROLE_META[player.role]) {
     const meta = ROLE_META[player.role];
-    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 42, rect.w - 24, 30, 8, 'rgba(5,7,12,0.7)', meta.color, 1.5);
+    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, 'rgba(5,7,12,0.75)', meta.color, 1.5);
     ctx.fillStyle = meta.color;
-    ctx.font = font(13, '800');
-    ctx.fillText(meta.shortName.toUpperCase(), cx, rect.y + rect.h - 27);
+    ctx.font = displayFont(13, '800');
+    ctx.fillText(meta.shortName.toUpperCase(), cx, rect.y + rect.h - 24);
   } else if (voteState !== null) {
     const bg = voteState ? '#14532D' : '#7F1D1D';
     const fg = voteState ? '#86EFAC' : '#FCA5A5';
     const label = voteState ? '✓ APROVAR' : '✕ REJEITAR';
-    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 42, rect.w - 24, 30, 8, bg, fg, 1.5);
+    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, bg, fg, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(13, '800');
-    ctx.fillText(label, cx, rect.y + rect.h - 27);
+    ctx.font = displayFont(13, '800');
+    ctx.fillText(label, cx, rect.y + rect.h - 24);
   } else if (selected) {
-    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 42, rect.w - 24, 30, 8, THEME.COLORS.resistance, '#BAE6FD', 1.5);
+    drawRoundedRect(ctx, rect.x + 12, rect.y + rect.h - 38, rect.w - 24, 28, 8, THEME.COLORS.resistance, '#BAE6FD', 1.5);
     ctx.fillStyle = '#05070C';
-    ctx.font = font(13, '900');
-    ctx.fillText('★ NA MISSÃO', cx, rect.y + rect.h - 27);
+    ctx.font = displayFont(13, '900');
+    ctx.fillText('★ NA MISSÃO', cx, rect.y + rect.h - 24);
   }
 
   // Assassination crosshair overlay
@@ -405,15 +464,21 @@ export function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
   const barH = 54;
-  drawRoundedRect(ctx, safe.left, barY, safe.width, barH, 14, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
+  const grad = ctx.createLinearGradient(0, barY, 0, barY + barH);
+  grad.addColorStop(0, '#101828');
+  grad.addColorStop(1, '#080C15');
+  drawRoundedRect(ctx, safe.left, barY, safe.width, barH, 14, grad, THEME.COLORS.cardBorder, 2);
 
-  let cursorX = safe.left + 22;
+  ctx.fillStyle = THEME.COLORS.cardRim;
+  ctx.fillRect(safe.left + 16, barY + 1, safe.width - 32, 1.5);
+
+  let cursorX = safe.left + 20;
   const cy = barY + barH / 2;
 
   ctx.textBaseline = 'middle';
   for (const item of hints) {
     const btnText = String(item.button || '');
-    const pillW = Math.max(30, btnText.length * 10 + 16);
+    const pillW = Math.max(30, btnText.length * 9.5 + 16);
     const pillColor = btnText === 'A'
       ? '#0EA5E9'
       : btnText === 'B'
@@ -422,22 +487,24 @@ export function drawControlBar(ctx, hints = []) {
           ? '#22C55E'
           : btnText === 'Y'
             ? '#FACC15'
-            : '#334155';
+            : btnText === 'X'
+              ? '#A855F7'
+              : '#1E293B';
 
-    drawRoundedRect(ctx, cursorX, cy - 14, pillW, 28, 14, pillColor, 'rgba(255,255,255,0.25)', 1.5);
-    ctx.fillStyle = btnText === 'Y' || btnText === '+' || btnText === 'A' ? '#05070C' : '#F9FAFB';
-    ctx.font = font(13, '900');
+    drawRoundedRect(ctx, cursorX, cy - 14, pillW, 28, 14, pillColor, 'rgba(255,255,255,0.28)', 1.5);
+    ctx.fillStyle = ['Y', '+', 'A'].includes(btnText) ? '#05070C' : '#F8FAFC';
+    ctx.font = displayFont(13, '900');
     ctx.textAlign = 'center';
-    ctx.fillText(btnText, cursorX + pillW / 2, cy + 1);
+    ctx.fillText(btnText, cursorX + pillW / 2, cy + 0.5);
 
     cursorX += pillW + 8;
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(15, '600');
+    ctx.font = font(14, '700');
     ctx.textAlign = 'left';
-    ctx.fillText(item.label, cursorX, cy + 1);
+    ctx.fillText(item.label, cursorX, cy + 0.5);
 
     const textW = ctx.measureText(item.label).width || item.label.length * 8;
-    cursorX += textW + 24;
+    cursorX += textW + 20;
   }
 }
 
@@ -462,7 +529,7 @@ export function drawHoldRing(ctx, cx, cy, radius, progress, label, color = THEME
   }
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '900');
+  ctx.font = displayFont(30, '900');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('A', cx, cy);
@@ -476,7 +543,6 @@ export function drawHoldRing(ctx, cx, cy, radius, progress, label, color = THEME
 }
 
 export function drawVirtualKeyboard(ctx, kbState) {
-  const safe = THEME.SAFE;
   ctx.save();
   ctx.fillStyle = THEME.COLORS.overlayBg;
   ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
@@ -489,15 +555,14 @@ export function drawVirtualKeyboard(ctx, kbState) {
   drawRoundedRect(ctx, px, py, panelW, panelH, 18, '#0F172A', THEME.COLORS.focus, 3);
 
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(16, '700');
+  ctx.font = displayFont(16, '800');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(`EDITAR NOME: ${kbState.targetName || ''}`, px + 30, py + 34);
 
-  // Text box
   drawRoundedRect(ctx, px + 30, py + 58, panelW - 60, 56, 12, '#05070C', THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(28, '800');
+  ctx.font = displayFont(28, '800');
   ctx.fillText(`${kbState.value || ''}_`, px + 48, py + 87);
 
   ctx.fillStyle = THEME.COLORS.textMuted;
@@ -505,7 +570,6 @@ export function drawVirtualKeyboard(ctx, kbState) {
   ctx.textAlign = 'right';
   ctx.fillText(`${(kbState.value || '').length}/14`, px + panelW - 44, py + 87);
 
-  // Keys grid
   const startY = py + 134;
   const rowH = 56;
   const gap = 8;
@@ -527,7 +591,7 @@ export function drawVirtualKeyboard(ctx, kbState) {
       const stroke = focused ? '#FEF08A' : isOk ? '#22C55E' : '#334155';
       drawRoundedRect(ctx, kx, ky, keyW, rowH, 10, fill, stroke, focused ? 3 : 1.5);
       ctx.fillStyle = focused ? '#05070C' : THEME.COLORS.textPrimary;
-      ctx.font = font(keyLabel.length > 2 ? 16 : 22, '800');
+      ctx.font = displayFont(keyLabel.length > 2 ? 15 : 22, '800');
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(keyLabel, kx + keyW / 2, ky + rowH / 2 + 1);

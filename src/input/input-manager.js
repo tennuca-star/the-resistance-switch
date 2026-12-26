@@ -58,6 +58,8 @@ const GAMEPAD_BUTTON_MAP = [
   [7, ACTIONS.NEXT_TAB],
   [8, ACTIONS.RULES_PAUSE],
   [9, ACTIONS.ADVANCE],
+  [10, ACTIONS.RULES_PAUSE],
+  [11, ACTIONS.RULES_PAUSE],
   [12, ACTIONS.UP],
   [13, ACTIONS.DOWN],
   [14, ACTIONS.LEFT],
@@ -72,6 +74,7 @@ export class InputManager {
   constructor() {
     this._keysDown = new Set();
     this._prevHeld = new Set();
+    this._prevPerPadHeld = new Map();
     this._repeatTimers = new Map();
     this._confirmHoldSeconds = 0;
     this._confirmHoldLockedUntilRelease = false;
@@ -94,6 +97,25 @@ export class InputManager {
     this._confirmHoldLockedUntilRelease = true;
   }
 
+  _collectPadActions(pad) {
+    const held = new Set();
+    if (!pad) return held;
+    const buttons = pad.buttons || [];
+    for (const [idx, action] of GAMEPAD_BUTTON_MAP) {
+      if (buttons[idx] && buttons[idx].pressed) {
+        held.add(action);
+      }
+    }
+    const axes = pad.axes || [];
+    const ax = Number(axes[0] || 0);
+    const ay = Number(axes[1] || 0);
+    if (ax < -STICK_DEADZONE) held.add(ACTIONS.LEFT);
+    if (ax > STICK_DEADZONE) held.add(ACTIONS.RIGHT);
+    if (ay < -STICK_DEADZONE) held.add(ACTIONS.UP);
+    if (ay > STICK_DEADZONE) held.add(ACTIONS.DOWN);
+    return held;
+  }
+
   _collectHeldActions(gamepads) {
     const held = new Set();
 
@@ -102,32 +124,33 @@ export class InputManager {
       if (action) held.add(action);
     }
 
+    const perPadHeld = [];
     if (Array.isArray(gamepads)) {
-      for (const pad of gamepads) {
-        if (!pad) continue;
-        const buttons = pad.buttons || [];
-        for (const [idx, action] of GAMEPAD_BUTTON_MAP) {
-          if (buttons[idx] && buttons[idx].pressed) {
-            held.add(action);
-          }
-        }
-        const axes = pad.axes || [];
-        const ax = Number(axes[0] || 0);
-        const ay = Number(axes[1] || 0);
-        if (ax < -STICK_DEADZONE) held.add(ACTIONS.LEFT);
-        if (ax > STICK_DEADZONE) held.add(ACTIONS.RIGHT);
-        if (ay < -STICK_DEADZONE) held.add(ACTIONS.UP);
-        if (ay > STICK_DEADZONE) held.add(ACTIONS.DOWN);
-      }
+      gamepads.forEach((pad, idx) => {
+        const padActions = this._collectPadActions(pad);
+        perPadHeld[idx] = padActions;
+        for (const a of padActions) held.add(a);
+      });
     }
 
-    return held;
+    return { held, perPadHeld };
   }
 
   update(dt, gamepads = []) {
     const clampedDt = Math.min(Math.max(dt || 0, 0), 0.5);
-    const held = this._collectHeldActions(gamepads);
+    const { held, perPadHeld } = this._collectHeldActions(gamepads);
     const pressed = new Set();
+    const perPadPressed = [];
+
+    perPadHeld.forEach((padSet, idx) => {
+      const prevSet = this._prevPerPadHeld.get(idx) || new Set();
+      const padEdge = new Set();
+      for (const a of padSet) {
+        if (!prevSet.has(a)) padEdge.add(a);
+      }
+      perPadPressed[idx] = padEdge;
+      this._prevPerPadHeld.set(idx, padSet);
+    });
 
     for (const action of held) {
       if (!this._prevHeld.has(action)) {
@@ -166,6 +189,7 @@ export class InputManager {
     return {
       pressed,
       held,
+      perPadPressed,
       confirmHoldSeconds: this._confirmHoldSeconds,
     };
   }
