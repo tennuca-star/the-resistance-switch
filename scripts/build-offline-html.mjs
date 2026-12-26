@@ -37,6 +37,7 @@ const MODULE_ORDER = [
   'src/render/screens/board-vote.js',
   'src/render/screens/mission-endgame.js',
   'src/render/screens/overlays.js',
+  'src/platform/diagnostics.js',
   'src/platform/updater.js',
   'src/app.js',
   'src/platform/browser-entry.js',

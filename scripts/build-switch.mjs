@@ -36,6 +36,7 @@ const MODULE_ORDER = [
   'src/render/screens/board-vote.js',
   'src/render/screens/mission-endgame.js',
   'src/render/screens/overlays.js',
+  'src/platform/diagnostics.js',
   'src/platform/updater.js',
   'src/app.js',
   'src/platform/switch-entry.js',
@@ -161,7 +162,7 @@ function loadModules(root = ROOT, moduleOrder = MODULE_ORDER) {
 /**
  * Garante romfs/nxjs.ini: copia o nxjs.ini da raiz para romfs/ (se existir)
  * e valida as seções reais. Falha se não houver nenhum dos dois ou se
- * faltar [v8] jit=auto / [renderer] mode=auto.
+ * faltar [v8] jit=off / [renderer] mode=cpu (modo seguro).
  */
 function ensureNxjsIni(root = ROOT) {
   const rootIni = path.join(root, 'nxjs.ini');
@@ -171,7 +172,7 @@ function ensureNxjsIni(root = ROOT) {
   if (!source) {
     throw new Error(
       'nxjs.ini não encontrado (nem na raiz, nem em romfs/). ' +
-      'Ele precisa ir dentro do .nro em romfs/nxjs.ini com [v8] jit=auto e [renderer] mode=auto.',
+      'Ele precisa ir dentro do .nro em romfs/nxjs.ini com [v8] jit=off e [renderer] mode=cpu (modo seguro).',
     );
   }
   fs.mkdirSync(romfsDir, { recursive: true });
@@ -181,9 +182,9 @@ function ensureNxjsIni(root = ROOT) {
   const content = fs.readFileSync(romfsIni, 'utf8');
   const required = [
     [/^\[v8\][ \t]*$/m, 'seção [v8]'],
-    [/^[ \t]*jit[ \t]*=[ \t]*auto[ \t]*$/m, 'jit=auto dentro de [v8]'],
+    [/^[ \t]*jit[ \t]*=[ \t]*off[ \t]*$/m, 'jit=off dentro de [v8] (modo seguro)'],
     [/^\[renderer\][ \t]*$/m, 'seção [renderer]'],
-    [/^[ \t]*mode[ \t]*=[ \t]*auto[ \t]*$/m, 'mode=auto dentro de [renderer]'],
+    [/^[ \t]*mode[ \t]*=[ \t]*cpu[ \t]*$/m, 'mode=cpu dentro de [renderer] (modo seguro)'],
   ];
   const missing = required.filter(([re]) => !re.test(content)).map(([, label]) => label);
   if (missing.length > 0) {

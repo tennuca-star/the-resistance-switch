@@ -14,24 +14,27 @@ import { resolveNextVersion, compareVersions } from '../scripts/bump-version.mjs
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readRoot = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-test('romfs/nxjs.ini existe com as seções reais [v8] jit=auto e [renderer] mode=auto', () => {
+test('romfs/nxjs.ini existe em modo seguro [v8] jit=off e [renderer] mode=cpu', () => {
   const ini = readRoot('romfs/nxjs.ini');
+  const rootIni = readRoot('nxjs.ini');
+  assert.match(rootIni, /^jit=off$/m);
+  assert.match(rootIni, /^mode=cpu$/m);
   assert.match(ini, /^\[v8\]$/m);
-  assert.match(ini, /^jit=auto$/m);
+  assert.match(ini, /^jit=off$/m);
   assert.match(ini, /^\[renderer\]$/m);
-  assert.match(ini, /^mode=auto$/m);
+  assert.match(ini, /^mode=cpu$/m);
 });
 
 test('ensureNxjsIni copia o nxjs.ini da raiz para romfs/ e falha se faltar', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nxjs-ini-'));
   try {
     assert.throws(() => buildSwitch.ensureNxjsIni(tmp), /nxjs\.ini não encontrado/);
-    fs.writeFileSync(path.join(tmp, 'nxjs.ini'), '[v8]\njit=auto\n\n[renderer]\nmode=auto\n');
+    fs.writeFileSync(path.join(tmp, 'nxjs.ini'), '[v8]\njit=off\n\n[renderer]\nmode=cpu\n');
     const dest = buildSwitch.ensureNxjsIni(tmp);
     assert.equal(dest, path.join(tmp, 'romfs', 'nxjs.ini'));
     assert.match(fs.readFileSync(dest, 'utf8'), /\[renderer\]/);
     // Incompleto também falha alto.
-    fs.writeFileSync(path.join(tmp, 'nxjs.ini'), '[v8]\njit=auto\n');
+    fs.writeFileSync(path.join(tmp, 'nxjs.ini'), '[v8]\njit=off\n');
     assert.throws(() => buildSwitch.ensureNxjsIni(tmp), /incompleto/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

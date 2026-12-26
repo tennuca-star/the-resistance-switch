@@ -5146,8 +5146,112 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
 }
 
 
+// === src/platform/diagnostics.js ===
+// Diagnóstico automático (v1.1.1): log de heartbeat no cartão SD para
+// descobrir por que o jogo congela/fecha no Switch real. Lógica pura e
+// testável; quem escreve no SD é o switch-entry. Nunca pode travar o jogo:
+// toda escrita é best-effort e limitada (máx. ~115 linhas por abertura).
+
+const DIAG_LOG_PATH = 'sdmc:/switch/the-resistance-diagnostico.log';
+const DIAG_HEARTBEAT_FAST_SECONDS = 60; // 1x/s no primeiro minuto
+const DIAG_HEARTBEAT_SLOW_INTERVAL = 10; // depois a cada 10s
+const DIAG_HEARTBEAT_MAX_SECONDS = 600; // até 10 minutos
+
+const ACTION_LABELS = Object.freeze({
+  UP: 'Cima',
+  DOWN: 'Baixo',
+  LEFT: 'Esquerda',
+  RIGHT: 'Direita',
+  CONFIRM: 'A',
+  BACK: 'B',
+  ACTION_X: 'X',
+  HISTORY: 'Y',
+  PREV_TAB: 'L',
+  NEXT_TAB: 'R',
+  ADVANCE: '+',
+  RULES_PAUSE: '-',
+});
+
+function diagActionLabel(action) {
+  if (!action) return 'nenhum';
+  return ACTION_LABELS[action] || String(action);
+}
+
+// Decide se um heartbeat deve ser gravado neste segundo (inteiro).
+function diagHeartbeatDue(elapsedSeconds, lastLoggedSecond) {
+  const sec = Math.floor(elapsedSeconds);
+  if (!Number.isFinite(sec) || sec < 0 || sec > DIAG_HEARTBEAT_MAX_SECONDS) return false;
+  if (sec === lastLoggedSecond) return false;
+  if (sec <= DIAG_HEARTBEAT_FAST_SECONDS) return true;
+  return sec % DIAG_HEARTBEAT_SLOW_INTERVAL === 0;
+}
+
+function formatDiagHeader({ version, docked, nroPath, screenWidth, screenHeight } = {}) {
+  return [
+    '[the-resistance] diagnostico automatico',
+    `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
+    `nro=${nroPath || 'desconhecido'}`,
+    'renderer=cpu jit=off (modo seguro v1.1.1)',
+    'colunas: t=segundos aberto | tela | frames desenhados | ultimo botao | controles | erros',
+  ].join('\n');
+}
+
+function formatDiagLine({ elapsedSeconds, phase, overlay, frames, lastButton, gamepads, errors, memory } = {}) {
+  const sec = Math.max(0, Math.floor(elapsedSeconds || 0));
+  const screen = overlay ? `${phase || '?'}+${overlay}` : (phase || '?');
+  let line = `t=${sec}s tela=${screen} frames=${frames || 0} botao=${diagActionLabel(lastButton)} controles=${gamepads || 0} erros=${errors || 0}`;
+  if (memory) line += ` memoria=${memory}`;
+  return line;
+}
+
+// Acumula linhas em memória e grava o arquivo inteiro a cada heartbeat
+// (poucos KB, 1x/s no máximo). Log novo a cada abertura: a primeira
+// escrita sobrescreve o arquivo anterior.
+class DiagnosticLog {
+  constructor({ write, header } = {}) {
+    this._write = typeof write === 'function' ? write : null;
+    this._lines = header ? [header] : [];
+    this._lastLoggedSecond = -1;
+    this._disabled = !this._write;
+  }
+
+  get lines() {
+    return this._lines.slice();
+  }
+
+  // Retorna true se gravou neste tick. Nunca lança.
+  tick(elapsedSeconds, info = {}) {
+    if (this._disabled) return false;
+    if (!diagHeartbeatDue(elapsedSeconds, this._lastLoggedSecond)) return false;
+    this._lastLoggedSecond = Math.floor(elapsedSeconds);
+    try {
+      this._lines.push(formatDiagLine({ elapsedSeconds, ...info }));
+      this._write(`${this._lines.join('\n')}\n`);
+      return true;
+    } catch {
+      // SD indisponível/cheio: desliga o log para não insistir a cada segundo.
+      this._disabled = true;
+      return false;
+    }
+  }
+
+  // Registra um erro fora do ritmo do heartbeat (limitado a poucas linhas).
+  note(text) {
+    if (this._disabled) return false;
+    try {
+      this._lines.push(`nota: ${String(text).slice(0, 200)}`);
+      this._write(`${this._lines.join('\n')}\n`);
+      return true;
+    } catch {
+      this._disabled = true;
+      return false;
+    }
+  }
+}
+
+
 // === src/platform/updater.js ===
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -5495,6 +5599,7 @@ async function downloadAndInstallUpdate({
 
 
 
+
 const TIMER_CHOICES = [0, 120, 180, 300];
 const VOLUME_STEPS = [0, 0.4, 0.7, 1.0];
 const CONTROL_ORDER = [
@@ -5520,6 +5625,10 @@ class ResistanceApp {
     this.sprites = new SpriteBank();
 
     this.overlay = null; // null | 'HISTORY' | 'RULES'
+    // Diagnóstico v1.1.1: tempo aberto, frames e último botão reconhecido.
+    this._diagElapsedSeconds = 0;
+    this._diagFrames = 0;
+    this._diagLastButton = null;
     this._hitBoxes = [];
     this._lastPhase = null;
     this._fadeAlpha = 0;
@@ -5619,7 +5728,18 @@ class ResistanceApp {
       // Ignore corrupt storage gracefully.
     }
     this._syncAudioFromConfig();
-    this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+    // Sprites adiados: decodificar imagens junto com o primeiro desenho
+    // pesado sufocava os primeiros segundos no Switch. O fallback vetorial
+    // cobre a tela inicial até os sprites chegarem.
+    const loadSprites = () => {
+      try {
+        this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+      } catch {
+        // Fallback vetorial continua ativo.
+      }
+    };
+    if (typeof setTimeout === 'function') setTimeout(loadSprites, 2500);
+    else loadSprites();
   }
 
   _refreshSavedMatchLabel() {
@@ -5680,6 +5800,7 @@ class ResistanceApp {
   }
 
   handlePointerTap(canvasX, canvasY) {
+    this._diagLastButton = 'TOQUE';
     this.sfx.unlock();
     for (let i = this._hitBoxes.length - 1; i >= 0; i--) {
       const hb = this._hitBoxes[i];
@@ -5779,12 +5900,16 @@ class ResistanceApp {
 
   update(dt, gamepads = []) {
     const step = Math.min(Math.max(dt || 0, 0), 0.05);
+    this._diagElapsedSeconds += Math.min(Math.max(dt || 0, 0), 1);
     this.animator.update(step);
     if (this._fadeAlpha > 0) this._fadeAlpha = Math.max(0, this._fadeAlpha - step * 1.8);
 
     this.ui.connectedGamepads = Array.isArray(gamepads) ? gamepads.filter(Boolean).length : 0;
 
     const inState = this.input.update(step, gamepads);
+    if (inState.pressed.size > 0) {
+      this._diagLastButton = inState.pressed.values().next().value;
+    }
     this.ui.confirmHoldSeconds = inState.confirmHoldSeconds;
     if (inState.pressed.size > 0) this.sfx.unlock();
 
@@ -6836,7 +6961,40 @@ class ResistanceApp {
     }
   }
 
+  // Estado para o log automático (switch-entry) e para o contador na tela.
+  getDiagnostics() {
+    return {
+      elapsedSeconds: this._diagElapsedSeconds,
+      phase: this.engine.state.phase,
+      overlay: this.overlay,
+      frames: this._diagFrames,
+      lastButton: this._diagLastButton,
+      gamepads: this.ui.connectedGamepads,
+    };
+  }
+
+  _drawDiagCounter(ctx) {
+    const sec = Math.floor(this._diagElapsedSeconds);
+    const label = `diag ${sec}s - botao: ${diagActionLabel(this._diagLastButton)}`;
+    ctx.save();
+    ctx.font = font(15, '700');
+    const w = Math.ceil(ctx.measureText(label).width) + 24;
+    const x = THEME.SAFE.left;
+    const y = THEME.SAFE.top;
+    ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
+    ctx.fillRect(x, y, w, 28);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 27);
+    ctx.fillStyle = '#FDE68A';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + 12, y + 15);
+    ctx.restore();
+  }
+
   render(ctx) {
+    this._diagFrames++;
     this._hitBoxes = [];
     const state = this.engine.state;
     const highQuality = state.config.graphicsQuality !== 'PERFORMANCE';
@@ -6899,6 +7057,11 @@ class ResistanceApp {
       });
     }
 
+    // Contador de diagnóstico: tela inicial e configurações (overlay RULES).
+    if (state.phase === STATES.TITLE || this.overlay === 'RULES') {
+      this._drawDiagCounter(ctx);
+    }
+
     if (this._fadeAlpha > 0) {
       ctx.fillStyle = `rgba(5, 7, 12, ${this._fadeAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
@@ -6910,6 +7073,8 @@ class ResistanceApp {
 
 
 // === src/platform/switch-entry.js ===
+
+
 
 
 const SAVE_PATH = 'sdmc:/switch/the-resistance-save.json';
@@ -7010,6 +7175,48 @@ const ctx = screen.getContext('2d');
 const app = new ResistanceApp({ platform });
 app.init();
 
+// Log automático de diagnóstico (pedido do dono): heartbeat no SD para
+// descobrir onde o jogo congela/fecha. Novo a cada abertura, best-effort.
+const diagLog = new DiagnosticLog({
+  write: (typeof Switch !== 'undefined' && Switch.writeFileSync)
+    ? (text) => Switch.writeFileSync(DIAG_LOG_PATH, text)
+    : null,
+  header: formatDiagHeader({
+    version: APP_VERSION,
+    docked: isDocked,
+    nroPath: platform.nroPath,
+    screenWidth: screen.width,
+    screenHeight: screen.height,
+  }),
+});
+let diagErrorCount = 0;
+function diagMemoryText() {
+  try {
+    if (typeof Switch !== 'undefined' && typeof Switch.memoryUsage === 'function') {
+      const m = Switch.memoryUsage();
+      if (m && typeof m === 'object') {
+        const parts = [];
+        for (const key of ['heapUsed', 'heapTotal', 'externalMemory', 'nativeHeapUsed']) {
+          if (typeof m[key] === 'number') parts.push(`${key}=${Math.round(m[key] / 1048576)}MiB`);
+        }
+        if (parts.length > 0) return parts.join(',');
+      }
+    }
+  } catch {
+    // Memória é opcional no log.
+  }
+  return null;
+}
+function diagTick() {
+  try {
+    const info = app.getDiagnostics();
+    diagLog.tick(info.elapsedSeconds, { ...info, errors: diagErrorCount, memory: diagMemoryText() });
+  } catch {
+    // Diagnóstico nunca pode derrubar o loop.
+  }
+}
+diagTick();
+
 if (typeof addEventListener === 'function') {
   addEventListener('touchstart', (e) => {
     try {
@@ -7034,6 +7241,8 @@ if (typeof addEventListener === 'function') {
 // ---------------------------------------------------------------------------
 let errorLogWritten = false;
 function logLoopErrorOnce(phase, err) {
+  diagErrorCount++;
+  try { diagLog.note(`erro em ${phase}: ${err && err.message ? err.message : err}`); } catch { /* best-effort */ }
   if (errorLogWritten) return;
   errorLogWritten = true;
   try {
@@ -7101,6 +7310,7 @@ function loop(now) {
     } catch (err) {
       logLoopErrorOnce('update', err);
     }
+    diagTick();
 
     if (!renderDisabled && now - lastRenderAt >= RENDER_INTERVAL_MS - 2) {
       lastRenderAt = now;

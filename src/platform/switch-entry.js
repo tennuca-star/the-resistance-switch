@@ -1,4 +1,6 @@
 import { ResistanceApp } from '../app.js';
+import { APP_VERSION } from './updater.js';
+import { DiagnosticLog, DIAG_LOG_PATH, formatDiagHeader } from './diagnostics.js';
 
 const SAVE_PATH = 'sdmc:/switch/the-resistance-save.json';
 const ERROR_LOG_PATH = 'sdmc:/switch/the-resistance-erro.log';
@@ -98,6 +100,48 @@ const ctx = screen.getContext('2d');
 const app = new ResistanceApp({ platform });
 app.init();
 
+// Log automático de diagnóstico (pedido do dono): heartbeat no SD para
+// descobrir onde o jogo congela/fecha. Novo a cada abertura, best-effort.
+const diagLog = new DiagnosticLog({
+  write: (typeof Switch !== 'undefined' && Switch.writeFileSync)
+    ? (text) => Switch.writeFileSync(DIAG_LOG_PATH, text)
+    : null,
+  header: formatDiagHeader({
+    version: APP_VERSION,
+    docked: isDocked,
+    nroPath: platform.nroPath,
+    screenWidth: screen.width,
+    screenHeight: screen.height,
+  }),
+});
+let diagErrorCount = 0;
+function diagMemoryText() {
+  try {
+    if (typeof Switch !== 'undefined' && typeof Switch.memoryUsage === 'function') {
+      const m = Switch.memoryUsage();
+      if (m && typeof m === 'object') {
+        const parts = [];
+        for (const key of ['heapUsed', 'heapTotal', 'externalMemory', 'nativeHeapUsed']) {
+          if (typeof m[key] === 'number') parts.push(`${key}=${Math.round(m[key] / 1048576)}MiB`);
+        }
+        if (parts.length > 0) return parts.join(',');
+      }
+    }
+  } catch {
+    // Memória é opcional no log.
+  }
+  return null;
+}
+function diagTick() {
+  try {
+    const info = app.getDiagnostics();
+    diagLog.tick(info.elapsedSeconds, { ...info, errors: diagErrorCount, memory: diagMemoryText() });
+  } catch {
+    // Diagnóstico nunca pode derrubar o loop.
+  }
+}
+diagTick();
+
 if (typeof addEventListener === 'function') {
   addEventListener('touchstart', (e) => {
     try {
@@ -122,6 +166,8 @@ if (typeof addEventListener === 'function') {
 // ---------------------------------------------------------------------------
 let errorLogWritten = false;
 function logLoopErrorOnce(phase, err) {
+  diagErrorCount++;
+  try { diagLog.note(`erro em ${phase}: ${err && err.message ? err.message : err}`); } catch { /* best-effort */ }
   if (errorLogWritten) return;
   errorLogWritten = true;
   try {
@@ -189,6 +235,7 @@ function loop(now) {
     } catch (err) {
       logLoopErrorOnce('update', err);
     }
+    diagTick();
 
     if (!renderDisabled && now - lastRenderAt >= RENDER_INTERVAL_MS - 2) {
       lastRenderAt = now;

@@ -12,7 +12,8 @@ import { InputManager, ACTIONS } from './input/input-manager.js';
 import { SoundFX } from './audio/sound-fx.js';
 import { Animator } from './render/animator.js';
 import { SpriteBank } from './render/sprites.js';
-import { THEME } from './render/theme.js';
+import { THEME, font } from './render/theme.js';
+import { diagActionLabel } from './platform/diagnostics.js';
 import { drawBackground, VIRTUAL_KB_ROWS, IP_KB_ROWS, drawVirtualKeyboard, computePlayerGridLayout } from './render/ui-components.js';
 import { renderTitleScreen, renderSetupScreen } from './render/screens/title-setup.js';
 import { renderRoleRevealScreen } from './render/screens/role-reveal.js';
@@ -55,6 +56,10 @@ export class ResistanceApp {
     this.sprites = new SpriteBank();
 
     this.overlay = null; // null | 'HISTORY' | 'RULES'
+    // Diagnóstico v1.1.1: tempo aberto, frames e último botão reconhecido.
+    this._diagElapsedSeconds = 0;
+    this._diagFrames = 0;
+    this._diagLastButton = null;
     this._hitBoxes = [];
     this._lastPhase = null;
     this._fadeAlpha = 0;
@@ -154,7 +159,18 @@ export class ResistanceApp {
       // Ignore corrupt storage gracefully.
     }
     this._syncAudioFromConfig();
-    this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+    // Sprites adiados: decodificar imagens junto com o primeiro desenho
+    // pesado sufocava os primeiros segundos no Switch. O fallback vetorial
+    // cobre a tela inicial até os sprites chegarem.
+    const loadSprites = () => {
+      try {
+        this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+      } catch {
+        // Fallback vetorial continua ativo.
+      }
+    };
+    if (typeof setTimeout === 'function') setTimeout(loadSprites, 2500);
+    else loadSprites();
   }
 
   _refreshSavedMatchLabel() {
@@ -215,6 +231,7 @@ export class ResistanceApp {
   }
 
   handlePointerTap(canvasX, canvasY) {
+    this._diagLastButton = 'TOQUE';
     this.sfx.unlock();
     for (let i = this._hitBoxes.length - 1; i >= 0; i--) {
       const hb = this._hitBoxes[i];
@@ -314,12 +331,16 @@ export class ResistanceApp {
 
   update(dt, gamepads = []) {
     const step = Math.min(Math.max(dt || 0, 0), 0.05);
+    this._diagElapsedSeconds += Math.min(Math.max(dt || 0, 0), 1);
     this.animator.update(step);
     if (this._fadeAlpha > 0) this._fadeAlpha = Math.max(0, this._fadeAlpha - step * 1.8);
 
     this.ui.connectedGamepads = Array.isArray(gamepads) ? gamepads.filter(Boolean).length : 0;
 
     const inState = this.input.update(step, gamepads);
+    if (inState.pressed.size > 0) {
+      this._diagLastButton = inState.pressed.values().next().value;
+    }
     this.ui.confirmHoldSeconds = inState.confirmHoldSeconds;
     if (inState.pressed.size > 0) this.sfx.unlock();
 
@@ -1371,7 +1392,40 @@ export class ResistanceApp {
     }
   }
 
+  // Estado para o log automático (switch-entry) e para o contador na tela.
+  getDiagnostics() {
+    return {
+      elapsedSeconds: this._diagElapsedSeconds,
+      phase: this.engine.state.phase,
+      overlay: this.overlay,
+      frames: this._diagFrames,
+      lastButton: this._diagLastButton,
+      gamepads: this.ui.connectedGamepads,
+    };
+  }
+
+  _drawDiagCounter(ctx) {
+    const sec = Math.floor(this._diagElapsedSeconds);
+    const label = `diag ${sec}s - botao: ${diagActionLabel(this._diagLastButton)}`;
+    ctx.save();
+    ctx.font = font(15, '700');
+    const w = Math.ceil(ctx.measureText(label).width) + 24;
+    const x = THEME.SAFE.left;
+    const y = THEME.SAFE.top;
+    ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
+    ctx.fillRect(x, y, w, 28);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 27);
+    ctx.fillStyle = '#FDE68A';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + 12, y + 15);
+    ctx.restore();
+  }
+
   render(ctx) {
+    this._diagFrames++;
     this._hitBoxes = [];
     const state = this.engine.state;
     const highQuality = state.config.graphicsQuality !== 'PERFORMANCE';
@@ -1432,6 +1486,11 @@ export class ResistanceApp {
         this.ui.keyboard.col = c;
         this._applyVirtualKey(key);
       });
+    }
+
+    // Contador de diagnóstico: tela inicial e configurações (overlay RULES).
+    if (state.phase === STATES.TITLE || this.overlay === 'RULES') {
+      this._drawDiagCounter(ctx);
     }
 
     if (this._fadeAlpha > 0) {

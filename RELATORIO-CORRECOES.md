@@ -152,3 +152,51 @@ com o Plano B.
 5. Da próxima versão em diante, nada de copiar na mão: dentro do jogo,
    **ATUALIZAÇÕES → Verificar Atualização no GitHub → Baixar e Instalar**.
    Tem atualização, atualiza; não tem, ele avisa e não mexe em nada.
+
+---
+
+## v1.1.1 — modo seguro + log automático (26/12/2026)
+
+### O que o teste real da v1.1.0 mostrou
+
+- Pelo atalho: o jogo ficou ~30% mais rápido, mas fechava limpo em ~7s,
+  sem responder ao controle e sem tela de erro do sistema.
+- Segurando R sobre o próprio jogo (portátil): deu para entrar nas
+  configurações, mas a tela congelou, os controles pararam de ser
+  reconhecidos e as animações sumiram. O menu de energia do sistema
+  abria normalmente — ou seja, não era o console inteiro travado.
+- A falta da tela de seleção de perfil é normal em homebrew e não é a causa.
+
+Hipótese: o caminho pesado do motor nx.js (JIT completo + desenho por GPU,
+com cache gráfico de até 512 MiB) satura/morre por dentro no aparelho e o
+processo sai limpo, sem erro do sistema.
+
+### O que mudou na v1.1.1
+
+1. **Modo seguro padrão**: desenho por CPU e motor sem JIT
+   (`romfs/nxjs.ini`: `mode=cpu`, `jit=off`). Trade-off: um pouco mais
+   lento por dentro, mas é jogo de tabuleiro a 30 fps — estabilidade primeiro.
+2. **Log automático** em `sdmc:/switch/the-resistance-diagnostico.log`:
+   novo a cada abertura, 1 linha por segundo no primeiro minuto e depois
+   a cada 10s até 10min — tempo aberto, tela, frames desenhados, último
+   botão, nº de controles, erros e memória (se o motor informar).
+3. **Contador na tela** (inicial e configurações): segundos aberto e
+   último botão reconhecido, ex.: `diag 12s - botao: Baixo`.
+4. **Sprites adiados** em 2,5s para não decodificar imagens junto com o
+   primeiro desenho; o desenho vetorial cobre o começo.
+
+Testes: 78/78. `.nro` v1.1.1: 57.125.782 bytes, SHA-256
+`f1db3fb38619c50d8ef6d5d2de6a7e663163a67ae641c13585e302e1d06a7e3e`.
+
+### Como testar a v1.1.1
+
+1. Instale por cima do arquivo atual em
+   `sdmc:/switch/the-resistance-switch.nro` (ou atualize pelo botão,
+   quando a Release v1.1.1 estiver publicada).
+2. No portátil, abra pelo atalho e observe o contador no canto superior
+   esquerdo: ele precisa passar de 60s e o botão mostrado precisa mudar
+   quando você apertar direcional/A/B. Entre nas configurações também.
+3. Repita abrindo segurando R sobre o jogo e compare.
+4. Se travar/fechar, anote o último número do contador e mande o conteúdo
+   de `sdmc:/switch/the-resistance-diagnostico.log` (e, se existirem,
+   `the-resistance-erro.log` e `nxjs-debug.log`).
