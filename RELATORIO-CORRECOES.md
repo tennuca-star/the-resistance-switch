@@ -352,3 +352,39 @@ HTML offline: 857.719 bytes.
 4. Se fechar/travar/`EMERGENCIA`: mande o
    `the-resistance-diagnostico.log` inteiro — agora ele mostra quanto
    cada GC liberou, que é a prova de onde a memória está presa.
+
+### Correção pelo log real da v1.1.2 (decisivo)
+
+O log completo do aparelho mudou o diagnóstico: boot limpo (arena
+110 MiB, heap JS 5-7 MiB), e **cada frame desenhado somava ~70 MiB ao
+arena nativo**, linear até 2.935 MiB em 40 frames/15,3s. O GC rodou 39
+vezes e **não devolveu o arena** (só `externalMemory` caía 35→0 MiB).
+Sem desenhar, a memória ficou plana (frames=9 parado entre 3,17-3,44s,
+arena estável, mesmo com sprites decodificando). Frame custava
+150-183ms desenhando só a TITLE (18 textos, 5 measureText, ~16 paths,
+14 fills, 13 strokes, 0 drawImage/offscreen/gradiente novo).
+
+Ou seja: heap_limit/GC sozinhos não resolvem — a defesa principal da
+v1.1.3 passou a ser **não desenhar à toa**:
+
+1. **Tela parada não redesenha**: animação ambiente (bob/dots) e o
+   contador de diagnóstico saíram da chave de frame. Só redesenha por
+   mudança real (foco, tela, sprites que chegaram) ou animação
+   transiente curta (partículas/anéis/shake/fade/virada/segurar).
+   Trade-off honesto: o fundo/título ficam parados entre interações e o
+   contador só atualiza quando algo redesenha (o log continua gravando).
+2. **Fonte sem fallback inexistente**: no Switch a fonte de display é só
+   `sans-serif` do sistema ("Bahnschrift" não existe no console e o
+   fallback por fillText é suspeito); preview web mantém Bahnschrift.
+3. **Sem measureText repetido**: largura da barra de controles em cache
+   e contador com largura fixa.
+
+`.nro` v1.1.3 final: 57.148.294 bytes, SHA-256
+`c196905f820064c733ad11788c68e8c0b38db8489a07c9664b48b45bd66ed317`.
+Testes: 99/99. HTML offline: 859.453 bytes.
+
+Roteiro ajustado: 2 minutos na tela inicial **sem apertar nada** — o
+contador pode parecer parado (é o esperado agora); aperte Baixo/Cima
+algumas vezes para ver o foco mover e o contador atualizar, e confira
+no log que `frames` ficou baixo e a memória plana. Depois navegue e
+teste ATUALIZAÇÕES.

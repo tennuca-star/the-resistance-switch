@@ -1422,10 +1422,22 @@ export class ResistanceApp {
     const state = this.engine.state;
     const ui = this.ui;
     const animStepMs = this._emergencyMode ? 500 : 200;
-    const animStep = Math.floor((this.animator.time * 1000) / animStepMs);
-    const diagSec = (state.phase === STATES.TITLE || this.overlay === 'RULES')
-      ? Math.floor(this._diagElapsedSeconds)
+    // v1.1.3 (log real v1.1.2): CADA frame desenhado somava ~70MiB ao arena
+    // nativo, GC nao devolvia, e sem desenhar a memoria ficava plana
+    // (frames=9 parado, arena estavel). Entao tela parada NAO redesenha:
+    // animacao ambiente (bob/dots) e contador de diagnostico nao entram
+    // mais na chave. So redesenha por mudanca real ou animacao transiente
+    // (particulas/aneis/shake/fade/virada/segurar), que dura pouco.
+    const transientAnim = this.animator.particles.length > 0
+      || this.animator.rings.length > 0
+      || this.animator.shakeTimer > 0
+      || this._fadeAlpha > 0
+      || (ui.cardFlipTimer || 0) > 0
+      || (ui.confirmHoldSeconds || 0) > 0;
+    const animStep = transientAnim
+      ? Math.floor((this.animator.time * 1000) / animStepMs)
       : 0;
+    const diagSec = 0;
     return [
       state.phase,
       this.overlay || '',
@@ -1447,6 +1459,7 @@ export class ResistanceApp {
       this.animator.shakeTimer > 0 ? animStep : 0,
       Math.round(this._fadeAlpha * 20),
       this._emergencyMode ? 1 : 0,
+      this.sprites && typeof this.sprites.loadedCount === 'function' ? this.sprites.loadedCount() : 0,
       diagSec,
       animStep,
     ].join('|');
@@ -1475,7 +1488,7 @@ export class ResistanceApp {
     const label = `diag ${sec}s${mem} botao: ${diagActionLabel(this._diagLastButton)}${emerg}`;
     ctx.save();
     ctx.font = font(15, '700');
-    const w = Math.ceil(ctx.measureText(label).width) + 24;
+    const w = 360; // largura fixa: sem measureText por frame (v1.1.3)
     const x = THEME.SAFE.left;
     const y = THEME.SAFE.top;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';

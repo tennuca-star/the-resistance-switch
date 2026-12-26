@@ -8,10 +8,13 @@ import {
   formatMemoryUsage,
 } from './diagnostics.js';
 import { setBackgroundDirectMode, getBackgroundStats } from '../render/ui-components.js';
+import { setSwitchFontMode } from '../render/theme.js';
 
 // v1.1.2 anti-vazamento: fundo pintado direto no Switch (sem canvas
 // offscreen 1280x720 nem drawImage de tela cheia por frame).
 setBackgroundDirectMode(true);
+// v1.1.3: sem familia de fonte inexistente no console (fallback por frame).
+setSwitchFontMode(true);
 
 const bootStartedAt = performance.now();
 function bootElapsedMs() {
@@ -147,7 +150,7 @@ function diagMemoryText() {
 diagLog.boot(bootElapsedMs(), 'entry iniciado, ctx obtido', diagMemoryText());
 diagLog.boot(
   bootElapsedMs(),
-  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo direto: sim`,
+  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo direto: sim | fonte: sans-serif do sistema | tela parada nao redesenha`,
   null,
 );
 

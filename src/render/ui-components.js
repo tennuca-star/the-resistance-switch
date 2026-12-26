@@ -674,6 +674,10 @@ export function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, ani
   ctx.restore();
 }
 
+// v1.1.3: largura dos rotulos da barra em cache (measureText repetido
+// por frame e suspeito no vazamento nativo; rotulo igual, largura igual).
+const controlBarTextWidthCache = new Map();
+
 export function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
@@ -718,7 +722,12 @@ export function drawControlBar(ctx, hints = []) {
     ctx.textAlign = 'left';
     ctx.fillText(item.label, cursorX, cy + 0.5);
 
-    const textW = ((ctx.measureText(item.label) || {}).width || item.label.length * 8);
+    let textW = controlBarTextWidthCache.get(item.label);
+    if (textW === undefined) {
+      textW = ((ctx.measureText(item.label) || {}).width || item.label.length * 8);
+      if (controlBarTextWidthCache.size >= 64) controlBarTextWidthCache.clear();
+      controlBarTextWidthCache.set(item.label, textW);
+    }
     cursorX += textW + 20;
   }
 }

@@ -64,11 +64,25 @@ export function font(size, weight = '700') {
   return cached;
 }
 
+// v1.1.3 (log real v1.1.2): cada frame desenhado somava ~70MiB ao arena
+// nativo e GC nao devolvia. Suspeito: "Bahnschrift" nao existe no Switch e
+// o fallback de fonte pode recriar typeface/cache a cada fillText. No
+// console a fonte de display vira so sans-serif (a do sistema); o preview
+// web mantem Bahnschrift e o visual aprovado.
+let displayFontFamily = THEME.DISPLAY_FONT;
+export function setSwitchFontMode(enabled) {
+  displayFontFamily = enabled ? THEME.FONT_FAMILY : THEME.DISPLAY_FONT;
+  displayFontStringCache.clear();
+}
+export function getDisplayFontFamily() {
+  return displayFontFamily;
+}
+
 export function displayFont(size, weight = '800') {
   const key = `${weight}|${size}`;
   let cached = displayFontStringCache.get(key);
   if (cached === undefined) {
-    cached = `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
+    cached = `${weight} ${size}px ${displayFontFamily}`;
     displayFontStringCache.set(key, cached);
   }
   return cached;

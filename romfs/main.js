@@ -2386,11 +2386,25 @@ function font(size, weight = '700') {
   return cached;
 }
 
+// v1.1.3 (log real v1.1.2): cada frame desenhado somava ~70MiB ao arena
+// nativo e GC nao devolvia. Suspeito: "Bahnschrift" nao existe no Switch e
+// o fallback de fonte pode recriar typeface/cache a cada fillText. No
+// console a fonte de display vira so sans-serif (a do sistema); o preview
+// web mantem Bahnschrift e o visual aprovado.
+let displayFontFamily = THEME.DISPLAY_FONT;
+function setSwitchFontMode(enabled) {
+  displayFontFamily = enabled ? THEME.FONT_FAMILY : THEME.DISPLAY_FONT;
+  displayFontStringCache.clear();
+}
+function getDisplayFontFamily() {
+  return displayFontFamily;
+}
+
 function displayFont(size, weight = '800') {
   const key = `${weight}|${size}`;
   let cached = displayFontStringCache.get(key);
   if (cached === undefined) {
-    cached = `${weight} ${size}px ${THEME.DISPLAY_FONT}`;
+    cached = `${weight} ${size}px ${displayFontFamily}`;
     displayFontStringCache.set(key, cached);
   }
   return cached;
@@ -3491,6 +3505,10 @@ function drawPlayerCard(ctx, rect, player, opts = {}, sprites = null, animator =
   ctx.restore();
 }
 
+// v1.1.3: largura dos rotulos da barra em cache (measureText repetido
+// por frame e suspeito no vazamento nativo; rotulo igual, largura igual).
+const controlBarTextWidthCache = new Map();
+
 function drawControlBar(ctx, hints = []) {
   const safe = THEME.SAFE;
   const barY = 626;
@@ -3535,7 +3553,12 @@ function drawControlBar(ctx, hints = []) {
     ctx.textAlign = 'left';
     ctx.fillText(item.label, cursorX, cy + 0.5);
 
-    const textW = ((ctx.measureText(item.label) || {}).width || item.label.length * 8);
+    let textW = controlBarTextWidthCache.get(item.label);
+    if (textW === undefined) {
+      textW = ((ctx.measureText(item.label) || {}).width || item.label.length * 8);
+      if (controlBarTextWidthCache.size >= 64) controlBarTextWidthCache.clear();
+      controlBarTextWidthCache.set(item.label, textW);
+    }
     cursorX += textW + 20;
   }
 }
@@ -7255,10 +7278,22 @@ class ResistanceApp {
     const state = this.engine.state;
     const ui = this.ui;
     const animStepMs = this._emergencyMode ? 500 : 200;
-    const animStep = Math.floor((this.animator.time * 1000) / animStepMs);
-    const diagSec = (state.phase === STATES.TITLE || this.overlay === 'RULES')
-      ? Math.floor(this._diagElapsedSeconds)
+    // v1.1.3 (log real v1.1.2): CADA frame desenhado somava ~70MiB ao arena
+    // nativo, GC nao devolvia, e sem desenhar a memoria ficava plana
+    // (frames=9 parado, arena estavel). Entao tela parada NAO redesenha:
+    // animacao ambiente (bob/dots) e contador de diagnostico nao entram
+    // mais na chave. So redesenha por mudanca real ou animacao transiente
+    // (particulas/aneis/shake/fade/virada/segurar), que dura pouco.
+    const transientAnim = this.animator.particles.length > 0
+      || this.animator.rings.length > 0
+      || this.animator.shakeTimer > 0
+      || this._fadeAlpha > 0
+      || (ui.cardFlipTimer || 0) > 0
+      || (ui.confirmHoldSeconds || 0) > 0;
+    const animStep = transientAnim
+      ? Math.floor((this.animator.time * 1000) / animStepMs)
       : 0;
+    const diagSec = 0;
     return [
       state.phase,
       this.overlay || '',
@@ -7280,6 +7315,7 @@ class ResistanceApp {
       this.animator.shakeTimer > 0 ? animStep : 0,
       Math.round(this._fadeAlpha * 20),
       this._emergencyMode ? 1 : 0,
+      this.sprites && typeof this.sprites.loadedCount === 'function' ? this.sprites.loadedCount() : 0,
       diagSec,
       animStep,
     ].join('|');
@@ -7308,7 +7344,7 @@ class ResistanceApp {
     const label = `diag ${sec}s${mem} botao: ${diagActionLabel(this._diagLastButton)}${emerg}`;
     ctx.save();
     ctx.font = font(15, '700');
-    const w = Math.ceil(ctx.measureText(label).width) + 24;
+    const w = 360; // largura fixa: sem measureText por frame (v1.1.3)
     const x = THEME.SAFE.left;
     const y = THEME.SAFE.top;
     ctx.fillStyle = 'rgba(5, 8, 15, 0.72)';
@@ -7408,9 +7444,12 @@ class ResistanceApp {
 
 
 
+
 // v1.1.2 anti-vazamento: fundo pintado direto no Switch (sem canvas
 // offscreen 1280x720 nem drawImage de tela cheia por frame).
 setBackgroundDirectMode(true);
+// v1.1.3: sem familia de fonte inexistente no console (fallback por frame).
+setSwitchFontMode(true);
 
 const bootStartedAt = performance.now();
 function bootElapsedMs() {
@@ -7546,7 +7585,7 @@ function diagMemoryText() {
 diagLog.boot(bootElapsedMs(), 'entry iniciado, ctx obtido', diagMemoryText());
 diagLog.boot(
   bootElapsedMs(),
-  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo direto: sim`,
+  `gc exposto: ${typeof globalThis.gc === 'function' ? 'sim' : 'NAO'} | fundo direto: sim | fonte: sans-serif do sistema | tela parada nao redesenha`,
   null,
 );
 

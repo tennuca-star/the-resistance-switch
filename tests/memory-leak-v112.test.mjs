@@ -210,10 +210,13 @@ test('v112 app: chave de frame só muda quando algo muda (desenho sob demanda)',
   assert.equal(app.renderFrameKey(), k1, 'sem mudança, mesma chave');
   app.animator.time += 0.05;
   assert.equal(app.renderFrameKey(), k1, 'animação quantizada: 50ms não redesenha');
-  app.animator.time += 0.1;
-  assert.equal(app.renderFrameKey(), k1, 'v1.1.3: 150ms ainda não redesenha');
-  app.animator.time += 0.1;
-  assert.notEqual(app.renderFrameKey(), k1, 'passo de animação de 200ms redesenha');
+  app.animator.time += 5;
+  assert.equal(app.renderFrameKey(), k1, 'v1.1.3: tela parada não redesenha (log real: +70MiB/frame)');
+  app.animator.spawnPulseRing(640, 360);
+  const kAnim = app.renderFrameKey();
+  app.animator.time += 0.25;
+  assert.notEqual(app.renderFrameKey(), kAnim, 'animação transiente redesenha em passos');
+  app.animator.rings.length = 0;
   const k2 = app.renderFrameKey();
   app.ui.titleFocus = 1;
   assert.notEqual(app.renderFrameKey(), k2, 'foco mudou redesenha na hora');

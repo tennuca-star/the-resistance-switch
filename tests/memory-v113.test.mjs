@@ -79,17 +79,33 @@ test('v113 diag: linha mostra GC liberado/tempo e cabeçalho cita heap_limit', (
   assert.match(header, /heap_limit=128MiB/);
 });
 
-test('v113 app: animação quantizada a 200ms (metade dos redesenhos)', () => {
+test('v113 app: tela parada não redesenha; foco e transiente sim', () => {
+  // Log real v1.1.2: +~70MiB de arena nativo por frame desenhado, GC não
+  // devolve; sem desenhar (frames=9 parado) a memória ficou plana.
   const app = new ResistanceApp({});
   app.init();
   const k1 = app.renderFrameKey();
-  app.animator.time += 0.15;
-  assert.equal(app.renderFrameKey(), k1, '150ms não redesenha');
-  app.animator.time += 0.1;
-  assert.notEqual(app.renderFrameKey(), k1, 'passo de 200ms redesenha');
-  const k2 = app.renderFrameKey();
+  app.animator.time += 10;
+  app._diagElapsedSeconds += 10;
+  assert.equal(app.renderFrameKey(), k1, 'tempo passando sozinho não redesenha');
   app.ui.titleFocus = 1;
-  assert.notEqual(app.renderFrameKey(), k2, 'foco redesenha na hora');
+  assert.notEqual(app.renderFrameKey(), k1, 'foco redesenha na hora');
+  const k2 = app.renderFrameKey();
+  app.animator.spawnPulseRing(640, 360);
+  assert.notEqual(app.renderFrameKey(), k2, 'anel transiente entra na chave');
+});
+
+test('v113 fonte: modo Switch usa só sans-serif (sem fallback inexistente)', async () => {
+  const { displayFont, setSwitchFontMode, getDisplayFontFamily } = await import('../src/render/theme.js');
+  try {
+    setSwitchFontMode(true);
+    assert.equal(getDisplayFontFamily(), 'sans-serif');
+    assert.equal(displayFont(68, '900'), '900 68px sans-serif');
+    assert.doesNotMatch(displayFont(22, '900'), /Bahnschrift/);
+  } finally {
+    setSwitchFontMode(false);
+  }
+  assert.match(displayFont(68, '900'), /Bahnschrift/, 'preview web mantém a fonte aprovada');
 });
 
 test('v113 entry: GC mede antes/depois e registra no log', () => {
