@@ -54,6 +54,16 @@ int main() {
     // Sem checagem de URL (manifest via PC / meta local): aceita.
     CHECK(manifestRejectReason(v, size, sha, "http://192.168.0.19:48738/the-resistance-nativo.nro", false).empty());
 
+    // Regressao v0.3.6: modelo A/B roda de jogo-a.atual / jogo-b.atual;
+    // validRuntimeArgv0 deve aceitar .nro E .atual para nao travar a 2a atualizacao!
+    CHECK(validRuntimeArgv0("sdmc:/switch/the-resistance-nativo.nro"));
+    CHECK(validRuntimeArgv0("sdmc:/switch/the-resistance/jogo-a.atual"));
+    CHECK(validRuntimeArgv0("sdmc:/switch/the-resistance/jogo-b.atual"));
+    CHECK(!validRuntimeArgv0(""));
+    CHECK(!validRuntimeArgv0("sdmc:/switch/../evil.nro"));
+    CHECK(!validRuntimeArgv0("sdmc:/switch/outro.txt"));
+    CHECK(!validRuntimeArgv0("https://evil.example/the-resistance-nativo.nro"));
+
     std::printf("test_manifest: %d verificacoes, %d falhas\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

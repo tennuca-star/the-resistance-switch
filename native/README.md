@@ -650,3 +650,22 @@ Staging pronto. NÃO publicado.
   pop-up/launcher A/B na 0.3.6.
 Build 9.650.898 bytes. SHA-256 51a13fd2d5631ec0223ccebeac2fe709633387ac7213669e26b565df2819c99d.
 NACP 0.3.5, magic NRO0. Staging pronto. NÃO publicado.
+
+## v0.3.6 — atualizador A/B blindado + visual v1.1.7 completo + Modo Dock + vibração individual (26/12/2026)
+- **Atualizador A/B corrigido:**
+  - `validRuntimeArgv0` em `src/manifest_util.h` (com testes host em `tests/test_manifest.cpp`: 31/31) agora aceita tanto `.nro` quanto os slots A/B (`.atual`) — antes, ao rodar a partir de `jogo-a.atual`, `validArgv0` recusava iniciar a atualização seguinte.
+  - Rollback do Boot Guard em `updateCleanupLegacy()` agora vira `chave.txt` de volta para o slot anterior (ou volta ao principal estável) no modelo A/B.
+  - `fetchManifestGitHub()` consulta primeiro a GitHub API raw (`Accept: application/vnd.github.raw`), evitando o cache de 5 minutos do `raw.githubusercontent.com`, com fallback para `raw.githubusercontent.com` e `github.com/raw` + DNS UDP/DoH e servidor LAN no PC.
+- **Modo Dock (TV 1080p) + Portátil (720p):** `SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1")`, janela redimensionável, `SDL_RenderSetLogicalSize(g_ren, 1280, 720)` e consumo de eventos `SDL_PollEvent` a cada frame.
+- **Visual completo da v1.1.7 portado para SDL2 (60 fps):**
+  - HUD com placar Azul × Vermelho, 5 medalhões circulares grandes conectados, tag `2 SABOT.` na Missão 4 (7–10p) e trilha de rejeições `1/5..5/5`.
+  - Cards dos jogadores com avatar circular colorido + inicial, barra dourada + coroa + tag `LÍDER`, trilha visual `M1..M5` por jogador, badge do último voto (`V`/`X`) e etiqueta `P1..P8` / `C1..C4` / `CPU`.
+  - Anel circular de segurar `(A)` por 0,65s na revelação de papel (trava até soltar).
+  - Terminal de Missão 100% anti-cola (duas cartas visualmente idênticas com ordem esquerda/direita sorteada a cada turno).
+  - Overlay de Histórico de Dedução (`Y`) paginado com `L/R`.
+  - Efeitos leves a 60 fps (`FxEngine`: anéis de pulso, tremor de tela em sabotagem/rejeição/assassinato, partículas na vitória).
+- **Vibração individual & Multi-Controle (até 8):**
+  - Corrigido o loop de votação simultânea (`startPad = 0` quando há 2+ controles conectados) + mesa ao vivo mostrando quem já votou sem revelar o voto.
+  - Vibração individual no controle do primo escalado pelo Líder e nos votos simultâneos.
+  - Botão "Testar vibração" agora dispara os 3 sinais reais em sequência (`VibPattern::DemoAll`: curto → forte → 2 pulsos).
+- Build `10.407.798` bytes (`9,93 MB`), SHA-256 `51690557e565ff727a8463529c602e6f8218333d63d50786a2f7afa19e78c020`, NACP `0.3.6`, magic `NRO0`, `test_core` 2290/0, `test_manifest` 31/0.

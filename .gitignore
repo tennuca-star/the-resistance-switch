@@ -3,3 +3,12 @@ dist/
 *.nro
 *.nsp
 .superpowers/
+
+native/build/
+native/*.elf
+native/*.nacp
+native/*.map
+native/*.nro
+native/romfs/
+native/icon.jpg
+native/log-topic.local.txt

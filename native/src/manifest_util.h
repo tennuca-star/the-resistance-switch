@@ -51,6 +51,23 @@ inline bool urlAllowed(const std::string& url) {
            url.compare(url.size() - suffixLen, suffixLen, kSuffix) == 0;
 }
 
+// v0.3.6: aceita tanto o .nro principal quanto os slots A/B (.atual)
+// para que o jogo rodando a partir do slot A consiga atualizar para o slot B!
+inline bool validRuntimeArgv0(const std::string& argv0) {
+    static const char* kSdPrefix = "sdmc:/";
+    static const char* kNroExt = ".nro";
+    static const char* kSlotExt = ".atual";
+    const size_t nroLen = strlen(kNroExt);
+    const size_t slotLen = strlen(kSlotExt);
+    if (argv0.rfind(kSdPrefix, 0) != 0 || argv0.find("..") != std::string::npos)
+        return false;
+    bool isNro = argv0.size() > strlen(kSdPrefix) + nroLen &&
+                 argv0.compare(argv0.size() - nroLen, nroLen, kNroExt) == 0;
+    bool isSlot = argv0.size() > strlen(kSdPrefix) + slotLen &&
+                  argv0.compare(argv0.size() - slotLen, slotLen, kSlotExt) == 0;
+    return isNro || isSlot;
+}
+
 // Retorna "" se o manifest esta saneado; senao o campo que falhou,
 // p/ log detalhado (diag + log automatico + painel REDE).
 inline std::string manifestRejectReason(const std::string& version,

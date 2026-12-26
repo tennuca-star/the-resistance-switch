@@ -21,7 +21,7 @@
 #include "dns_util.h"
 #include "manifest_util.h"
 
-static const char* kLocalVersion = "0.3.5";
+static const char* kLocalVersion = "0.3.6";
 static const char* kManifestUrl =
     "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch-downloads/main/manifest-nativo.json";
 static const char* kDir = "sdmc:/switch/the-resistance";
@@ -431,7 +431,7 @@ static void __attribute__((unused)) dnsProbe(const char* host, Diag& diag) {
 }
 static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.5");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.6");
     curl_easy_setopt(curl, CURLOPT_CAINFO, "romfs:/cacert.pem");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
@@ -643,7 +643,7 @@ static bool lanUrlAllowed(const std::string& url) {
 }
 static void curlCommonLan(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.5");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.3.6");
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTP);
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTP);
@@ -723,7 +723,7 @@ static std::string lanDiscover(Diag& diag, bool verbose = true) {
         diag += "rede: descoberta LAN SO_BROADCAST rc=" + std::to_string(soRc) +
                 " errno=" + std::to_string(soErr) + " bind rc=" + std::to_string(bindRc) +
                 " errno=" + std::to_string(bindErr) + "\n";
-    const char* msg = "RESISTANCE-DISCOVER 1 v0.3.5";
+    const char* msg = "RESISTANCE-DISCOVER 1 v0.3.6";
     std::vector<std::string> targets = {"255.255.255.255"};
     if (!g_broadcast.empty() && g_broadcast != "255.255.255.255" && g_broadcast != "0.0.0.0")
         targets.push_back(g_broadcast);
@@ -841,13 +841,17 @@ static bool lanSendLog(const std::string& server, const std::string& diagAndResu
 
 // ---------- verificacao ----------
 static bool fetchManifestGitHub(UpdateResult& r, Diag& diag) {
-    // Tentativa 1: direto, DNS do sistema (caminho rapido pelo Sphaira).
-    // Tentativa 2: resolucao em camadas (UDP/DoH) se a 1 falhar.
-    const char* urls[2] = {kManifestUrl,
-        "https://github.com/tennuca-star/the-resistance-switch-downloads/raw/main/manifest-nativo.json"};
-    for (int attempt = 1; attempt <= 2; attempt++) {
+    // v0.3.6: tentativa 1 usa GitHub API raw (sem cache de 5 min do CDN raw),
+    // tentativa 2 usa raw.githubusercontent.com direto, tentativa 3 usa
+    // github.com/raw com resolucao UDP/DoH se o DNS do sistema falhar.
+    const char* urls[3] = {
+        "https://api.github.com/repos/tennuca-star/the-resistance-switch-downloads/contents/manifest-nativo.json",
+        kManifestUrl,
+        "https://github.com/tennuca-star/the-resistance-switch-downloads/raw/main/manifest-nativo.json",
+    };
+    for (int attempt = 1; attempt <= 3; attempt++) {
         curl_slist* resolve = nullptr;
-        if (attempt == 2) resolve = buildResolve({"raw.githubusercontent.com", "github.com"}, diag);
+        if (attempt == 3) resolve = buildResolve({"raw.githubusercontent.com", "github.com", "api.github.com"}, diag);
         CURL* curl = curl_easy_init();
         if (!curl) { if (resolve) curl_slist_free_all(resolve); return false; }
         std::string body; char errbuf[CURL_ERROR_SIZE] = {0};
@@ -855,11 +859,10 @@ static bool fetchManifestGitHub(UpdateResult& r, Diag& diag) {
                           std::to_string((unsigned long long)armGetSystemTick());
         curlCommon(curl, url.c_str(), errbuf);
         if (resolve) curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve);
-        // v0.3.3: raw do GitHub serviu manifest velho mesmo com ?t=
-        // (dono esperou cache expirar). Pede sem cache explicitamente.
-        curl_slist* noCache = curl_slist_append(nullptr, "Cache-Control: no-cache");
-        noCache = curl_slist_append(noCache, "Pragma: no-cache");
-        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, noCache);
+        curl_slist* headers = curl_slist_append(nullptr, "Cache-Control: no-cache");
+        headers = curl_slist_append(headers, "Pragma: no-cache");
+        if (attempt == 1) headers = curl_slist_append(headers, "Accept: application/vnd.github.raw");
+        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStringCb);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 4L);
@@ -868,10 +871,10 @@ static bool fetchManifestGitHub(UpdateResult& r, Diag& diag) {
         CURLcode res = curl_easy_perform(curl);
         long http = 0; curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http);
         curl_easy_cleanup(curl);
-        curl_slist_free_all(noCache);
+        curl_slist_free_all(headers);
         if (resolve) curl_slist_free_all(resolve);
         char line[384];
-        snprintf(line, sizeof(line), "rede: manifest GitHub direto tentativa %d curl=%d (%s) http=%ld em %.2fs %s\n",
+        snprintf(line, sizeof(line), "rede: manifest GitHub tentativa %d curl=%d (%s) http=%ld em %.2fs %s\n",
                  attempt, (int)res, curl_easy_strerror(res), http, nowSec() - t0, errbuf);
         diag += line;
         if (res != CURLE_OK || http != 200) continue;
@@ -887,7 +890,7 @@ static bool fetchManifestGitHub(UpdateResult& r, Diag& diag) {
             continue;
         }
         r.hasUpdate = versionGreater(r.remoteVersion, kLocalVersion);
-        r.detail = "manifest GitHub direto ok, remota=" + r.remoteVersion;
+        r.detail = "manifest GitHub ok (tentativa " + std::to_string(attempt) + "), remota=" + r.remoteVersion;
         return true;
     }
     return false;
@@ -1111,9 +1114,7 @@ static bool copyFile(const std::string& src, const std::string& dst, int* errnoO
     return ok;
 }
 static bool validArgv0(const std::string& argv0) {
-    return argv0.rfind("sdmc:/", 0) == 0 && argv0.size() >= 4 &&
-           argv0.compare(argv0.size() - 4, 4, ".nro") == 0 &&
-           argv0.find("..") == std::string::npos;
+    return manifestutil::validRuntimeArgv0(argv0);
 }
 static void dlFail(const std::string& detail, bool cancelled = false); // fwd: reporta log (v0.3.3)
 
@@ -1311,7 +1312,9 @@ bool updateLauncherChainload(const std::string& argv0, const std::string& arg1) 
     if (!has) return false; // forwarder sem chainload: principal joga (fallback)
     std::string args = slot + " resistencia-jogo";
     Result rc = envSetNextLoad(slot.c_str(), args.c_str());
-    dg += "instala: launcher envSetNextLoad rc=0x" + std::to_string((unsigned)rc) + "\n";
+    char rcBuf[96];
+    snprintf(rcBuf, sizeof(rcBuf), "instala: launcher envSetNextLoad rc=0x%x\n", unsigned(rc));
+    dg += rcBuf;
     g_installDetail = dg.str();
     return R_SUCCEEDED(rc);
 }
@@ -1508,9 +1511,11 @@ static void downloadWorker() {
 }
 static void downloadEntry(void*) { downloadWorker(); }
 bool updateDownloadStart(const UpdateResult& info, const std::string& argv0) {
-    if (!validArgv0(argv0)) return false;
+    if (!validArgv0(argv0) && !envHasNextLoad()) return false;
     if (!urlAllowed(info.url) && !lanUrlAllowed(info.url)) return false;
-    g_dlInfo = info; g_argv0 = argv0; g_dlCancel = false;
+    g_dlInfo = info;
+    g_argv0 = validArgv0(argv0) ? argv0 : std::string(kStablePath);
+    g_dlCancel = false;
     g_dlState = int(DownloadState::Downloading); g_dlBytes = 0; g_dlTotal = info.sizeBytes;
     Result rc = threadCreate(&g_dlThread, downloadEntry, nullptr, nullptr, 0x40000, 0x30, -2);
     if (R_FAILED(rc) || R_FAILED(threadStart(&g_dlThread))) {
@@ -1584,14 +1589,42 @@ void updateCleanupLegacy(const std::string& argv0) {
         count++;
         dg += "instala: boot sem marcador ok v" + std::string(kLocalVersion) +
               " tentativa=" + std::to_string(count) + "\n";
-        if (count >= 3 && fileExists(kBackupPath) && magicOkFile(kBackupPath)) {
-            int e = 0; bool ok = copyFile(kBackupPath, target, &e);
-            dg += "instala: ROLLBACK p/ backup (versao nova crasha no boot) " +
-                  std::string(ok ? "ok" : "FALHOU") + " errno=" + std::to_string(ok ? 0 : e) + "\n";
-            if (ok) {
-                if (target != kStablePath) copyFile(target, kStablePath, &e);
-                g_installedTarget = target; g_installedVersion = "anterior";
-                g_rolledBack = true;
+        if (count >= 3) {
+            bool rolled = false;
+            // v0.3.6: no modelo A/B, vira chave.txt de volta para o slot anterior (ou principal)!
+            KeyInfo k = readKey();
+            bool runningSlot = argv0.find("jogo-a.atual") != std::string::npos ||
+                               argv0.find("jogo-b.atual") != std::string::npos;
+            if (runningSlot && !k.slot.empty()) {
+                if (k.prevSlot == "a" || k.prevSlot == "b") {
+                    std::string prevPath = slotPath(k.prevSlot);
+                    if (magicOkFile(prevPath.c_str())) {
+                        rolled = writeKey(k.prevSlot, k.prevVersion.empty() ? "0.3.0" : k.prevVersion,
+                                          "principal", "0.3.0", dg);
+                    }
+                }
+                if (!rolled) {
+                    remove(kKeyPath);
+                    dg += "instala: ROLLBACK A/B: chave removida -> voltando ao principal estavel\n";
+                    rolled = true;
+                }
+                if (rolled) {
+                    g_installedTarget = kStablePath;
+                    g_installedVersion = k.prevVersion.empty() ? "anterior" : k.prevVersion;
+                    g_rolledBack = true;
+                }
+            } else if (fileExists(kBackupPath) && magicOkFile(kBackupPath)) {
+                int e = 0; bool ok = copyFile(kBackupPath, target, &e);
+                dg += "instala: ROLLBACK p/ backup (versao nova crasha no boot) " +
+                      std::string(ok ? "ok" : "FALHOU") + " errno=" + std::to_string(ok ? 0 : e) + "\n";
+                if (ok) {
+                    if (target != kStablePath) copyFile(target, kStablePath, &e);
+                    g_installedTarget = target; g_installedVersion = "anterior";
+                    g_rolledBack = true;
+                    rolled = true;
+                }
+            }
+            if (rolled) {
                 remove(kBootTryPath); remove(kBootOkPath);
                 logRemove(dg, kPendingPath, "pendente"); logRemove(dg, kPendingMetaPath, "meta");
             }
