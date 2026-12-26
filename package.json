@@ -20,6 +20,7 @@
     "nro": "npx nxjs-nro",
     "release:switch": "npm run sprites && npm run build:switch && npm run nro:fat",
     "update-server": "node scripts/pc-update-server.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
     "nsp": "npx nxjs-nsp"
   },
   "devDependencies": {
