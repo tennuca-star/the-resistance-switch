@@ -45,13 +45,10 @@ export function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sp
     drawRoundedRect(ctx, cx - 340, 346, 680, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
     ctx.font = font(18, '700');
-    ctx.fillText('🙈  TODOS OS OUTROS JOGADORES: FECHEM OS OLHOS / DESVIEM O OLHAR', cx, 371);
+    ctx.fillText('[!] TODOS OS OUTROS JOGADORES: FECHEM OS OLHOS / DESVIEM O OLHAR', cx, 371);
 
     const holdRatio = Math.min(1, ui.confirmHoldSeconds / 0.8);
     drawHoldRing(ctx, cx, 476, 50, holdRatio, 'Segure (A) por 0,8s para revelar seu papel', THEME.COLORS.focus);
-
-    // Allow touch/mouse tap on ring as fallback on PC preview
-    hitBoxes.push({ x: cx - 70, y: 416, w: 140, h: 120, onTap: () => ui.onQuickRevealTap() });
 
     drawControlBar(ctx, [
       { button: 'A', label: 'Segure (0,8s) para Revelar' },

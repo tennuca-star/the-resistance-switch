@@ -136,7 +136,7 @@ function getMissionConfig(playerCount, missionIndex) {
   };
 }
 
-function reconcileRoleOptions(playerCount, mode, rawOptions = DEFAULT_COMPLETE_ROLES) {
+function reconcileRoleOptions(playerCount, mode, rawOptions = DEFAULT_COMPLETE_ROLES, preferredKey = null) {
   const row = MISSION_TABLE[playerCount];
   if (!row) {
     throw new RangeError(`Contagem de jogadores inválida: ${playerCount} (use 5 a 10).`);
@@ -155,9 +155,12 @@ function reconcileRoleOptions(playerCount, mode, rawOptions = DEFAULT_COMPLETE_R
 
   // Assassin always occupies 1 Spy slot in Mode 2.
   const maxExtraSpies = Math.max(0, row.spies - 1);
-  // Priority order when trimming excess Spy roles: keep False Commander > Deep Cover > Blind Spy.
-  const spyKeys = ['falseCommander', 'deepCover', 'blindSpy'];
-  let activeSpies = spyKeys.filter((k) => options[k]);
+  // Priority order when trimming excess Spy roles: keep newly preferredKey first, then False Commander > Deep Cover > Blind Spy.
+  const baseSpyKeys = ['falseCommander', 'deepCover', 'blindSpy'];
+  const spyKeys = preferredKey && baseSpyKeys.includes(preferredKey)
+    ? [preferredKey, ...baseSpyKeys.filter((k) => k !== preferredKey)]
+    : baseSpyKeys;
+  const activeSpies = spyKeys.filter((k) => options[k]);
   if (activeSpies.length > maxExtraSpies) {
     for (let i = activeSpies.length - 1; i >= maxExtraSpies; i--) {
       const removed = activeSpies[i];
@@ -393,9 +396,9 @@ class GameEngine {
     this._syncSetupPlayers();
   }
 
-  _syncSetupPlayers() {
+  _syncSetupPlayers(preferredRoleKey = null) {
     const count = this.state.config.playerCount;
-    const reconciled = reconcileRoleOptions(count, this.state.config.mode, this.state.config.roleOptions);
+    const reconciled = reconcileRoleOptions(count, this.state.config.mode, this.state.config.roleOptions, preferredRoleKey);
     this.state.config.roleOptions = reconciled.options;
     this.state.config.roleWarnings = reconciled.warnings;
     this.state.players = this._roster.slice(0, count).map((p, idx) => ({
@@ -475,7 +478,7 @@ class GameEngine {
     this.state.phase = STATES.TITLE;
   }
 
-  updateConfig(patch = {}) {
+  updateConfig(patch = {}, preferredRoleKey = null) {
     const cfg = this.state.config;
     if (patch.playerCount !== undefined) {
       cfg.playerCount = Math.max(5, Math.min(10, Math.round(patch.playerCount)));
@@ -495,7 +498,7 @@ class GameEngine {
     if (patch.mediatorMode !== undefined) {
       cfg.mediatorMode = Boolean(patch.mediatorMode);
     }
-    this._syncSetupPlayers();
+    this._syncSetupPlayers(preferredRoleKey);
   }
 
   setPlayerCount(count) {
@@ -1885,10 +1888,12 @@ function drawBackground(ctx, animator, dockedPolish = false) {
   ctx.restore();
 }
 
+const HUD_HEADER_BOTTOM = 148;
+
 function computePlayerGridLayout(playerCount) {
   const safe = THEME.SAFE;
-  const topY = 178;
-  const availH = 428; // y: 178..606 strictly inside 172..612
+  const topY = 190;
+  const availH = 418; // y: 190..608 strictly inside Safe Zone with zero overlap against ribbon (154..182)
   const gapX = 18;
   const gapY = 18;
 
@@ -1897,7 +1902,7 @@ function computePlayerGridLayout(playerCount) {
   const maxCols = Math.max(topCount, bottomCount);
 
   const cardW = Math.min(212, Math.floor((safe.width - gapX * (maxCols - 1)) / maxCols));
-  const cardH = Math.floor((availH - gapY) / 2); // ~205px
+  const cardH = Math.floor((availH - gapY) / 2); // 200px
 
   const rects = [];
   const rows = [
@@ -1925,32 +1930,32 @@ function computePlayerGridLayout(playerCount) {
 function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const safe = THEME.SAFE;
   const y = safe.top;
-  const h = 128;
+  const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
   drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
 
   // Left score: Resistance
-  drawRoundedRect(ctx, safe.left + 16, y + 16, 214, 62, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
+  drawRoundedRect(ctx, safe.left + 16, y + 12, 214, 54, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = font(14, '700');
+  ctx.font = font(13, '700');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('RESISTÊNCIA', safe.left + 32, y + 36);
+  ctx.fillText('RESISTÊNCIA', safe.left + 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(30, '800');
+  ctx.font = font(28, '800');
   ctx.textAlign = 'right';
-  ctx.fillText(String(gameState.resistanceScore), safe.left + 214, y + 48);
+  ctx.fillText(String(gameState.resistanceScore), safe.left + 214, y + 40);
 
   // Right score: Spies
   const rightBoxX = safe.right - 230;
-  drawRoundedRect(ctx, rightBoxX, y + 16, 214, 62, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
+  drawRoundedRect(ctx, rightBoxX, y + 12, 214, 54, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
   ctx.fillStyle = '#FCA5A5';
-  ctx.font = font(14, '700');
+  ctx.font = font(13, '700');
   ctx.textAlign = 'right';
-  ctx.fillText('ESPIÕES', safe.right - 32, y + 36);
+  ctx.fillText('ESPIÕES', safe.right - 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(30, '800');
+  ctx.font = font(28, '800');
   ctx.textAlign = 'left';
-  ctx.fillText(String(gameState.spyScore), rightBoxX + 16, y + 48);
+  ctx.fillText(String(gameState.spyScore), rightBoxX + 16, y + 40);
 
   // Center 5 Mission Medallions
   const count = gameState.players.length || gameState.config.playerCount;
@@ -1958,9 +1963,8 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const centerX = THEME.WIDTH / 2;
   const spacing = 112;
   const startX = centerX - spacing * 2;
-  const medY = y + 47;
+  const medY = y + 42;
 
-  // Connector line
   ctx.strokeStyle = '#334155';
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -1973,7 +1977,7 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const res = gameState.missionResults[i];
     const isCurrent = i === gameState.missionIndex && !gameState.winner;
     const pulse = isCurrent ? 1 + Math.sin((animator?.time || 0) * 5) * 0.06 : 1;
-    const rad = 28 * pulse;
+    const rad = 25 * pulse;
 
     let fill = '#1E293B';
     let stroke = '#475569';
@@ -2003,28 +2007,28 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(22, '800');
+    ctx.font = font(21, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(tableRow.missions[i]), mx, medY + 1);
 
     if (tableRow.failsRequired[i] >= 2) {
-      drawRoundedRect(ctx, mx - 46, y + 4, 92, 18, 6, '#7C2D12', '#F97316', 1.5);
+      drawRoundedRect(ctx, mx - 46, y + 3, 92, 16, 5, '#7C2D12', '#F97316', 1.5);
       ctx.fillStyle = '#FFEDD5';
-      ctx.font = font(10, '800');
-      ctx.fillText('2 SABOTAGENS', mx, y + 13);
+      ctx.font = font(9, '800');
+      ctx.fillText('2 SABOTAGENS', mx, y + 11);
     }
   }
 
-  // Bottom sub-bar inside header: Rejections Track + Discussion Timer
-  const trackY = y + 102;
+  // Bottom sub-bar inside header: Rejections Track + Mode + Discussion Timer
+  const trackY = y + 90;
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(13, '700');
+  ctx.font = font(12, '700');
   ctx.textAlign = 'left';
   ctx.fillText('REJEIÇÕES:', safe.left + 20, trackY);
 
   for (let r = 0; r < 5; r++) {
-    const rx = safe.left + 124 + r * 30;
+    const rx = safe.left + 116 + r * 28;
     const active = r < gameState.consecutiveRejections;
     const isFifth = r === 4;
     ctx.save();
@@ -2033,22 +2037,20 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.fillStyle = active ? THEME.COLORS.spy : isFifth ? '#450A0A' : '#1E293B';
     ctx.strokeStyle = active || isFifth ? THEME.COLORS.spy : '#475569';
     ctx.lineWidth = 2;
-    ctx.fillRect(-7, -7, 14, 14);
-    ctx.strokeRect(-7, -7, 14, 14);
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.strokeRect(-6, -6, 12, 12);
     ctx.restore();
   }
   if (sprites) {
-    sprites.draw(ctx, 'skull_alert', safe.left + 264, trackY - 12, 24);
+    sprites.draw(ctx, 'skull_alert', safe.left + 250, trackY - 11, 22);
   }
 
-  // Center Mode pill
   const modeText = gameState.config.mode === 'COMPLETE' ? 'MODO COMPLETO' : 'MODO CLÁSSICO';
   ctx.fillStyle = '#94A3B8';
   ctx.font = font(13, '700');
   ctx.textAlign = 'center';
   ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1}/5`, centerX, trackY);
 
-  // Right: Discussion Timer pill
   if (timerState && timerState.enabled) {
     const secs = Math.max(0, Math.ceil(timerState.remaining));
     const mm = String(Math.floor(secs / 60)).padStart(2, '0');
@@ -2056,12 +2058,12 @@ function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const urgent = secs <= 15 && secs > 0;
     const pillColor = timerState.paused ? '#1F2937' : urgent ? '#7F1D1D' : '#0F172A';
     const borderColor = timerState.paused ? '#64748B' : urgent ? '#EF4444' : '#38BDF8';
-    drawRoundedRect(ctx, safe.right - 224, y + 86, 208, 30, 8, pillColor, borderColor, 1.5);
+    drawRoundedRect(ctx, safe.right - 224, y + 76, 208, 28, 8, pillColor, borderColor, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(14, '700');
+    ctx.font = font(13, '800');
     ctx.textAlign = 'center';
-    const status = timerState.paused ? 'PAUSADO' : 'DISCUSSÃO';
-    ctx.fillText(`⏱ ${status} ${mm}:${ss}`, safe.right - 120, y + 101);
+    const status = timerState.paused ? 'PAUSADO' : 'TEMPO';
+    ctx.fillText(`${status}  ${mm}:${ss}`, safe.right - 120, y + 91);
   }
 }
 
@@ -2500,6 +2502,8 @@ function renderSetupScreen(ctx, gameState, ui, sprites, hitBoxes) {
   ]);
 
   if (ui.keyboard.open) {
+    hitBoxes.length = 0;
+    hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
     drawVirtualKeyboard(ctx, ui.keyboard);
   }
 }
@@ -2614,7 +2618,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
     ctx.fillStyle = THEME.COLORS.focus;
     ctx.font = font(14, '700');
     ctx.textAlign = 'left';
-    ctx.fillText(`⚠ ${cfg.roleWarnings[0]}`, x + 8, y + 436);
+    ctx.fillText(`[!] ${cfg.roleWarnings[0]}`, x + 8, y + 436);
   }
 }
 
@@ -2688,7 +2692,7 @@ function renderSetupPlayersTab(ctx, gameState, ui, hitBoxes, x, y, w) {
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = font(14, '800');
     ctx.textAlign = 'center';
-    ctx.fillText(p.isBot ? '🤖 BOT CPU' : '👤 HUMANO', pillX + 61, pillY + 19);
+    ctx.fillText(p.isBot ? '[CPU] BOT' : 'HUMANO', pillX + 61, pillY + 19);
 
     hitBoxes.push({ x: px, y: py, w: cardW - 146, h: cardH, onTap: () => ui.onPlayerEditTap(idx) });
     hitBoxes.push({ x: pillX, y: pillY, w: 122, h: 36, onTap: () => ui.onPlayerBotTap(idx) });
@@ -2702,7 +2706,7 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
       label: 'MODO DE VOTAÇÃO DA EQUIPE',
       value: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? 'MODO A: RÁPIDA NA SALA (JOINHA)' : 'MODO B: VOTO SECRETO NO CONTROLE',
       sub: cfg.voteMode === VOTE_MODES.ROOM_QUICK
-        ? 'Contagem 3-2-1 na TV, todos fazem joinha 👍/👎 e quem segura o controle marca só quem rejeitou.'
+        ? 'Contagem 3-2-1 na TV, todos fazem joinha (aprovar/rejeitar) e quem segura o controle marca só quem rejeitou.'
         : 'Passa o controle um por um com voto secreto antes de revelar tudo junto.',
     },
     {
@@ -2801,13 +2805,10 @@ function renderRoleRevealScreen(ctx, gameState, player, knowledge, ui, sprites, 
     drawRoundedRect(ctx, cx - 340, 346, 680, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
     ctx.font = font(18, '700');
-    ctx.fillText('🙈  TODOS OS OUTROS JOGADORES: FECHEM OS OLHOS / DESVIEM O OLHAR', cx, 371);
+    ctx.fillText('[!] TODOS OS OUTROS JOGADORES: FECHEM OS OLHOS / DESVIEM O OLHAR', cx, 371);
 
     const holdRatio = Math.min(1, ui.confirmHoldSeconds / 0.8);
     drawHoldRing(ctx, cx, 476, 50, holdRatio, 'Segure (A) por 0,8s para revelar seu papel', THEME.COLORS.focus);
-
-    // Allow touch/mouse tap on ring as fallback on PC preview
-    hitBoxes.push({ x: cx - 70, y: 416, w: 140, h: 120, onTap: () => ui.onQuickRevealTap() });
 
     drawControlBar(ctx, [
       { button: 'A', label: 'Segure (0,8s) para Revelar' },
@@ -2938,10 +2939,10 @@ function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxe
     }
   });
 
-  // Floating status ribbon at top edge of board (cleanly centered between header and cards)
-  const bannerW = 680;
+  // Floating status ribbon cleanly placed between HUD header (y<=148) and cards (y>=190)
+  const bannerW = 780;
   const bannerX = (THEME.WIDTH - bannerW) / 2;
-  const bannerY = 152;
+  const bannerY = 154;
   const bannerColor = leader.isBot
     ? '#312E81'
     : ready
@@ -2953,20 +2954,20 @@ function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, hitBoxe
       ? THEME.COLORS.approve
       : THEME.COLORS.focus;
 
-  drawRoundedRect(ctx, bannerX, bannerY, bannerW, 30, 10, bannerColor, bannerBorder, 2);
+  drawRoundedRect(ctx, bannerX, bannerY, bannerW, 28, 9, bannerColor, bannerBorder, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
   ctx.font = font(14, '800');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = leader.isBot
-    ? `🤖 LÍDER ${leader.name.toUpperCase()} (CPU) ESTÁ ESCALANDO A EQUIPE...`
+    ? `[CPU] LÍDER ${leader.name.toUpperCase()} ESTÁ ESCALANDO A EQUIPE...`
     : ready
-      ? `✅ EQUIPE COMPLETA (${chosen}/${ui.requiredTeamSize}) — PRESSIONE (+) PARA VOTAR!`
-      : `👑 LÍDER ${leader.name.toUpperCase()}: ESCALE ${ui.requiredTeamSize} AGENTES PARA A MISSÃO ${gameState.missionIndex + 1} (${chosen}/${ui.requiredTeamSize})`;
-  ctx.fillText(msg, THEME.WIDTH / 2, bannerY + 16);
+      ? `✓ EQUIPE COMPLETA (${chosen}/${ui.requiredTeamSize}) — PRESSIONE (+) PARA VOTAR!`
+      : `★ LÍDER ${leader.name.toUpperCase()}: ESCALE ${ui.requiredTeamSize} AGENTES PARA A MISSÃO ${gameState.missionIndex + 1} (${chosen}/${ui.requiredTeamSize})`;
+  ctx.fillText(msg, THEME.WIDTH / 2, bannerY + 15);
 
   if (ready && !leader.isBot) {
-    hitBoxes.push({ x: bannerX, y: bannerY, w: bannerW, h: 30, onTap: () => ui.onConfirmTeamTap() });
+    hitBoxes.push({ x: bannerX, y: bannerY, w: bannerW, h: 28, onTap: () => ui.onConfirmTeamTap() });
   }
 
   drawControlBar(ctx, [
@@ -3042,8 +3043,8 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     ctx.fillText(`EQUIPE PROPOSTA: ${teamNames}`, cx, 248);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(26, '800');
-    ctx.fillText('PREPAREM O JOINHA 👍 (APROVAR) OU 👎 (REJEITAR)!', cx, 300);
+    ctx.font = font(24, '800');
+    ctx.fillText('PREPAREM O JOINHA: PARA CIMA (APROVAR) OU PARA BAIXO (REJEITAR)!', cx, 300);
 
     ctx.save();
     ctx.translate(cx, 424);
@@ -3082,19 +3083,19 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
     });
 
     const willPass = approvals > rejections;
-    const bannerW = 760;
+    const bannerW = 920;
     const bannerX = cx - bannerW / 2;
-    drawRoundedRect(ctx, bannerX, 152, bannerW, 30, 10, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
+    drawRoundedRect(ctx, bannerX, 154, bannerW, 28, 9, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = font(14, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      `VOTAÇÃO NA SALA:  ✓ ${approvals} APROVAR   ×   ✕ ${rejections} REJEITAR   (${willPass ? 'APROVADA' : 'REJEITADA'})  —  CLIQUE EM QUEM REJEITOU E APERTE (+)`,
+      `VOTOS: ✓ ${approvals} APROVAR × ✕ ${rejections} REJEITAR (${willPass ? 'APROVADA' : 'REJEITADA'})  •  MARQUE QUEM REJEITOU E APERTE (+)`,
       cx,
-      168,
+      169,
     );
-    hitBoxes.push({ x: bannerX, y: 152, w: bannerW, h: 30, onTap: () => ui.onConfirmVotesTap() });
+    hitBoxes.push({ x: bannerX, y: 154, w: bannerW, h: 28, onTap: () => ui.onConfirmVotesTap() });
 
     drawControlBar(ctx, [
       { button: 'D-Pad', label: 'Mover' },
@@ -3109,6 +3110,20 @@ function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   const voter = ui.currentSecretVoter;
   if (!voter) return;
   const avColor = THEME.AVATAR_COLORS[voter.id % THEME.AVATAR_COLORS.length];
+
+  if (voter.isBot) {
+    drawRoundedRect(ctx, safe.left + 120, 210, safe.width - 240, 340, 20, '#0B101B', '#818CF8', 2.5);
+    ctx.fillStyle = '#818CF8';
+    ctx.font = font(20, '800');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('VOTO SECRETO — AGENTE CPU', cx, 320);
+    ctx.fillStyle = THEME.COLORS.textPrimary;
+    ctx.font = font(38, '900');
+    ctx.fillText(`[CPU] ${voter.name.toUpperCase()} ESTÁ VOTANDO...`, cx, 384);
+    drawControlBar(ctx, [{ button: 'CPU', label: 'Registrando voto secreto...' }]);
+    return;
+  }
 
   drawRoundedRect(ctx, safe.left + 80, 186, safe.width - 160, 412, 20, '#05070C', THEME.COLORS.cardBorder, 2);
   ctx.fillStyle = THEME.COLORS.textSecondary;
@@ -3170,8 +3185,22 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
   const avColor = THEME.AVATAR_COLORS[agent.id % THEME.AVATAR_COLORS.length];
   const turn = gameState.missionTurn;
 
+  if (agent.isBot) {
+    drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#070B14', '#818CF8', 2.5);
+    ctx.fillStyle = '#818CF8';
+    ctx.font = font(20, '800');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`MISSÃO ${gameState.missionIndex + 1}  •  AGENTE ${gameState.missionCursor + 1} DE ${gameState.missionQueue.length}`, cx, 260);
+    ctx.fillStyle = THEME.COLORS.textPrimary;
+    ctx.font = font(40, '900');
+    ctx.fillText(`[CPU] ${agent.name.toUpperCase()} EXECUTANDO MISSÃO...`, cx, 330);
+    drawControlBar(ctx, [{ button: 'CPU', label: 'Enviando decisão secreta...' }]);
+    return;
+  }
+
   if (!turn.terminalOpen) {
-    // Anti-Leak Curtain before Mission Decision
+    // Anti-Leak Curtain before Mission Decision (requires Hold A — no instant tap bypass)
     drawRoundedRect(ctx, safe.left, safe.top, safe.width, 574, 20, '#05070C', THEME.COLORS.resistance, 2);
 
     drawRoundedRect(ctx, cx - 220, safe.top + 28, 440, 36, 10, '#092B47', THEME.COLORS.resistance, 1.5);
@@ -3196,11 +3225,10 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
     drawRoundedRect(ctx, cx - 340, 286, 680, 48, 12, '#1F1215', '#EF4444', 1.5);
     ctx.fillStyle = '#FECACA';
     ctx.font = font(18, '700');
-    ctx.fillText('🙈  DEMAIS JOGADORES: DESVIEM O OLHAR ENQUANTO O AGENTE VOTA', cx, 311);
+    ctx.fillText('[!] DEMAIS JOGADORES: DESVIEM O OLHAR ENQUANTO O AGENTE VOTA', cx, 311);
 
     const ratio = Math.min(1, ui.confirmHoldSeconds / 0.5);
     drawHoldRing(ctx, cx, 434, 52, ratio, 'Segure (A) por 0,5s para abrir o terminal da missão', THEME.COLORS.focus);
-    hitBoxes.push({ x: cx - 72, y: 374, w: 144, h: 124, onTap: () => ui.onQuickMissionOpenTap() });
 
     drawControlBar(ctx, [{ button: 'A', label: 'Segure (0,5s) para Abrir Terminal' }]);
     return;
@@ -3276,7 +3304,7 @@ function renderMissionExecutionScreen(ctx, gameState, agent, ui, sprites, hitBox
     drawRoundedRect(ctx, cx - 360, 512, 720, 48, 12, '#092B47', THEME.COLORS.commander, 2);
     ctx.fillStyle = '#E0F2FE';
     ctx.font = font(16, '800');
-    ctx.fillText(`🛡  ${turn.warning}`, cx, 537);
+    ctx.fillText(`[!] ${turn.warning}`, cx, 537);
   } else if (!turn.selectedCard) {
     drawRoundedRect(ctx, cx - 220, 512, 440, 44, 12, '#111827', THEME.COLORS.focus, 2);
     ctx.fillStyle = THEME.COLORS.focus;
@@ -3297,20 +3325,20 @@ function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator, hitBox
   const allRevealed = rev.revealedCount >= rev.cards.length;
 
   drawHudHeader(ctx, gameState, animator, { enabled: false }, sprites);
-  drawRoundedRect(ctx, safe.left, 178, safe.width, 434, 18, '#0B101B', THEME.COLORS.cardBorder, 2);
+  drawRoundedRect(ctx, safe.left, 166, safe.width, 446, 18, '#0B101B', THEME.COLORS.cardBorder, 2);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
   ctx.font = font(28, '900');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`RESULTADO DA MISSÃO ${gameState.missionIndex + 1} (CARTAS EMBARALHADAS)`, cx, 218);
+  ctx.fillText(`RESULTADO DA MISSÃO ${gameState.missionIndex + 1} (CARTAS EMBARALHADAS)`, cx, 208);
 
   const count = rev.cards.length;
   const cardW = Math.min(186, Math.floor((safe.width - 120 - (count - 1) * 20) / count));
   const cardH = 236;
   const totalW = count * cardW + (count - 1) * 20;
   const startX = cx - totalW / 2;
-  const cardY = 262;
+  const cardY = 254;
 
   rev.cards.forEach((cardType, idx) => {
     const x = startX + idx * (cardW + 20);
@@ -3344,18 +3372,18 @@ function renderMissionRevealScreen(ctx, gameState, ui, sprites, animator, hitBox
   if (allRevealed) {
     const winRes = rev.outcome === FACTIONS.RESISTANCE;
     const bannerColor = winRes ? THEME.COLORS.resistance : THEME.COLORS.spy;
-    drawRoundedRect(ctx, cx - 340, 524, 680, 66, 14, winRes ? '#092B47' : '#3E0B14', bannerColor, 3);
+    drawRoundedRect(ctx, cx - 350, 520, 700, 66, 14, winRes ? '#092B47' : '#3E0B14', bannerColor, 3);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(26, '900');
+    ctx.font = font(24, '900');
     const title = winRes
-      ? `🛡 MISSÃO CUMPRIDA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'} / precisa ${rev.failsRequired})`
-      : `🔥 MISSÃO SABOTADA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'})`;
-    ctx.fillText(title, cx, 558);
-    hitBoxes.push({ x: cx - 340, y: 524, w: 680, h: 66, onTap: () => ui.onFinishMissionRevealTap() });
+      ? `✓ MISSÃO CUMPRIDA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'} / precisa ${rev.failsRequired})`
+      : `✕ MISSÃO SABOTADA! (${rev.sabotageCount} sabotagem${rev.sabotageCount === 1 ? '' : 's'})`;
+    ctx.fillText(title, cx, 554);
+    hitBoxes.push({ x: cx - 350, y: 520, w: 700, h: 66, onTap: () => ui.onFinishMissionRevealTap() });
   } else {
     ctx.fillStyle = THEME.COLORS.focus;
     ctx.font = font(18, '700');
-    ctx.fillText('Virando cartas...', cx, 554);
+    ctx.fillText('Virando cartas...', cx, 550);
   }
 
   drawControlBar(ctx, [
@@ -3374,7 +3402,7 @@ function renderAssassinationScreen(ctx, gameState, ui, sprites, animator, hitBox
     const focused = isResistance && ui.boardFocus === idx;
     drawPlayerCard(ctx, rects[idx], player, {
       focused,
-      revealRole: !isResistance, // Spies reveal themselves publicly for discussion
+      revealRole: !isResistance,
       targetable: isResistance,
       crosshair: isResistance,
     }, sprites, animator);
@@ -3384,18 +3412,18 @@ function renderAssassinationScreen(ctx, gameState, ui, sprites, animator, hitBox
     }
   });
 
-  const bannerW = 860;
-  drawRoundedRect(ctx, cx - bannerW / 2, 150, bannerW, 34, 10, '#450A0A', THEME.COLORS.assassin, 2.5);
+  const bannerW = 880;
+  drawRoundedRect(ctx, cx - bannerW / 2, 154, bannerW, 28, 9, '#450A0A', THEME.COLORS.assassin, 2.5);
   ctx.fillStyle = '#FFE4E6';
-  ctx.font = font(15, '900');
+  ctx.font = font(14, '900');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = assassin && assassin.isBot
-    ? `🎯 ASSASSINO ${assassin.name.toUpperCase()} (CPU) ESTÁ ESCOLHENDO O ALVO...`
+    ? `[CPU] ASSASSINO ${assassin.name.toUpperCase()} ESTÁ ESCOLHENDO O ALVO...`
     : ui.assassinConfirmTarget !== null
-      ? `🎯 CONFIRMAR TIRO EM ${gameState.players[ui.assassinConfirmTarget].name.toUpperCase()}? PRESSIONE (A) NOVAMENTE!`
-      : `🎯 FASE DE ASSASSINATO! ${assassin ? assassin.name.toUpperCase() : 'ASSASSINO'}: ESCOLHA QUEM É O COMANDANTE!`;
-  ctx.fillText(msg, cx, 168);
+      ? `[ALVO] CONFIRMAR TIRO EM ${gameState.players[ui.assassinConfirmTarget].name.toUpperCase()}? PRESSIONE (A) NOVAMENTE!`
+      : `[ASSASSINATO] ${assassin ? assassin.name.toUpperCase() : 'ASSASSINO'}: ESCOLHA QUEM É O COMANDANTE!`;
+  ctx.fillText(msg, cx, 169);
 
   drawControlBar(ctx, [
     { button: 'D-Pad', label: 'Mirar na Resistência' },
@@ -3410,13 +3438,13 @@ function renderGameOverScreen(ctx, gameState, ui, sprites, animator, hitBoxes) {
   const resWon = gameState.winner === FACTIONS.RESISTANCE;
   const accent = resWon ? THEME.COLORS.resistance : THEME.COLORS.spy;
 
-  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 128, 18, resWon ? THEME.COLORS.resistanceDeep : THEME.COLORS.spyDeep, accent, 3);
+  drawRoundedRect(ctx, safe.left, safe.top, safe.width, 134, 18, resWon ? THEME.COLORS.resistanceDeep : THEME.COLORS.spyDeep, accent, 3);
 
   ctx.fillStyle = THEME.COLORS.textPrimary;
   ctx.font = font(42, '900');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(resWon ? '🛡 VITÓRIA DA RESISTÊNCIA!' : '🔥 VITÓRIA DOS ESPIÕES!', cx, safe.top + 48);
+  ctx.fillText(resWon ? '★ VITÓRIA DA RESISTÊNCIA! ★' : '✕ VITÓRIA DOS ESPIÕES! ✕', cx, safe.top + 48);
 
   const reasons = {
     THREE_SUCCESSFUL_MISSIONS: '3 Missões concluídas com sucesso!',
@@ -3634,10 +3662,10 @@ function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBoxes) {
     });
   } else {
     const actions = [
-      { id: 'resume', label: '▶ RETOMAR JOGO' },
-      { id: 'mute', label: sfxMuted ? '🔇 EFEITOS SONOROS: DESLIGADOS (ATIVAR)' : '🔊 EFEITOS SONOROS: LIGADOS (SILENCIAR)' },
-      { id: 'setup', label: '⚙ VOLTAR PARA A CONFIGURAÇÃO' },
-      { id: 'title', label: '🏠 VOLTAR PARA A TELA INICIAL' },
+      { id: 'resume', label: '► RETOMAR JOGO' },
+      { id: 'mute', label: sfxMuted ? '[SOM OFF] EFEITOS SONOROS: DESLIGADOS (ATIVAR)' : '[SOM ON] EFEITOS SONOROS: LIGADOS (SILENCIAR)' },
+      { id: 'setup', label: '[CONFIG] VOLTAR PARA A CONFIGURAÇÃO' },
+      { id: 'title', label: '[INÍCIO] VOLTAR PARA A TELA INICIAL' },
     ];
     actions.forEach((act, idx) => {
       const ry = bodyY + 24 + idx * 92;
@@ -3820,6 +3848,7 @@ class ResistanceApp {
 
   _onPhaseChanged(nextPhase) {
     this._fadeAlpha = 0.35;
+    this.ui.keyboard.open = false;
     this.input.resetConfirmHold();
     this.ui.confirmHoldSeconds = 0;
 
@@ -4101,7 +4130,8 @@ class ResistanceApp {
         const keys = ['bodyguard', 'falseCommander', 'deepCover', 'blindSpy'];
         const key = keys[this.ui.setupFocus - 2];
         if (key) {
-          this.engine.updateConfig({ roleOptions: { [key]: !cfg.roleOptions[key] } });
+          const nextVal = !cfg.roleOptions[key];
+          this.engine.updateConfig({ roleOptions: { [key]: nextVal } }, nextVal ? key : null);
         }
       }
     } else if (this.ui.setupTab === 2) {
@@ -4438,6 +4468,8 @@ class ResistanceApp {
         this.engine.openMissionTerminal();
         this.engine.selectMissionCard(card);
         this.engine.confirmMissionCard();
+        this.input.resetConfirmHold();
+        this.ui.confirmHoldSeconds = 0;
         this.ui.botActionTimer = 0.25;
       }
       return;
@@ -4613,8 +4645,12 @@ class ResistanceApp {
     this.animator.renderParticles(ctx);
 
     if (this.overlay === 'HISTORY') {
+      this._hitBoxes.length = 0;
+      this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
       renderHistoryOverlay(ctx, state, this.ui, this._hitBoxes);
     } else if (this.overlay === 'RULES') {
+      this._hitBoxes.length = 0;
+      this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
       renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx.muted, this._hitBoxes);
     }
 
@@ -4691,7 +4727,12 @@ function loop(now) {
     ? Array.from(navigator.getGamepads())
     : [];
   app.update(dt, pads);
+  const sx = (screen.width || 1280) / 1280;
+  const sy = (screen.height || 720) / 720;
+  ctx.save();
+  ctx.scale(sx, sy);
   app.render(ctx);
+  ctx.restore();
   requestAnimationFrame(loop);
 }
 

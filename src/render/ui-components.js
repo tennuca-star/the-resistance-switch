@@ -78,10 +78,12 @@ export function drawBackground(ctx, animator, dockedPolish = false) {
   ctx.restore();
 }
 
+export const HUD_HEADER_BOTTOM = 148;
+
 export function computePlayerGridLayout(playerCount) {
   const safe = THEME.SAFE;
-  const topY = 178;
-  const availH = 428; // y: 178..606 strictly inside 172..612
+  const topY = 190;
+  const availH = 418; // y: 190..608 strictly inside Safe Zone with zero overlap against ribbon (154..182)
   const gapX = 18;
   const gapY = 18;
 
@@ -90,7 +92,7 @@ export function computePlayerGridLayout(playerCount) {
   const maxCols = Math.max(topCount, bottomCount);
 
   const cardW = Math.min(212, Math.floor((safe.width - gapX * (maxCols - 1)) / maxCols));
-  const cardH = Math.floor((availH - gapY) / 2); // ~205px
+  const cardH = Math.floor((availH - gapY) / 2); // 200px
 
   const rects = [];
   const rows = [
@@ -118,32 +120,32 @@ export function computePlayerGridLayout(playerCount) {
 export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const safe = THEME.SAFE;
   const y = safe.top;
-  const h = 128;
+  const h = HUD_HEADER_BOTTOM - y; // 112px (y: 36..148)
   drawRoundedRect(ctx, safe.left, y, safe.width, h, 16, THEME.COLORS.headerBg, THEME.COLORS.cardBorder, 2);
 
   // Left score: Resistance
-  drawRoundedRect(ctx, safe.left + 16, y + 16, 214, 62, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
+  drawRoundedRect(ctx, safe.left + 16, y + 12, 214, 54, 12, THEME.COLORS.resistanceDeep, THEME.COLORS.resistance, 2);
   ctx.fillStyle = THEME.COLORS.commander;
-  ctx.font = font(14, '700');
+  ctx.font = font(13, '700');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('RESISTÊNCIA', safe.left + 32, y + 36);
+  ctx.fillText('RESISTÊNCIA', safe.left + 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(30, '800');
+  ctx.font = font(28, '800');
   ctx.textAlign = 'right';
-  ctx.fillText(String(gameState.resistanceScore), safe.left + 214, y + 48);
+  ctx.fillText(String(gameState.resistanceScore), safe.left + 214, y + 40);
 
   // Right score: Spies
   const rightBoxX = safe.right - 230;
-  drawRoundedRect(ctx, rightBoxX, y + 16, 214, 62, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
+  drawRoundedRect(ctx, rightBoxX, y + 12, 214, 54, 12, THEME.COLORS.spyDeep, THEME.COLORS.spy, 2);
   ctx.fillStyle = '#FCA5A5';
-  ctx.font = font(14, '700');
+  ctx.font = font(13, '700');
   ctx.textAlign = 'right';
-  ctx.fillText('ESPIÕES', safe.right - 32, y + 36);
+  ctx.fillText('ESPIÕES', safe.right - 30, y + 39);
   ctx.fillStyle = THEME.COLORS.textPrimary;
-  ctx.font = font(30, '800');
+  ctx.font = font(28, '800');
   ctx.textAlign = 'left';
-  ctx.fillText(String(gameState.spyScore), rightBoxX + 16, y + 48);
+  ctx.fillText(String(gameState.spyScore), rightBoxX + 16, y + 40);
 
   // Center 5 Mission Medallions
   const count = gameState.players.length || gameState.config.playerCount;
@@ -151,9 +153,8 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
   const centerX = THEME.WIDTH / 2;
   const spacing = 112;
   const startX = centerX - spacing * 2;
-  const medY = y + 47;
+  const medY = y + 42;
 
-  // Connector line
   ctx.strokeStyle = '#334155';
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -166,7 +167,7 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const res = gameState.missionResults[i];
     const isCurrent = i === gameState.missionIndex && !gameState.winner;
     const pulse = isCurrent ? 1 + Math.sin((animator?.time || 0) * 5) * 0.06 : 1;
-    const rad = 28 * pulse;
+    const rad = 25 * pulse;
 
     let fill = '#1E293B';
     let stroke = '#475569';
@@ -196,28 +197,28 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.restore();
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(22, '800');
+    ctx.font = font(21, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(tableRow.missions[i]), mx, medY + 1);
 
     if (tableRow.failsRequired[i] >= 2) {
-      drawRoundedRect(ctx, mx - 46, y + 4, 92, 18, 6, '#7C2D12', '#F97316', 1.5);
+      drawRoundedRect(ctx, mx - 46, y + 3, 92, 16, 5, '#7C2D12', '#F97316', 1.5);
       ctx.fillStyle = '#FFEDD5';
-      ctx.font = font(10, '800');
-      ctx.fillText('2 SABOTAGENS', mx, y + 13);
+      ctx.font = font(9, '800');
+      ctx.fillText('2 SABOTAGENS', mx, y + 11);
     }
   }
 
-  // Bottom sub-bar inside header: Rejections Track + Discussion Timer
-  const trackY = y + 102;
+  // Bottom sub-bar inside header: Rejections Track + Mode + Discussion Timer
+  const trackY = y + 90;
   ctx.fillStyle = THEME.COLORS.textSecondary;
-  ctx.font = font(13, '700');
+  ctx.font = font(12, '700');
   ctx.textAlign = 'left';
   ctx.fillText('REJEIÇÕES:', safe.left + 20, trackY);
 
   for (let r = 0; r < 5; r++) {
-    const rx = safe.left + 124 + r * 30;
+    const rx = safe.left + 116 + r * 28;
     const active = r < gameState.consecutiveRejections;
     const isFifth = r === 4;
     ctx.save();
@@ -226,22 +227,20 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     ctx.fillStyle = active ? THEME.COLORS.spy : isFifth ? '#450A0A' : '#1E293B';
     ctx.strokeStyle = active || isFifth ? THEME.COLORS.spy : '#475569';
     ctx.lineWidth = 2;
-    ctx.fillRect(-7, -7, 14, 14);
-    ctx.strokeRect(-7, -7, 14, 14);
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.strokeRect(-6, -6, 12, 12);
     ctx.restore();
   }
   if (sprites) {
-    sprites.draw(ctx, 'skull_alert', safe.left + 264, trackY - 12, 24);
+    sprites.draw(ctx, 'skull_alert', safe.left + 250, trackY - 11, 22);
   }
 
-  // Center Mode pill
   const modeText = gameState.config.mode === 'COMPLETE' ? 'MODO COMPLETO' : 'MODO CLÁSSICO';
   ctx.fillStyle = '#94A3B8';
   ctx.font = font(13, '700');
   ctx.textAlign = 'center';
   ctx.fillText(`${modeText}  •  MISSÃO ${gameState.missionIndex + 1}/5`, centerX, trackY);
 
-  // Right: Discussion Timer pill
   if (timerState && timerState.enabled) {
     const secs = Math.max(0, Math.ceil(timerState.remaining));
     const mm = String(Math.floor(secs / 60)).padStart(2, '0');
@@ -249,12 +248,12 @@ export function drawHudHeader(ctx, gameState, animator, timerState, sprites) {
     const urgent = secs <= 15 && secs > 0;
     const pillColor = timerState.paused ? '#1F2937' : urgent ? '#7F1D1D' : '#0F172A';
     const borderColor = timerState.paused ? '#64748B' : urgent ? '#EF4444' : '#38BDF8';
-    drawRoundedRect(ctx, safe.right - 224, y + 86, 208, 30, 8, pillColor, borderColor, 1.5);
+    drawRoundedRect(ctx, safe.right - 224, y + 76, 208, 28, 8, pillColor, borderColor, 1.5);
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(14, '700');
+    ctx.font = font(13, '800');
     ctx.textAlign = 'center';
-    const status = timerState.paused ? 'PAUSADO' : 'DISCUSSÃO';
-    ctx.fillText(`⏱ ${status} ${mm}:${ss}`, safe.right - 120, y + 101);
+    const status = timerState.paused ? 'PAUSADO' : 'TEMPO';
+    ctx.fillText(`${status}  ${mm}:${ss}`, safe.right - 120, y + 91);
   }
 }
 

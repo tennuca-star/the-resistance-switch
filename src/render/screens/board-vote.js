@@ -38,10 +38,10 @@ export function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, 
     }
   });
 
-  // Floating status ribbon at top edge of board (cleanly centered between header and cards)
-  const bannerW = 680;
+  // Floating status ribbon cleanly placed between HUD header (y<=148) and cards (y>=190)
+  const bannerW = 780;
   const bannerX = (THEME.WIDTH - bannerW) / 2;
-  const bannerY = 152;
+  const bannerY = 154;
   const bannerColor = leader.isBot
     ? '#312E81'
     : ready
@@ -53,20 +53,20 @@ export function renderTeamProposalScreen(ctx, gameState, ui, sprites, animator, 
       ? THEME.COLORS.approve
       : THEME.COLORS.focus;
 
-  drawRoundedRect(ctx, bannerX, bannerY, bannerW, 30, 10, bannerColor, bannerBorder, 2);
+  drawRoundedRect(ctx, bannerX, bannerY, bannerW, 28, 9, bannerColor, bannerBorder, 2);
   ctx.fillStyle = THEME.COLORS.textPrimary;
   ctx.font = font(14, '800');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const msg = leader.isBot
-    ? `🤖 LÍDER ${leader.name.toUpperCase()} (CPU) ESTÁ ESCALANDO A EQUIPE...`
+    ? `[CPU] LÍDER ${leader.name.toUpperCase()} ESTÁ ESCALANDO A EQUIPE...`
     : ready
-      ? `✅ EQUIPE COMPLETA (${chosen}/${ui.requiredTeamSize}) — PRESSIONE (+) PARA VOTAR!`
-      : `👑 LÍDER ${leader.name.toUpperCase()}: ESCALE ${ui.requiredTeamSize} AGENTES PARA A MISSÃO ${gameState.missionIndex + 1} (${chosen}/${ui.requiredTeamSize})`;
-  ctx.fillText(msg, THEME.WIDTH / 2, bannerY + 16);
+      ? `✓ EQUIPE COMPLETA (${chosen}/${ui.requiredTeamSize}) — PRESSIONE (+) PARA VOTAR!`
+      : `★ LÍDER ${leader.name.toUpperCase()}: ESCALE ${ui.requiredTeamSize} AGENTES PARA A MISSÃO ${gameState.missionIndex + 1} (${chosen}/${ui.requiredTeamSize})`;
+  ctx.fillText(msg, THEME.WIDTH / 2, bannerY + 15);
 
   if (ready && !leader.isBot) {
-    hitBoxes.push({ x: bannerX, y: bannerY, w: bannerW, h: 30, onTap: () => ui.onConfirmTeamTap() });
+    hitBoxes.push({ x: bannerX, y: bannerY, w: bannerW, h: 28, onTap: () => ui.onConfirmTeamTap() });
   }
 
   drawControlBar(ctx, [
@@ -142,8 +142,8 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     ctx.fillText(`EQUIPE PROPOSTA: ${teamNames}`, cx, 248);
 
     ctx.fillStyle = THEME.COLORS.textPrimary;
-    ctx.font = font(26, '800');
-    ctx.fillText('PREPAREM O JOINHA 👍 (APROVAR) OU 👎 (REJEITAR)!', cx, 300);
+    ctx.font = font(24, '800');
+    ctx.fillText('PREPAREM O JOINHA: PARA CIMA (APROVAR) OU PARA BAIXO (REJEITAR)!', cx, 300);
 
     ctx.save();
     ctx.translate(cx, 424);
@@ -182,19 +182,19 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
     });
 
     const willPass = approvals > rejections;
-    const bannerW = 760;
+    const bannerW = 920;
     const bannerX = cx - bannerW / 2;
-    drawRoundedRect(ctx, bannerX, 152, bannerW, 30, 10, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
+    drawRoundedRect(ctx, bannerX, 154, bannerW, 28, 9, willPass ? '#14532D' : '#7F1D1D', willPass ? THEME.COLORS.approve : THEME.COLORS.reject, 2);
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = font(14, '800');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
-      `VOTAÇÃO NA SALA:  ✓ ${approvals} APROVAR   ×   ✕ ${rejections} REJEITAR   (${willPass ? 'APROVADA' : 'REJEITADA'})  —  CLIQUE EM QUEM REJEITOU E APERTE (+)`,
+      `VOTOS: ✓ ${approvals} APROVAR × ✕ ${rejections} REJEITAR (${willPass ? 'APROVADA' : 'REJEITADA'})  •  MARQUE QUEM REJEITOU E APERTE (+)`,
       cx,
-      168,
+      169,
     );
-    hitBoxes.push({ x: bannerX, y: 152, w: bannerW, h: 30, onTap: () => ui.onConfirmVotesTap() });
+    hitBoxes.push({ x: bannerX, y: 154, w: bannerW, h: 28, onTap: () => ui.onConfirmVotesTap() });
 
     drawControlBar(ctx, [
       { button: 'D-Pad', label: 'Mover' },
@@ -209,6 +209,20 @@ export function renderTeamVoteScreen(ctx, gameState, ui, sprites, animator, hitB
   const voter = ui.currentSecretVoter;
   if (!voter) return;
   const avColor = THEME.AVATAR_COLORS[voter.id % THEME.AVATAR_COLORS.length];
+
+  if (voter.isBot) {
+    drawRoundedRect(ctx, safe.left + 120, 210, safe.width - 240, 340, 20, '#0B101B', '#818CF8', 2.5);
+    ctx.fillStyle = '#818CF8';
+    ctx.font = font(20, '800');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('VOTO SECRETO — AGENTE CPU', cx, 320);
+    ctx.fillStyle = THEME.COLORS.textPrimary;
+    ctx.font = font(38, '900');
+    ctx.fillText(`[CPU] ${voter.name.toUpperCase()} ESTÁ VOTANDO...`, cx, 384);
+    drawControlBar(ctx, [{ button: 'CPU', label: 'Registrando voto secreto...' }]);
+    return;
+  }
 
   drawRoundedRect(ctx, safe.left + 80, 186, safe.width - 160, 412, 20, '#05070C', THEME.COLORS.cardBorder, 2);
   ctx.fillStyle = THEME.COLORS.textSecondary;

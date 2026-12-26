@@ -146,6 +146,7 @@ export class ResistanceApp {
 
   _onPhaseChanged(nextPhase) {
     this._fadeAlpha = 0.35;
+    this.ui.keyboard.open = false;
     this.input.resetConfirmHold();
     this.ui.confirmHoldSeconds = 0;
 
@@ -427,7 +428,8 @@ export class ResistanceApp {
         const keys = ['bodyguard', 'falseCommander', 'deepCover', 'blindSpy'];
         const key = keys[this.ui.setupFocus - 2];
         if (key) {
-          this.engine.updateConfig({ roleOptions: { [key]: !cfg.roleOptions[key] } });
+          const nextVal = !cfg.roleOptions[key];
+          this.engine.updateConfig({ roleOptions: { [key]: nextVal } }, nextVal ? key : null);
         }
       }
     } else if (this.ui.setupTab === 2) {
@@ -764,6 +766,8 @@ export class ResistanceApp {
         this.engine.openMissionTerminal();
         this.engine.selectMissionCard(card);
         this.engine.confirmMissionCard();
+        this.input.resetConfirmHold();
+        this.ui.confirmHoldSeconds = 0;
         this.ui.botActionTimer = 0.25;
       }
       return;
@@ -939,8 +943,12 @@ export class ResistanceApp {
     this.animator.renderParticles(ctx);
 
     if (this.overlay === 'HISTORY') {
+      this._hitBoxes.length = 0;
+      this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
       renderHistoryOverlay(ctx, state, this.ui, this._hitBoxes);
     } else if (this.overlay === 'RULES') {
+      this._hitBoxes.length = 0;
+      this._hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
       renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx.muted, this._hitBoxes);
     }
 

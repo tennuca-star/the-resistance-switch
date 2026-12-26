@@ -152,6 +152,8 @@ export function renderSetupScreen(ctx, gameState, ui, sprites, hitBoxes) {
   ]);
 
   if (ui.keyboard.open) {
+    hitBoxes.length = 0;
+    hitBoxes.push({ x: 0, y: 0, w: THEME.WIDTH, h: THEME.HEIGHT, onTap: () => {} });
     drawVirtualKeyboard(ctx, ui.keyboard);
   }
 }
@@ -266,7 +268,7 @@ function renderSetupModeTab(ctx, cfg, tableRow, ui, sprites, hitBoxes, x, y, w) 
     ctx.fillStyle = THEME.COLORS.focus;
     ctx.font = font(14, '700');
     ctx.textAlign = 'left';
-    ctx.fillText(`⚠ ${cfg.roleWarnings[0]}`, x + 8, y + 436);
+    ctx.fillText(`[!] ${cfg.roleWarnings[0]}`, x + 8, y + 436);
   }
 }
 
@@ -340,7 +342,7 @@ function renderSetupPlayersTab(ctx, gameState, ui, hitBoxes, x, y, w) {
     ctx.fillStyle = THEME.COLORS.textPrimary;
     ctx.font = font(14, '800');
     ctx.textAlign = 'center';
-    ctx.fillText(p.isBot ? '🤖 BOT CPU' : '👤 HUMANO', pillX + 61, pillY + 19);
+    ctx.fillText(p.isBot ? '[CPU] BOT' : 'HUMANO', pillX + 61, pillY + 19);
 
     hitBoxes.push({ x: px, y: py, w: cardW - 146, h: cardH, onTap: () => ui.onPlayerEditTap(idx) });
     hitBoxes.push({ x: pillX, y: pillY, w: 122, h: 36, onTap: () => ui.onPlayerBotTap(idx) });
@@ -354,7 +356,7 @@ function renderSetupRoomTab(ctx, cfg, ui, hitBoxes, x, y, w) {
       label: 'MODO DE VOTAÇÃO DA EQUIPE',
       value: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? 'MODO A: RÁPIDA NA SALA (JOINHA)' : 'MODO B: VOTO SECRETO NO CONTROLE',
       sub: cfg.voteMode === VOTE_MODES.ROOM_QUICK
-        ? 'Contagem 3-2-1 na TV, todos fazem joinha 👍/👎 e quem segura o controle marca só quem rejeitou.'
+        ? 'Contagem 3-2-1 na TV, todos fazem joinha (aprovar/rejeitar) e quem segura o controle marca só quem rejeitou.'
         : 'Passa o controle um por um com voto secreto antes de revelar tudo junto.',
     },
     {

@@ -61,7 +61,12 @@ function loop(now) {
     ? Array.from(navigator.getGamepads())
     : [];
   app.update(dt, pads);
+  const sx = (screen.width || 1280) / 1280;
+  const sy = (screen.height || 720) / 720;
+  ctx.save();
+  ctx.scale(sx, sy);
   app.render(ctx);
+  ctx.restore();
   requestAnimationFrame(loop);
 }
 

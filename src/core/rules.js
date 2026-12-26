@@ -133,7 +133,7 @@ export function getMissionConfig(playerCount, missionIndex) {
   };
 }
 
-export function reconcileRoleOptions(playerCount, mode, rawOptions = DEFAULT_COMPLETE_ROLES) {
+export function reconcileRoleOptions(playerCount, mode, rawOptions = DEFAULT_COMPLETE_ROLES, preferredKey = null) {
   const row = MISSION_TABLE[playerCount];
   if (!row) {
     throw new RangeError(`Contagem de jogadores inválida: ${playerCount} (use 5 a 10).`);
@@ -152,9 +152,12 @@ export function reconcileRoleOptions(playerCount, mode, rawOptions = DEFAULT_COM
 
   // Assassin always occupies 1 Spy slot in Mode 2.
   const maxExtraSpies = Math.max(0, row.spies - 1);
-  // Priority order when trimming excess Spy roles: keep False Commander > Deep Cover > Blind Spy.
-  const spyKeys = ['falseCommander', 'deepCover', 'blindSpy'];
-  let activeSpies = spyKeys.filter((k) => options[k]);
+  // Priority order when trimming excess Spy roles: keep newly preferredKey first, then False Commander > Deep Cover > Blind Spy.
+  const baseSpyKeys = ['falseCommander', 'deepCover', 'blindSpy'];
+  const spyKeys = preferredKey && baseSpyKeys.includes(preferredKey)
+    ? [preferredKey, ...baseSpyKeys.filter((k) => k !== preferredKey)]
+    : baseSpyKeys;
+  const activeSpies = spyKeys.filter((k) => options[k]);
   if (activeSpies.length > maxExtraSpies) {
     for (let i = activeSpies.length - 1; i >= maxExtraSpies; i--) {
       const removed = activeSpies[i];

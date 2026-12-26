@@ -104,9 +104,9 @@ export class GameEngine {
     this._syncSetupPlayers();
   }
 
-  _syncSetupPlayers() {
+  _syncSetupPlayers(preferredRoleKey = null) {
     const count = this.state.config.playerCount;
-    const reconciled = reconcileRoleOptions(count, this.state.config.mode, this.state.config.roleOptions);
+    const reconciled = reconcileRoleOptions(count, this.state.config.mode, this.state.config.roleOptions, preferredRoleKey);
     this.state.config.roleOptions = reconciled.options;
     this.state.config.roleWarnings = reconciled.warnings;
     this.state.players = this._roster.slice(0, count).map((p, idx) => ({
@@ -186,7 +186,7 @@ export class GameEngine {
     this.state.phase = STATES.TITLE;
   }
 
-  updateConfig(patch = {}) {
+  updateConfig(patch = {}, preferredRoleKey = null) {
     const cfg = this.state.config;
     if (patch.playerCount !== undefined) {
       cfg.playerCount = Math.max(5, Math.min(10, Math.round(patch.playerCount)));
@@ -206,7 +206,7 @@ export class GameEngine {
     if (patch.mediatorMode !== undefined) {
       cfg.mediatorMode = Boolean(patch.mediatorMode);
     }
-    this._syncSetupPlayers();
+    this._syncSetupPlayers(preferredRoleKey);
   }
 
   setPlayerCount(count) {

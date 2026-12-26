@@ -182,10 +182,10 @@ export function renderRulesOverlay(ctx, gameState, ui, sprites, sfxMuted, hitBox
     });
   } else {
     const actions = [
-      { id: 'resume', label: '▶ RETOMAR JOGO' },
-      { id: 'mute', label: sfxMuted ? '🔇 EFEITOS SONOROS: DESLIGADOS (ATIVAR)' : '🔊 EFEITOS SONOROS: LIGADOS (SILENCIAR)' },
-      { id: 'setup', label: '⚙ VOLTAR PARA A CONFIGURAÇÃO' },
-      { id: 'title', label: '🏠 VOLTAR PARA A TELA INICIAL' },
+      { id: 'resume', label: '► RETOMAR JOGO' },
+      { id: 'mute', label: sfxMuted ? '[SOM OFF] EFEITOS SONOROS: DESLIGADOS (ATIVAR)' : '[SOM ON] EFEITOS SONOROS: LIGADOS (SILENCIAR)' },
+      { id: 'setup', label: '[CONFIG] VOLTAR PARA A CONFIGURAÇÃO' },
+      { id: 'title', label: '[INÍCIO] VOLTAR PARA A TELA INICIAL' },
     ];
     actions.forEach((act, idx) => {
       const ry = bodyY + 24 + idx * 92;
