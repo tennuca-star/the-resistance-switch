@@ -13,4 +13,9 @@ Esta arquitetura nativa em C++ (`libnx + SDL2`) foi desenhada para que **The Res
 
 ## Como criar o próximo jogo (ou juntar na coletânea)
 - **Jogo separado (mesmo molde):** copie `native/`, troque o nome/pasta/manifest em `Makefile` e `update_check.cpp`, e substitua `src/game_core.h` + as telas de partida em `src/main.cpp`.
-- **Coletânea "50 jogos em 1":** mantenha um único `.nro` com uma tela **Hub da Coletânea** escolhendo qual módulo `IGame` rodar (`resistance_core.h`, `chess_core.h`, `checkers_core.h`, `airhockey_core.h`, etc.), compartilhando a mesma fonte, sistema de controles, vibração, Touch e o mesmo atualizador A/B!
+- **Coletânea "50 jogos em 1":** mantenha um único `.nro` com uma tela **Hub da Coletânea** escolhendo qual módulo `IGame` rodar (`resistance_core.h`, `richup_core.h`, `chess_core.h`, `checkers_core.h`, `solitaire_core.h`, etc.), compartilhando a mesma fonte, sistema de controles, vibração, Touch e o mesmo atualizador A/B!
+
+## Jogos planejados pelo dono (ordem de prioridade)
+1. **The Resistance** *(em produção — base principal, 5 a 10 primos na TV).*
+2. **Banco Imobiliário moderno estilo RichUp (`richup.io`)** *(próximo grande jogo — visual limpo/moderno para jogar com os primos na TV).*
+3. **Clássicos leves de tabuleiro e cartas:** Xadrez, Damas, Paciência, Spider, jogos de cartas rápidos, Air Hockey, Tênis e minigames leves de família (foco em 2 a 10 pessoas na TV + modo solo/bots).
