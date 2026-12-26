@@ -93,3 +93,39 @@ Documento consolidado com todas as decisões e preferências do Thiago em **26/1
   - Revisar timeouts, retentativas silenciosas, detecção de rede e verificação de `manifest-nativo.json` (garantindo que nunca trave o jogo sem internet e sempre baixe com SHA-256 + `NRO0` conferidos).
 - **Acabamento cinematográfico / de estúdio:**
   - Tratar cada tela, transição, som, vibração e iluminação como um jogo de console de estúdio — fluido a 60 fps, imersivo, coeso e sem cara de protótipo.
+
+---
+
+## 8. Mais 20 Melhorias de Qualidade, Estética "Sala de Guerra" & UX (Itens 21–40)
+
+### A. Estética "Sala de Guerra / WAR" & Acabamento Visual
+21. **Mesa Tática como Tabuleiro Principal:** mesa de operações central com marcações sutis de coordenadas, cantoneiras metálicas e holofote central (estilo mapa de guerra).
+22. **Cartas com Textura Tática + Cantos Chanfrados (*Metal Gear / XCOM*):** visual de dossiê militar (borda dupla metálica, micro-textura grafite, sombra projetada suave para altura 3D real).
+23. **Tipografia Militar + Hierarquia 3m+:** fonte condensada forte para títulos/números (`MISSÃO 04`) e fonte gorda (`26px+`) para nomes dos primos.
+24. **Medalhões de Missão como "Carimbos de Operação":** carimbo animado com impacto (`CUMPRIDA` azul / `SABOTADA` vermelho) + leve tremor e faíscas.
+25. **Trilha de Rejeições estilo "Nível de Alerta DEFCON":** barra de alerta crescente (`1` cinza → `2` amarelo → `3` laranja → `4` vermelho piscando `ÚLTIMA CHANCE!` → `5` vitória dos Espiões).
+26. **Paleta de Facção de Alto Contraste Real (sem neon cansativo):** Azul Operações (`#1D9BF0`), Carmesim Alerta (`#DC2626`) e Ouro/Âmbar Comando (`#EAB308`).
+27. **Cortina estilo "Dossiê CONFIDENCIAL":** pasta tática fechada com carimbo `CONFIDENCIAL — SÓ [NOME]` ao passar o controle.
+28. **Retratos com Moldura de "Dog Tag / Patente":** foto ilustrada, cor escolhida pelo primo e número de assento (`#01..#10`) gravado como placa militar.
+
+### B. Motion, Micro-Interações & Sensação de Filme
+29. **Abertura Cinematográfica Rápida (2s, pulável com `A`):** escudo tático e máscara de espião se chocam no centro com clarão dourado e som grave revelando `THE RESISTANCE`.
+30. **Cursor Vivo com Cantoneiras de Mira Tática:** 4 cantoneiras douradas animadas (mira travada) respirando suavemente + elevação elástica (`-12px`).
+31. **Animação de "Convocado para a Batalha":** carimbo `CONVOCADO` com impacto, linha luminosa ligando o Líder ao agente e clique tátil firme.
+32. **Embaralhamento de Cartas com Efeito de Mesa Real:** cartas se empilham no centro, fazem corte/embaralhamento com som real + vibração rítmica, e abrem em leque antes de virar.
+33. **Câmera Lenta Dramática na Última Carta Decisiva:** `+0,6s` de suspense + som grave crescente antes de virar a carta que define a missão.
+34. **Banner de Virada de Rodada (Estilo Filme / *Persona*):** faixa diagonal rápida (`OPERAÇÃO 03 — 4 AGENTES`) por `1,1s` com som tático entre missões.
+
+### C. Usabilidade para Iniciantes & Qualidade de Vida na Sala
+35. **Botões de Ação Grandes com Destaque Pulsante no Botão Principal:** legendas grandes e botão principal da etapa pulsando em verde (`[A] CONVOCAR`, `[+] CONFIRMAR EQUIPE`) para quem nunca usou Switch saber na hora o que apertar.
+36. **Banner de "Ação Atual" no Topo em 1 Frase Simples:** instrução direta sem jargão técnico (ex.: *"THIAGO, escolha 3 pessoas com as setinhas e aperte A. Quando terminar, aperte +."*).
+37. **Histórico Visual estilo Dossiê de Guerra (`Y`):** cada missão em uma linha visual com foto do líder, mini-avatares dos convocados, bolinhas verdes/vermelhas dos votos e carimbo final.
+38. **Confirmação Inteligente contra Clique Acidental:** confirmação rápida `(A) Sim / (B) Cancelar` ao `ENCERRAR PARTIDA` ou `APAGAR SAVE`.
+39. **Perfis Rápidos de Grupo ("Mesa de Hoje"):** salva automaticamente a última combinação de primos, cores, modo e regras para começar em 2 cliques na próxima jogatina.
+40. **Tela "Resumo da Sala" Antes da 1ª Carta:** quadro rápido antes de distribuir papéis mostrando todos os escalados, quantos Azuis/Vermelhos há na mesa e os papéis especiais ativos.
+
+---
+
+## 9. Visão Futura (`v0.8.0+`) — Modo "Mesa Sem TV" (Switch no Centro da Mesa)
+- **Cenário:** quando não houver TV por perto, colocar o **Nintendo Switch OLED no centro da mesa** e girar/passar o console como um tabuleiro físico digital completo.
+- **Ideias para essa fase futura:** cartas em tamanho físico na tela OLED (Touch + Joy-Con), visualização rotacionável/adaptada para mesa e modo 100% substituto do jogo de cartas físico em qualquer lugar.
