@@ -1,0 +1,954 @@
+import { GameEngine, STATES, VOTE_MODES, MISSION_CARDS } from './core/game-engine.js';
+import { BotAI } from './core/bot-ai.js';
+import { FACTIONS, MODES, ROLES } from './core/rules.js';
+import { InputManager, ACTIONS } from './input/input-manager.js';
+import { SoundFX } from './audio/sound-fx.js';
+import { Animator } from './render/animator.js';
+import { SpriteBank } from './render/sprites.js';
+import { THEME } from './render/theme.js';
+import { drawBackground, VIRTUAL_KB_ROWS } from './render/ui-components.js';
+import { renderTitleScreen, renderSetupScreen } from './render/screens/title-setup.js';
+import { renderRoleRevealScreen } from './render/screens/role-reveal.js';
+import { renderTeamProposalScreen, renderTeamVoteScreen } from './render/screens/board-vote.js';
+import {
+  renderMissionExecutionScreen,
+  renderMissionRevealScreen,
+  renderAssassinationScreen,
+  renderGameOverScreen,
+} from './render/screens/mission-endgame.js';
+import { renderHistoryOverlay, renderRulesOverlay } from './render/screens/overlays.js';
+
+const TIMER_CHOICES = [0, 120, 180, 300];
+
+export class ResistanceApp {
+  constructor({ platform, rng = Math.random } = {}) {
+    this.platform = platform || {
+      isDocked: () => false,
+      loadStorage: () => null,
+      saveStorage: () => {},
+      spriteBaseUrl: '',
+      embeddedSprites: null,
+    };
+    this.engine = new GameEngine({ rng });
+    this.botAI = new BotAI(rng);
+    this.input = new InputManager();
+    this.sfx = new SoundFX();
+    this.animator = new Animator();
+    this.sprites = new SpriteBank();
+
+    this.overlay = null; // null | 'HISTORY' | 'RULES'
+    this._hitBoxes = [];
+    this._lastPhase = null;
+    this._fadeAlpha = 0;
+
+    this.ui = {
+      titleFocus: 0,
+      setupTab: 0,
+      setupFocus: 0,
+      boardFocus: 0,
+      historyPage: 0,
+      rulesTab: 0,
+      pauseFocus: 0,
+      confirmHoldSeconds: 0,
+      cardFlipTimer: 0,
+      voteCountdown: 0,
+      voteCountdownLastBeep: 4,
+      secretVoteChoice: null,
+      missionRevealTimer: 0,
+      botActionTimer: 0,
+      botPlannedSabotages: 0,
+      assassinConfirmTarget: null,
+      timer: { enabled: false, remaining: 180, paused: false },
+      keyboard: { open: false, playerIndex: 0, targetName: '', value: '', row: 0, col: 0 },
+      // Tap callbacks filled in bind
+      onTitleTap: (idx) => this._activateTitle(idx),
+      onSetupTabTap: (idx) => { this.ui.setupTab = idx; this.ui.setupFocus = 0; this.sfx.play('move'); },
+      onSetupRowTap: (idx) => { this.ui.setupFocus = idx; this._activateSetupRow(1); },
+      onPlayerEditTap: (idx) => { this.ui.setupFocus = idx; this._openVirtualKeyboard(idx); },
+      onPlayerBotTap: (idx) => { this.ui.setupFocus = idx; this._togglePlayerBot(idx); },
+      onStartMatchTap: () => this._startMatch(),
+      onQuickRevealTap: () => this._openRevealCardNow(),
+      onConfirmRevealTap: () => this._confirmRevealNow(),
+      onBoardCardTap: (idx) => { this.ui.boardFocus = idx; this._toggleProposalCard(idx); },
+      onConfirmTeamTap: () => this._confirmProposedTeam(),
+      onSkipCountdownTap: () => { this.ui.voteCountdown = 0; this.sfx.play('countdown_go'); },
+      onVoteCardTap: (idx) => { this.ui.boardFocus = idx; this.engine.toggleQuickVote(idx); this.sfx.play('move'); },
+      onConfirmVotesTap: () => this._confirmQuickVotes(),
+      onFinishVoteBannerTap: () => this._finishVoteBanner(),
+      onSecretVoteTap: (approve) => this._handleSecretVoteTap(approve),
+      onQuickMissionOpenTap: () => this._openMissionTerminalNow(),
+      onMissionCardTap: (cardType) => this._handleMissionCardTap(cardType),
+      onFinishMissionRevealTap: () => this._finishMissionReveal(),
+      onAssassinationTap: (idx) => this._handleAssassinationSelect(idx),
+      onRematchTap: () => this._rematch(),
+      onBackToSetupTap: () => { this.engine.returnToSetup(); this.sfx.play('back'); },
+      onCloseOverlayTap: () => { this.overlay = null; this.sfx.play('back'); },
+      onRulesTabTap: (idx) => { this.ui.rulesTab = idx; this.sfx.play('move'); },
+      onPauseActionTap: (idx) => { this.ui.pauseFocus = idx; this._activatePauseAction(); },
+    };
+  }
+
+  init() {
+    try {
+      const saved = this.platform.loadStorage ? this.platform.loadStorage() : null;
+      if (saved) this.engine.loadSavedPreferences(saved);
+    } catch {
+      // Ignore corrupt storage gracefully.
+    }
+    this.sprites.loadAll(this.platform.spriteBaseUrl || '', this.platform.embeddedSprites || null);
+  }
+
+  _persistPreferences() {
+    try {
+      if (this.platform.saveStorage) {
+        this.platform.saveStorage(this.engine.exportPreferences());
+      }
+    } catch {
+      // Ignore storage write errors cleanly.
+    }
+  }
+
+  handlePointerTap(canvasX, canvasY) {
+    this.sfx.unlock();
+    for (let i = this._hitBoxes.length - 1; i >= 0; i--) {
+      const hb = this._hitBoxes[i];
+      if (canvasX >= hb.x && canvasX <= hb.x + hb.w && canvasY >= hb.y && canvasY <= hb.y + hb.h) {
+        hb.onTap();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  handlePhysicalTextKey(key) {
+    if (!this.ui.keyboard.open) return false;
+    if (key === 'Backspace') {
+      this.ui.keyboard.value = this.ui.keyboard.value.slice(0, -1);
+      this.sfx.play('back');
+      return true;
+    }
+    if (key === 'Enter') {
+      this._commitVirtualKeyboard();
+      return true;
+    }
+    if (key === 'Escape') {
+      this.ui.keyboard.open = false;
+      this.sfx.play('back');
+      return true;
+    }
+    if (key.length === 1 && this.ui.keyboard.value.length < 14 && /[a-zA-Z0-9 çÇáéíóúÁÉÍÓÚãõÃÕâêôÂÊÔ-]/.test(key)) {
+      this.ui.keyboard.value += key;
+      this.sfx.play('move');
+      return true;
+    }
+    return false;
+  }
+
+  _onPhaseChanged(nextPhase) {
+    this._fadeAlpha = 0.35;
+    this.input.resetConfirmHold();
+    this.ui.confirmHoldSeconds = 0;
+
+    if (nextPhase === STATES.ROLE_REVEAL) {
+      this.ui.cardFlipTimer = 0;
+    } else if (nextPhase === STATES.TEAM_PROPOSAL) {
+      this.ui.boardFocus = this.engine.state.leaderIndex;
+      this.ui.botActionTimer = 0.9;
+      const sec = this.engine.state.config.discussionSeconds;
+      this.ui.timer = { enabled: sec > 0, remaining: sec, paused: false };
+    } else if (nextPhase === STATES.TEAM_VOTE) {
+      this.ui.boardFocus = 0;
+      this.ui.secretVoteChoice = null;
+      this.ui.botActionTimer = 0.35;
+      if (this.engine.state.config.voteMode === VOTE_MODES.ROOM_QUICK) {
+        this._prefillBotQuickVotes();
+        const hasHumans = this.engine.state.players.some((p) => !p.isBot);
+        this.ui.voteCountdown = hasHumans ? 3.0 : 0;
+        this.ui.voteCountdownLastBeep = 4;
+      } else {
+        this.ui.voteCountdown = 0;
+      }
+    } else if (nextPhase === STATES.MISSION_EXECUTION) {
+      this.ui.botPlannedSabotages = 0;
+      this.ui.botActionTimer = 0.35;
+    } else if (nextPhase === STATES.MISSION_REVEAL) {
+      this.ui.missionRevealTimer = 0.65;
+    } else if (nextPhase === STATES.ASSASSINATION) {
+      const firstRes = this.engine.state.players.findIndex((p) => p.faction === FACTIONS.RESISTANCE);
+      this.ui.boardFocus = firstRes >= 0 ? firstRes : 0;
+      this.ui.assassinConfirmTarget = null;
+      this.ui.botActionTimer = 1.4;
+      this.animator.triggerShake(10, 0.35);
+      this.sfx.play('sabotage');
+    } else if (nextPhase === STATES.GAME_OVER) {
+      const resWon = this.engine.state.winner === FACTIONS.RESISTANCE;
+      this.animator.spawnVictoryBurst(resWon ? THEME.COLORS.resistance : THEME.COLORS.spy);
+      this.sfx.play(resWon ? 'victory' : 'defeat');
+    }
+  }
+
+  _prefillBotQuickVotes() {
+    for (const p of this.engine.state.players) {
+      if (p.isBot) {
+        this.engine.setQuickVote(p.id, this.botAI.voteTeam(p, this.engine.state));
+      }
+    }
+  }
+
+  update(dt, gamepads = []) {
+    const step = Math.min(Math.max(dt || 0, 0), 0.05);
+    this.animator.update(step);
+    if (this._fadeAlpha > 0) this._fadeAlpha = Math.max(0, this._fadeAlpha - step * 1.8);
+
+    const inState = this.input.update(step, gamepads);
+    this.ui.confirmHoldSeconds = inState.confirmHoldSeconds;
+    if (inState.pressed.size > 0) this.sfx.unlock();
+
+    if (this.engine.state.phase !== this._lastPhase) {
+      this._lastPhase = this.engine.state.phase;
+      this._onPhaseChanged(this.engine.state.phase);
+    }
+
+    // Virtual keyboard modal intercepts all inputs
+    if (this.ui.keyboard.open) {
+      this._updateVirtualKeyboard(inState.pressed);
+      return;
+    }
+
+    // Global overlays [Y] History and [-] Rules/Pause (disabled during private open cards)
+    const isPrivateOpen =
+      (this.engine.state.phase === STATES.ROLE_REVEAL && this.engine.state.revealCardOpen) ||
+      (this.engine.state.phase === STATES.MISSION_EXECUTION && this.engine.state.missionTurn.terminalOpen);
+
+    if (this.overlay) {
+      this._updateOverlay(inState.pressed);
+      return;
+    }
+
+    if (!isPrivateOpen) {
+      if (inState.pressed.has(ACTIONS.RULES_PAUSE)) {
+        this.overlay = 'RULES';
+        this.ui.rulesTab = this.engine.state.phase === STATES.TITLE ? 0 : 3;
+        this.ui.pauseFocus = 0;
+        this.sfx.play('confirm');
+        return;
+      }
+      const canShowHistory = ![STATES.TITLE, STATES.SETUP, STATES.ROLE_REVEAL].includes(this.engine.state.phase);
+      if (canShowHistory && inState.pressed.has(ACTIONS.HISTORY)) {
+        this.overlay = 'HISTORY';
+        this.ui.historyPage = Math.max(0, Math.ceil(this.engine.state.history.length / 8) - 1);
+        this.sfx.play('confirm');
+        return;
+      }
+    }
+
+    // Dispatch per phase
+    const phase = this.engine.state.phase;
+    if (phase === STATES.TITLE) this._updateTitle(inState.pressed);
+    else if (phase === STATES.SETUP) this._updateSetup(inState.pressed);
+    else if (phase === STATES.ROLE_REVEAL) this._updateRoleReveal(step, inState);
+    else if (phase === STATES.TEAM_PROPOSAL) this._updateTeamProposal(step, inState.pressed);
+    else if (phase === STATES.TEAM_VOTE) this._updateTeamVote(step, inState.pressed);
+    else if (phase === STATES.MISSION_EXECUTION) this._updateMissionExecution(step, inState);
+    else if (phase === STATES.MISSION_REVEAL) this._updateMissionReveal(step, inState.pressed);
+    else if (phase === STATES.ASSASSINATION) this._updateAssassination(step, inState.pressed);
+    else if (phase === STATES.GAME_OVER) this._updateGameOver(inState.pressed);
+
+    // Check phase change immediately for crisp transitions
+    if (this.engine.state.phase !== this._lastPhase) {
+      this._lastPhase = this.engine.state.phase;
+      this._onPhaseChanged(this.engine.state.phase);
+    }
+  }
+
+  _updateOverlay(pressed) {
+    if (pressed.has(ACTIONS.BACK) ||
+      (this.overlay === 'HISTORY' && pressed.has(ACTIONS.HISTORY)) ||
+      (this.overlay === 'RULES' && pressed.has(ACTIONS.RULES_PAUSE))) {
+      this.overlay = null;
+      this.sfx.play('back');
+      return;
+    }
+
+    if (this.overlay === 'HISTORY') {
+      const totalPages = Math.max(1, Math.ceil(this.engine.state.history.length / 8));
+      if (pressed.has(ACTIONS.PREV_TAB) || pressed.has(ACTIONS.LEFT)) {
+        this.ui.historyPage = Math.max(0, this.ui.historyPage - 1);
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.NEXT_TAB) || pressed.has(ACTIONS.RIGHT)) {
+        this.ui.historyPage = Math.min(totalPages - 1, this.ui.historyPage + 1);
+        this.sfx.play('move');
+      }
+      return;
+    }
+
+    // RULES / PAUSE overlay
+    if (pressed.has(ACTIONS.PREV_TAB) || pressed.has(ACTIONS.LEFT)) {
+      this.ui.rulesTab = (this.ui.rulesTab + 3) % 4;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.NEXT_TAB) || pressed.has(ACTIONS.RIGHT)) {
+      this.ui.rulesTab = (this.ui.rulesTab + 1) % 4;
+      this.sfx.play('move');
+    }
+    if (this.ui.rulesTab === 3) {
+      if (pressed.has(ACTIONS.UP)) {
+        this.ui.pauseFocus = (this.ui.pauseFocus + 3) % 4;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.DOWN)) {
+        this.ui.pauseFocus = (this.ui.pauseFocus + 1) % 4;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.CONFIRM)) {
+        this._activatePauseAction();
+      }
+    }
+  }
+
+  _activatePauseAction() {
+    if (this.ui.pauseFocus === 0) {
+      this.overlay = null;
+      this.sfx.play('confirm');
+    } else if (this.ui.pauseFocus === 1) {
+      this.sfx.setMuted(!this.sfx.muted);
+      if (!this.sfx.muted) this.sfx.play('confirm');
+    } else if (this.ui.pauseFocus === 2) {
+      this.overlay = null;
+      this.engine.returnToSetup();
+      this.sfx.play('back');
+    } else {
+      this.overlay = null;
+      this.engine.returnToTitle();
+      this.sfx.play('back');
+    }
+  }
+
+  _updateTitle(pressed) {
+    if (pressed.has(ACTIONS.UP) || pressed.has(ACTIONS.DOWN)) {
+      this.ui.titleFocus = 1 - this.ui.titleFocus;
+      this.sfx.play('move');
+    }
+    if (pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
+      this._activateTitle(this.ui.titleFocus);
+    }
+  }
+
+  _activateTitle(idx) {
+    this.ui.titleFocus = idx;
+    this.sfx.play('confirm');
+    if (idx === 0) {
+      this.engine.goToSetup();
+      this.ui.setupTab = 0;
+      this.ui.setupFocus = 0;
+    } else {
+      this.overlay = 'RULES';
+      this.ui.rulesTab = 0;
+    }
+  }
+
+  _updateSetup(pressed) {
+    if (pressed.has(ACTIONS.BACK)) {
+      this.engine.returnToTitle();
+      this.sfx.play('back');
+      return;
+    }
+    if (pressed.has(ACTIONS.ADVANCE)) {
+      this._startMatch();
+      return;
+    }
+    if (pressed.has(ACTIONS.PREV_TAB)) {
+      this.ui.setupTab = (this.ui.setupTab + 2) % 3;
+      this.ui.setupFocus = 0;
+      this.sfx.play('move');
+      return;
+    }
+    if (pressed.has(ACTIONS.NEXT_TAB)) {
+      this.ui.setupTab = (this.ui.setupTab + 1) % 3;
+      this.ui.setupFocus = 0;
+      this.sfx.play('move');
+      return;
+    }
+
+    if (this.ui.setupTab === 0) {
+      const maxRows = this.engine.state.config.mode === MODES.COMPLETE ? 6 : 2;
+      if (pressed.has(ACTIONS.UP)) {
+        this.ui.setupFocus = (this.ui.setupFocus + maxRows - 1) % maxRows;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.DOWN)) {
+        this.ui.setupFocus = (this.ui.setupFocus + 1) % maxRows;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.LEFT)) {
+        this._activateSetupRow(-1);
+      } else if (pressed.has(ACTIONS.RIGHT) || pressed.has(ACTIONS.CONFIRM)) {
+        this._activateSetupRow(1);
+      }
+    } else if (this.ui.setupTab === 1) {
+      const count = this.engine.state.players.length;
+      if (pressed.has(ACTIONS.LEFT) || pressed.has(ACTIONS.RIGHT)) {
+        const next = this.ui.setupFocus % 2 === 0 ? this.ui.setupFocus + 1 : this.ui.setupFocus - 1;
+        if (next >= 0 && next < count) {
+          this.ui.setupFocus = next;
+          this.sfx.play('move');
+        }
+      } else if (pressed.has(ACTIONS.UP)) {
+        this.ui.setupFocus = this.ui.setupFocus - 2 >= 0 ? this.ui.setupFocus - 2 : Math.max(0, count - 1);
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.DOWN)) {
+        this.ui.setupFocus = this.ui.setupFocus + 2 < count ? this.ui.setupFocus + 2 : this.ui.setupFocus % 2;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.CONFIRM)) {
+        this._openVirtualKeyboard(this.ui.setupFocus);
+      } else if (pressed.has(ACTIONS.ACTION_X)) {
+        this._togglePlayerBot(this.ui.setupFocus);
+      }
+    } else {
+      const maxRows = 3;
+      if (pressed.has(ACTIONS.UP)) {
+        this.ui.setupFocus = (this.ui.setupFocus + maxRows - 1) % maxRows;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.DOWN)) {
+        this.ui.setupFocus = (this.ui.setupFocus + 1) % maxRows;
+        this.sfx.play('move');
+      } else if (pressed.has(ACTIONS.LEFT)) {
+        this._activateSetupRow(-1);
+      } else if (pressed.has(ACTIONS.RIGHT) || pressed.has(ACTIONS.CONFIRM)) {
+        this._activateSetupRow(1);
+      }
+    }
+  }
+
+  _activateSetupRow(dir) {
+    const cfg = this.engine.state.config;
+    if (this.ui.setupTab === 0) {
+      if (this.ui.setupFocus === 0) {
+        const next = cfg.playerCount + dir;
+        this.engine.setPlayerCount(next < 5 ? 10 : next > 10 ? 5 : next);
+      } else if (this.ui.setupFocus === 1) {
+        this.engine.updateConfig({ mode: cfg.mode === MODES.COMPLETE ? MODES.CLASSIC : MODES.COMPLETE });
+      } else if (cfg.mode === MODES.COMPLETE) {
+        const keys = ['bodyguard', 'falseCommander', 'deepCover', 'blindSpy'];
+        const key = keys[this.ui.setupFocus - 2];
+        if (key) {
+          this.engine.updateConfig({ roleOptions: { [key]: !cfg.roleOptions[key] } });
+        }
+      }
+    } else if (this.ui.setupTab === 2) {
+      if (this.ui.setupFocus === 0) {
+        this.engine.updateConfig({
+          voteMode: cfg.voteMode === VOTE_MODES.ROOM_QUICK ? VOTE_MODES.SECRET_PASS : VOTE_MODES.ROOM_QUICK,
+        });
+      } else if (this.ui.setupFocus === 1) {
+        const idx = TIMER_CHOICES.indexOf(cfg.discussionSeconds);
+        const nextIdx = (idx + (dir < 0 ? TIMER_CHOICES.length - 1 : 1)) % TIMER_CHOICES.length;
+        this.engine.updateConfig({ discussionSeconds: TIMER_CHOICES[nextIdx] });
+      } else if (this.ui.setupFocus === 2) {
+        this.engine.updateConfig({ mediatorMode: !cfg.mediatorMode });
+      }
+    }
+    this._persistPreferences();
+    this.sfx.play('confirm');
+  }
+
+  _togglePlayerBot(idx) {
+    const player = this.engine.state.players[idx];
+    if (!player) return;
+    this.engine.setPlayer(idx, { isBot: !player.isBot });
+    this._persistPreferences();
+    this.sfx.play('confirm');
+  }
+
+  _openVirtualKeyboard(idx) {
+    const player = this.engine.state.players[idx];
+    if (!player) return;
+    this.ui.keyboard = {
+      open: true,
+      playerIndex: idx,
+      targetName: `Assento #${idx + 1}`,
+      value: player.name,
+      row: 0,
+      col: 0,
+    };
+    this.sfx.play('confirm');
+  }
+
+  _updateVirtualKeyboard(pressed) {
+    const kb = this.ui.keyboard;
+    if (pressed.has(ACTIONS.BACK)) {
+      kb.open = false;
+      this.sfx.play('back');
+      return;
+    }
+    if (pressed.has(ACTIONS.ADVANCE)) {
+      this._commitVirtualKeyboard();
+      return;
+    }
+    if (pressed.has(ACTIONS.UP)) {
+      kb.row = (kb.row + VIRTUAL_KB_ROWS.length - 1) % VIRTUAL_KB_ROWS.length;
+      kb.col = Math.min(kb.col, VIRTUAL_KB_ROWS[kb.row].length - 1);
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.DOWN)) {
+      kb.row = (kb.row + 1) % VIRTUAL_KB_ROWS.length;
+      kb.col = Math.min(kb.col, VIRTUAL_KB_ROWS[kb.row].length - 1);
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.LEFT)) {
+      const len = VIRTUAL_KB_ROWS[kb.row].length;
+      kb.col = (kb.col + len - 1) % len;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.RIGHT)) {
+      const len = VIRTUAL_KB_ROWS[kb.row].length;
+      kb.col = (kb.col + 1) % len;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.CONFIRM)) {
+      const key = VIRTUAL_KB_ROWS[kb.row][kb.col];
+      if (key === 'OK') {
+        this._commitVirtualKeyboard();
+      } else if (key === 'APAGAR') {
+        kb.value = kb.value.slice(0, -1);
+        this.sfx.play('back');
+      } else if (key === 'LIMPAR') {
+        kb.value = '';
+        this.sfx.play('back');
+      } else if (key === 'ESPAÇO') {
+        if (kb.value.length < 14 && kb.value.length > 0) kb.value += ' ';
+        this.sfx.play('move');
+      } else if (kb.value.length < 14) {
+        kb.value += kb.value.length === 0 || kb.value.endsWith(' ') ? key : key.toLowerCase();
+        this.sfx.play('move');
+      }
+    }
+  }
+
+  _commitVirtualKeyboard() {
+    this.engine.setPlayer(this.ui.keyboard.playerIndex, { name: this.ui.keyboard.value });
+    this.ui.keyboard.open = false;
+    this._persistPreferences();
+    this.sfx.play('confirm');
+  }
+
+  _startMatch() {
+    this._persistPreferences();
+    this.engine.startMatch();
+    this.sfx.play('confirm');
+  }
+
+  _openRevealCardNow() {
+    if (this.engine.openRevealCard()) {
+      this.ui.cardFlipTimer = 0;
+      this.input.resetConfirmHold();
+      this.sfx.play('flip');
+      this.sfx.vibrate(35);
+    }
+  }
+
+  _confirmRevealNow() {
+    if (this.engine.confirmRevealSeen()) {
+      this.input.resetConfirmHold();
+      this.sfx.play('curtain_closed');
+    }
+  }
+
+  _updateRoleReveal(step, inState) {
+    if (!this.engine.state.revealCardOpen) {
+      if (inState.confirmHoldSeconds >= 0.8) {
+        this._openRevealCardNow();
+      }
+      return;
+    }
+    this.ui.cardFlipTimer += step;
+    if (inState.pressed.has(ACTIONS.CONFIRM)) {
+      this._confirmRevealNow();
+    }
+  }
+
+  _moveGridFocus(pressed, count) {
+    const topCount = Math.ceil(count / 2);
+    let idx = this.ui.boardFocus;
+    if (pressed.has(ACTIONS.LEFT)) {
+      idx = (idx + count - 1) % count;
+    } else if (pressed.has(ACTIONS.RIGHT)) {
+      idx = (idx + 1) % count;
+    } else if (pressed.has(ACTIONS.DOWN)) {
+      if (idx < topCount) {
+        idx = Math.min(count - 1, topCount + idx);
+      } else {
+        idx = Math.min(topCount - 1, idx - topCount);
+      }
+    } else if (pressed.has(ACTIONS.UP)) {
+      if (idx >= topCount) {
+        idx = Math.min(topCount - 1, idx - topCount);
+      } else {
+        idx = Math.min(count - 1, topCount + idx);
+      }
+    } else {
+      return false;
+    }
+    this.ui.boardFocus = idx;
+    this.sfx.play('move');
+    return true;
+  }
+
+  _toggleProposalCard(idx) {
+    if (this.engine.toggleTeamMember(idx)) {
+      this.sfx.play('confirm');
+    } else {
+      this.sfx.play('back');
+    }
+  }
+
+  _confirmProposedTeam() {
+    if (this.engine.submitProposedTeam()) {
+      this.sfx.play('confirm');
+    }
+  }
+
+  _updateTeamProposal(step, pressed) {
+    const leader = this.engine.state.players[this.engine.state.leaderIndex];
+    if (this.ui.timer.enabled && !this.ui.timer.paused && this.ui.timer.remaining > 0) {
+      this.ui.timer.remaining = Math.max(0, this.ui.timer.remaining - step);
+    }
+
+    if (leader && leader.isBot) {
+      this.ui.botActionTimer -= step;
+      if (this.ui.botActionTimer <= 0) {
+        const team = this.botAI.proposeTeam(leader, this.engine.state);
+        for (const id of team) this.engine.toggleTeamMember(id);
+        this.engine.submitProposedTeam();
+        this.sfx.play('confirm');
+      }
+      return;
+    }
+
+    if (pressed.has(ACTIONS.ACTION_X) && this.ui.timer.enabled) {
+      this.ui.timer.paused = !this.ui.timer.paused;
+      this.sfx.play('move');
+    }
+
+    this._moveGridFocus(pressed, this.engine.state.players.length);
+
+    if (pressed.has(ACTIONS.CONFIRM)) {
+      this._toggleProposalCard(this.ui.boardFocus);
+    }
+    if (pressed.has(ACTIONS.ADVANCE)) {
+      this._confirmProposedTeam();
+    }
+  }
+
+  _confirmQuickVotes() {
+    if (this.engine.submitQuickVotes()) {
+      const ok = this.engine.state.lastVoteResult?.approved;
+      this.sfx.play(ok ? 'success' : 'sabotage');
+      if (!ok) this.animator.triggerShake(8, 0.25);
+    }
+  }
+
+  _finishVoteBanner() {
+    if (this.engine.finishVoteBanner()) {
+      this.sfx.play('confirm');
+    }
+  }
+
+  _handleSecretVoteTap(approve) {
+    if (this.ui.secretVoteChoice === approve) {
+      this.engine.submitSecretVote(approve);
+      this.ui.secretVoteChoice = null;
+      this.sfx.play('curtain_closed');
+    } else {
+      this.ui.secretVoteChoice = approve;
+      this.sfx.play('move');
+    }
+  }
+
+  _updateTeamVote(step, pressed) {
+    if (this.engine.state.voteBannerActive) {
+      if (pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
+        this._finishVoteBanner();
+      }
+      return;
+    }
+
+    if (this.engine.state.config.voteMode === VOTE_MODES.ROOM_QUICK) {
+      if (this.ui.voteCountdown > 0) {
+        this.ui.voteCountdown = Math.max(0, this.ui.voteCountdown - step);
+        const ceil = Math.ceil(this.ui.voteCountdown);
+        if (ceil < this.ui.voteCountdownLastBeep && ceil > 0) {
+          this.ui.voteCountdownLastBeep = ceil;
+          this.sfx.play('countdown');
+        }
+        if (this.ui.voteCountdown === 0 || pressed.has(ACTIONS.CONFIRM)) {
+          this.ui.voteCountdown = 0;
+          this.sfx.play('countdown_go');
+        }
+        return;
+      }
+
+      // If all players are Bots, auto-submit quick votes smoothly
+      if (this.engine.state.players.every((p) => p.isBot)) {
+        this.ui.botActionTimer -= step;
+        if (this.ui.botActionTimer <= 0) this._confirmQuickVotes();
+        return;
+      }
+
+      this._moveGridFocus(pressed, this.engine.state.players.length);
+      if (pressed.has(ACTIONS.CONFIRM)) {
+        const p = this.engine.state.players[this.ui.boardFocus];
+        if (p && !p.isBot) {
+          this.engine.toggleQuickVote(p.id);
+          this.sfx.play('move');
+        }
+      }
+      if (pressed.has(ACTIONS.ADVANCE)) {
+        this._confirmQuickVotes();
+      }
+      return;
+    }
+
+    // Mode B: Secret pass-and-play vote
+    const voter = this.engine.getCurrentSecretVoter();
+    if (!voter) return;
+    if (voter.isBot) {
+      this.ui.botActionTimer -= step;
+      if (this.ui.botActionTimer <= 0) {
+        this.engine.submitSecretVote(this.botAI.voteTeam(voter, this.engine.state));
+        this.ui.botActionTimer = 0.25;
+      }
+      return;
+    }
+    if (pressed.has(ACTIONS.LEFT)) {
+      this.ui.secretVoteChoice = true;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.RIGHT)) {
+      this.ui.secretVoteChoice = false;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.CONFIRM) && this.ui.secretVoteChoice !== null) {
+      this.engine.submitSecretVote(this.ui.secretVoteChoice);
+      this.ui.secretVoteChoice = null;
+      this.sfx.play('curtain_closed');
+    }
+  }
+
+  _openMissionTerminalNow() {
+    if (this.engine.openMissionTerminal()) {
+      this.input.resetConfirmHold();
+      this.sfx.play('flip');
+    }
+  }
+
+  _handleMissionCardTap(cardType) {
+    const turn = this.engine.state.missionTurn;
+    if (!turn.terminalOpen) return;
+    if (turn.selectedCard !== cardType) {
+      this.engine.selectMissionCard(cardType);
+      this.sfx.play('move');
+    } else if (!turn.awaitingConfirm) {
+      turn.awaitingConfirm = true;
+      this.sfx.play('move');
+    } else {
+      const res = this.engine.confirmMissionCard();
+      if (res.ok) {
+        this.input.resetConfirmHold();
+        this.sfx.play('curtain_closed');
+      } else {
+        // Keep identical neutral sound to prevent audible leak!
+        this.sfx.play('move');
+      }
+    }
+  }
+
+  _updateMissionExecution(step, inState) {
+    const agent = this.engine.getCurrentMissionAgent();
+    if (!agent) return;
+
+    if (agent.isBot) {
+      this.ui.botActionTimer -= step;
+      if (this.ui.botActionTimer <= 0) {
+        const card = this.botAI.executeMission(agent, this.engine.state, this.ui.botPlannedSabotages);
+        if (card === MISSION_CARDS.SABOTAGE) this.ui.botPlannedSabotages += 1;
+        this.engine.openMissionTerminal();
+        this.engine.selectMissionCard(card);
+        this.engine.confirmMissionCard();
+        this.ui.botActionTimer = 0.25;
+      }
+      return;
+    }
+
+    const turn = this.engine.state.missionTurn;
+    if (!turn.terminalOpen) {
+      if (inState.confirmHoldSeconds >= 0.5) {
+        this._openMissionTerminalNow();
+      }
+      return;
+    }
+
+    const order = turn.cardOrder;
+    if (inState.pressed.has(ACTIONS.LEFT)) {
+      this.engine.selectMissionCard(order[0]);
+      this.sfx.play('move');
+    } else if (inState.pressed.has(ACTIONS.RIGHT)) {
+      this.engine.selectMissionCard(order[1]);
+      this.sfx.play('move');
+    } else if (inState.pressed.has(ACTIONS.CONFIRM) && turn.selectedCard) {
+      if (!turn.awaitingConfirm) {
+        turn.awaitingConfirm = true;
+        this.sfx.play('move');
+      } else {
+        const res = this.engine.confirmMissionCard();
+        if (res.ok) {
+          this.input.resetConfirmHold();
+          this.sfx.play('curtain_closed');
+        } else {
+          // Neutral sound on Resistance block to guarantee anti-leak parity
+          this.sfx.play('move');
+        }
+      }
+    }
+  }
+
+  _finishMissionReveal() {
+    if (this.engine.finishMissionReveal()) {
+      this.sfx.play('confirm');
+    }
+  }
+
+  _updateMissionReveal(step, pressed) {
+    const rev = this.engine.state.missionReveal;
+    const allDone = rev.revealedCount >= rev.cards.length;
+
+    if (!allDone) {
+      this.ui.missionRevealTimer -= step;
+      if (this.ui.missionRevealTimer <= 0 || pressed.has(ACTIONS.CONFIRM)) {
+        const nextCard = rev.cards[rev.revealedCount];
+        this.engine.advanceMissionReveal();
+        this.ui.missionRevealTimer = 1.2;
+        if (nextCard === MISSION_CARDS.SABOTAGE) {
+          this.sfx.play('sabotage');
+          this.animator.triggerShake(12, 0.3);
+          this.sfx.vibrate(90);
+        } else {
+          this.sfx.play('success');
+        }
+      }
+      return;
+    }
+
+    if (pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
+      this._finishMissionReveal();
+    }
+  }
+
+  _handleAssassinationSelect(idx) {
+    const player = this.engine.state.players[idx];
+    if (!player || player.faction !== FACTIONS.RESISTANCE) return;
+    this.ui.boardFocus = idx;
+    if (this.ui.assassinConfirmTarget === idx) {
+      this.engine.submitAssassination(idx);
+      this.ui.assassinConfirmTarget = null;
+    } else {
+      this.ui.assassinConfirmTarget = idx;
+      this.sfx.play('move');
+    }
+  }
+
+  _updateAssassination(step, pressed) {
+    const assassin = this.engine.state.players.find((p) => p.role === ROLES.ASSASSIN);
+    if (assassin && assassin.isBot) {
+      this.ui.botActionTimer -= step;
+      if (this.ui.botActionTimer <= 0) {
+        const targetId = this.botAI.chooseAssassinationTarget(assassin, this.engine.state);
+        this.engine.submitAssassination(targetId);
+      }
+      return;
+    }
+
+    const resIndices = this.engine.state.players
+      .map((p, idx) => (p.faction === FACTIONS.RESISTANCE ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    if (resIndices.length === 0) return;
+    if (!resIndices.includes(this.ui.boardFocus)) this.ui.boardFocus = resIndices[0];
+
+    const pos = resIndices.indexOf(this.ui.boardFocus);
+    if (pressed.has(ACTIONS.LEFT) || pressed.has(ACTIONS.UP)) {
+      this.ui.boardFocus = resIndices[(pos + resIndices.length - 1) % resIndices.length];
+      this.ui.assassinConfirmTarget = null;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.RIGHT) || pressed.has(ACTIONS.DOWN)) {
+      this.ui.boardFocus = resIndices[(pos + 1) % resIndices.length];
+      this.ui.assassinConfirmTarget = null;
+      this.sfx.play('move');
+    } else if (pressed.has(ACTIONS.CONFIRM)) {
+      this._handleAssassinationSelect(this.ui.boardFocus);
+    } else if (pressed.has(ACTIONS.BACK)) {
+      this.ui.assassinConfirmTarget = null;
+      this.sfx.play('back');
+    }
+  }
+
+  _rematch() {
+    this.engine.rematchSamePlayers();
+    this.sfx.play('confirm');
+  }
+
+  _updateGameOver(pressed) {
+    if (pressed.has(ACTIONS.CONFIRM) || pressed.has(ACTIONS.ADVANCE)) {
+      this._rematch();
+    } else if (pressed.has(ACTIONS.BACK)) {
+      this.engine.returnToSetup();
+      this.sfx.play('back');
+    }
+  }
+
+  render(ctx) {
+    this._hitBoxes = [];
+    const docked = Boolean(this.platform.isDocked && this.platform.isDocked());
+    const shake = this.animator.getShakeOffset();
+
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
+    drawBackground(ctx, this.animator, docked);
+
+    const state = this.engine.state;
+    this.ui.requiredTeamSize = this.engine.getCurrentMissionConfig().teamSize;
+    this.ui.currentSecretVoter = this.engine.getCurrentSecretVoter();
+
+    if (state.phase === STATES.TITLE) {
+      renderTitleScreen(ctx, this.ui, this.sprites, this.animator, this._hitBoxes);
+    } else if (state.phase === STATES.SETUP) {
+      renderSetupScreen(ctx, state, this.ui, this.sprites, this._hitBoxes);
+    } else if (state.phase === STATES.ROLE_REVEAL) {
+      renderRoleRevealScreen(
+        ctx,
+        state,
+        this.engine.getCurrentRevealPlayer(),
+        this.engine.getCurrentRevealKnowledge(),
+        this.ui,
+        this.sprites,
+        this._hitBoxes,
+      );
+    } else if (state.phase === STATES.TEAM_PROPOSAL) {
+      renderTeamProposalScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
+    } else if (state.phase === STATES.TEAM_VOTE) {
+      renderTeamVoteScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
+    } else if (state.phase === STATES.MISSION_EXECUTION) {
+      renderMissionExecutionScreen(ctx, state, this.engine.getCurrentMissionAgent(), this.ui, this.sprites, this._hitBoxes);
+    } else if (state.phase === STATES.MISSION_REVEAL) {
+      renderMissionRevealScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
+    } else if (state.phase === STATES.ASSASSINATION) {
+      renderAssassinationScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
+    } else if (state.phase === STATES.GAME_OVER) {
+      renderGameOverScreen(ctx, state, this.ui, this.sprites, this.animator, this._hitBoxes);
+    }
+
+    this.animator.renderParticles(ctx);
+
+    if (this.overlay === 'HISTORY') {
+      renderHistoryOverlay(ctx, state, this.ui, this._hitBoxes);
+    } else if (this.overlay === 'RULES') {
+      renderRulesOverlay(ctx, state, this.ui, this.sprites, this.sfx.muted, this._hitBoxes);
+    }
+
+    if (this._fadeAlpha > 0) {
+      ctx.fillStyle = `rgba(5, 7, 12, ${this._fadeAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, THEME.WIDTH, THEME.HEIGHT);
+    }
+
+    ctx.restore();
+  }
+}
