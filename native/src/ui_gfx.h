@@ -361,7 +361,62 @@ static inline void drawSprite(const std::string& name, int x, int y, int size) {
     SDL_RenderCopy(g_ren, t, nullptr, &dst);
 }
 
+static SDL_Texture* g_bgTex = nullptr;
+static Uint32 g_bgColorKey = 0;
+
+static inline void rebuildBgTex() {
+    if (!g_ren) return;
+    Uint32 key = (Uint32(C_BG.r) << 16) | (Uint32(C_BG.g) << 8) | Uint32(C_BG.b);
+    if (g_bgTex && g_bgColorKey == key) return;
+    if (g_bgTex) { SDL_DestroyTexture(g_bgTex); g_bgTex = nullptr; }
+    const int bw = 320, bh = 180;
+    std::vector<Uint32> px(size_t(bw) * size_t(bh));
+    for (int y = 0; y < bh; y++) {
+        double ty = double(y) / double(bh);
+        for (int x = 0; x < bw; x++) {
+            double tx = double(x) / double(bw);
+            // Gradiente vertical obsidian suave
+            double vmul = 0.85 + 0.30 * fabs(ty - 0.5);
+            double r = C_BG.r * vmul;
+            double g = C_BG.g * vmul;
+            double b = C_BG.b * vmul + 4.0 * (1.0 - ty);
+            // Glow radial ciano (esquerda-topo, Resistencia)
+            double dxL = (tx - 0.125) * 1.77, dyL = (ty - 0.16);
+            double dL = sqrt(dxL * dxL + dyL * dyL);
+            if (dL < 0.72) {
+                double k = (1.0 - dL / 0.72); k = k * k * 0.18;
+                r += 14.0 * k; g += 165.0 * k; b += 233.0 * k;
+            }
+            // Glow radial carmesim (direita-topo, Espioes)
+            double dxR = (tx - 0.875) * 1.77, dyR = (ty - 0.16);
+            double dR = sqrt(dxR * dxR + dyR * dyR);
+            if (dR < 0.72) {
+                double k = (1.0 - dR / 0.72); k = k * k * 0.18;
+                r += 239.0 * k; g += 68.0 * k; b += 68.0 * k;
+            }
+            // Feixe diagonal sutil (profundidade de palco)
+            double band = tx + ty * 0.18;
+            if (band > 0.36 && band < 0.66) {
+                r += 4.0; g += 5.0; b += 7.0;
+            }
+            Uint8 R = Uint8(std::min(255.0, std::max(0.0, r)));
+            Uint8 G = Uint8(std::min(255.0, std::max(0.0, g)));
+            Uint8 B = Uint8(std::min(255.0, std::max(0.0, b)));
+            px[size_t(y) * size_t(bw) + size_t(x)] =
+                (0xFFu << 24) | (Uint32(R) << 16) | (Uint32(G) << 8) | Uint32(B);
+        }
+    }
+    SDL_Surface* surf = SDL_CreateRGBSurfaceFrom(px.data(), bw, bh, 32, bw * 4,
+        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+    if (surf) {
+        g_bgTex = SDL_CreateTextureFromSurface(g_ren, surf);
+        SDL_FreeSurface(surf);
+    }
+    g_bgColorKey = key;
+}
+
 static inline void uiShutdown() {
+    if (g_bgTex) { SDL_DestroyTexture(g_bgTex); g_bgTex = nullptr; }
     for (auto& kv : g_textCache) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
     g_textCache.clear();
     for (auto& kv : g_sprites) if (kv.second) SDL_DestroyTexture(kv.second);
@@ -399,16 +454,17 @@ static inline void drawDpadIcon(int cx, int cy, Color accent = C_FOCUS) {
 
 static inline int drawButtonToken(const std::string& tok, int cx, int cy) {
     if (tok.size() == 1 && (tok[0] == 'A' || tok[0] == 'B' || tok[0] == 'X' || tok[0] == 'Y')) {
-        drawButtonCross(cx, cy, tok[0], 12); return 62;
+        Color acc = tok[0] == 'A' ? C_GREEN : (tok[0] == 'B' ? C_SPY : (tok[0] == 'X' ? C_AMBER : hex(0xA855F7)));
+        drawButtonCross(cx, cy, tok[0], 12, acc); return 62;
     }
-    if (tok == "L" || tok == "R" || tok == "L/R") { drawShoulderIcon(cx, cy, tok); return tok.size() > 1 ? 70 : 46; }
-    if (tok == "D-Pad") { drawDpadIcon(cx, cy); return 44; }
+    if (tok == "L" || tok == "R" || tok == "L/R") { drawShoulderIcon(cx, cy, tok, C_CMD); return tok.size() > 1 ? 70 : 46; }
+    if (tok == "D-Pad") { drawDpadIcon(cx, cy, C_FOCUS); return 44; }
     if (tok == "+" || tok == "-") {
-        fillCircle(cx, cy, 13, C_FOCUS);
+        fillCircle(cx, cy, 13, tok == "+" ? C_GREEN : C_FOCUS);
         drawText(g_fontBodyBold, tok, 18, C_DARK, cx, cy + 1, 1); return 38;
     }
     if (tok == "Segurar A") {
-        drawButtonCross(cx - 34, cy, 'A', 12);
+        drawButtonCross(cx - 34, cy, 'A', 12, C_FOCUS);
         drawText(g_fontBodyBold, "segurar", 15, C_FOCUS, cx + 8, cy + 1); return 118;
     }
     drawText(g_fontBodyBold, tok, 16, C_FOCUS, cx, cy + 1, 1);
@@ -444,26 +500,40 @@ static inline void drawPadIcon(int cx, int cy, int scale, Color c, bool pair) {
 }
 
 static inline void drawFooter(const std::vector<std::pair<std::string, std::string>>& items) {
-    int y = 644;
-    roundedRect(64, y, 1152, 40, 12, C_HEADER, C_BORDER, 1);
-    int x = 96;
+    int y = 640;
+    roundedRect(64, y, 1152, 44, 14, C_HEADER, C_BORDER, 2);
+    int x = 92;
     for (auto& it : items) {
-        int w = drawButtonToken(it.first, x + 24, y + 20);
+        int w = drawButtonToken(it.first, x + 22, y + 22);
         x += w + 2;
-        drawText(g_fontBody, it.second, 17, C_TEXT2, x, y + 21);
-        x += textWidth(g_fontBody, it.second, 17) + 34;
+        drawText(g_fontBodyBold, it.second, 16, C_TEXT2, x, y + 23);
+        x += textWidth(g_fontBodyBold, it.second, 16) + 30;
     }
 }
 
-static inline void drawBackdrop() {
-    setColor(C_BG); SDL_RenderClear(g_ren);
-    setColor(C_RES); SDL_Rect a{64, 36, 576, 4}; SDL_RenderFillRect(g_ren, &a);
-    setColor(C_SPY); SDL_Rect b{640, 36, 576, 4}; SDL_RenderFillRect(g_ren, &b);
+static inline void drawBackdrop(double t = 0.0) {
+    rebuildBgTex();
+    if (g_bgTex) {
+        SDL_Rect dst{0, 0, W, H};
+        SDL_RenderCopy(g_ren, g_bgTex, nullptr, &dst);
+    } else {
+        setColor(C_BG); SDL_RenderClear(g_ren);
+    }
+    // Pontos ambientes OLED flutuando devagar (igual ao HTML preview!)
+    for (int i = 0; i < 18; i++) {
+        double px = fmod(i * 173.0 + t * (8.0 + (i % 4) * 3.0), double(W));
+        double py = fmod(i * 97.0 + sin(t * 0.7 + i) * 24.0 + H, double(H));
+        Color dc = (i % 3 == 0) ? C_RES : ((i % 3 == 1) ? C_SPY : C_FOCUS);
+        dc.a = Uint8(48 + (i % 3) * 18);
+        setColor(dc);
+        SDL_Rect dot{int(px), int(py), 3, 3};
+        SDL_RenderFillRect(g_ren, &dot);
+    }
 }
 
 static inline void drawPanelShell(const std::string& title, const std::string& sub, const char* version) {
-    roundedRect(64, 48, 1152, 584, 18, C_PANEL, C_LINE, 1);
-    drawText(g_fontDisplay, title, 36, C_TEXT, 96, 90);
-    if (!sub.empty()) drawText(g_fontBody, sub, 19, C_TEXT2, 96, 126);
-    drawText(g_fontBody, std::string("v") + version, 16, C_MUTED, 1184, 90, 2);
+    roundedRect(64, 42, 1152, 586, 18, C_PANEL, C_BORDER, 2);
+    drawText(g_fontDisplay, title, 34, C_TEXT, 96, 84);
+    if (!sub.empty()) drawText(g_fontBody, sub, 18, C_TEXT2, 96, 118);
+    drawText(g_fontBodyBold, std::string("v") + version, 16, C_MUTED, 1184, 84, 2);
 }

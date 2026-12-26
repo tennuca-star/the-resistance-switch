@@ -703,3 +703,10 @@ NACP 0.3.5, magic NRO0. Staging pronto. NÃO publicado.
 - **12 ícones HD redesenhados (`scripts/generate-icons.py`)** + documentação completa no GitHub (`README.md`, `docs/ARQUITETURA.md`).
 - **Build:** `the-resistance-nativo.nro` **10.315.858 bytes**, NACP `0.5.0`, magic `NRO0`, SHA-256 `dce94875e3cd37a41d6f95f17c43e2779445f38f10dff90535f4866a3f008e21`.
 - **Testes:** `test_core` (2.290 verificações, 0 falhas), `test_manifest` (31 verificações, 0 falhas).
+
+## v0.5.1 — Visual fiel ao HTML Preview OLED (Menu Centralizado, Setup em 3 Abas, Cards Verticais estilo LoL) (26/12/2026)
+- **Fundo OLED atmosférico (`ui_gfx.h`):** textura em cache com gradiente obsidian, iluminação radial ciano (esquerda) e carmesim (direita), feixe diagonal sutil e partículas ambientes flutuando a 60 fps.
+- **Menu Inicial centralizado:** emblemas Escudo vs Máscara no topo, título gigante `THE RESISTANCE`, botões largos centralizados com foco dourado e pílula discreta de status Wi-Fi.
+- **Setup em 3 abas (`PREPARAR MESA`):** `1. MODO & PAPÉIS`, `2. PRIMOS (N/10)` em grade 3×6 com avatar + badge `HUMANO`/`[CPU]`, `3. SALA & CONFIG` (controles, votação, cronômetro, tema e vibração), mais botão verde **`(+) INICIAR`** acessível de qualquer aba.
+- **Cards verticais centralizados (estilo LoL):** fileiras centralizadas com largura máx. `212px × 200px`, bevel superior sutil e barra de status full-width (`CONVOCADO`, `APROVOU`, `REJEITOU`, `VOTOU`).
+- **Build:** `the-resistance-nativo.nro` **10.328.146 bytes**, NACP `0.5.1`, magic `NRO0`, SHA-256 `e92e50209713aa0a906392914719a11f7254713e4f9db38b75a65f5361a3933e`.
