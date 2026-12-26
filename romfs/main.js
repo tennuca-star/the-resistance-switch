@@ -3035,12 +3035,7 @@ function drawBackground(ctx, animator, highQuality = true) {
     backgroundStats.directPaints++;
     paintStaticBackground(ctx, highQuality);
     if (highQuality && animator && animator.ambientDots) {
-      for (const dot of animator.ambientDots) {
-        ctx.fillStyle = dot.color;
-        ctx.beginPath();
-        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawAmbientDots(ctx, animator.ambientDots);
     }
     return;
   }
@@ -3083,12 +3078,27 @@ function drawBackground(ctx, animator, highQuality = true) {
   }
 
   if (highQuality && animator && animator.ambientDots) {
-    for (const dot of animator.ambientDots) {
-      ctx.fillStyle = dot.color;
-      ctx.beginPath();
+    drawAmbientDots(ctx, animator.ambientDots);
+  }
+}
+
+// v1.1.3: dots ambientes em 1 path por cor (2 fills) em vez de 20
+// beginPath/arc/fill por frame — menos objetos nativos mortos por desenho.
+function drawAmbientDots(ctx, dots) {
+  // As cores alternam dot a dot, então são duas passadas (uma por cor).
+  for (let pass = 0; pass < 2; pass++) {
+    let started = false;
+    for (let i = pass; i < dots.length; i += 2) {
+      const dot = dots[i];
+      if (!started) {
+        started = true;
+        ctx.fillStyle = dot.color;
+        ctx.beginPath();
+      }
+      ctx.moveTo(dot.x + dot.r, dot.y);
       ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-      ctx.fill();
     }
+    if (started) ctx.fill();
   }
 }
 
@@ -5311,7 +5321,7 @@ function formatDiagHeader({ version, docked, nroPath, screenWidth, screenHeight 
     '[the-resistance] diagnostico automatico',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
     `nro=${nroPath || 'desconhecido'}`,
-    'renderer=cpu jit=off gc=exposto fundo=direto (v1.1.2 anti-vazamento)',
+    'renderer=cpu jit=off gc=exposto fundo=direto heap_limit=128MiB (v1.1.3 anti-vazamento)',
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | ops acumuladas',
   ].join('\n');
 }
@@ -5327,7 +5337,7 @@ function formatDiagLine(info = {}) {
   const {
     elapsedMs, elapsedSeconds, phase, overlay, frames, fps, frameMsAvg, frameMsMax,
     lastButton, gamepads, errors, memory, memoryDeltaMiBPerSec,
-    gcCount, gcAvailable, emergency, spritesLoaded, ops,
+    gcCount, gcAvailable, gcFreedMiB, gcMsAvg, gcMsMax, emergency, spritesLoaded, ops,
   } = info;
   const screen = overlay ? `${phase || '?'}+${overlay}` : (phase || '?');
   let line = `t=${formatDiagSeconds(elapsedMs, elapsedSeconds)} tela=${screen} frames=${frames || 0}`;
@@ -5342,6 +5352,8 @@ function formatDiagLine(info = {}) {
     line += ` deltaMem=${delta >= 0 ? '+' : ''}${delta}MiB/s`;
   }
   if (typeof gcCount === 'number') line += ` gc=${gcCount}(${gcAvailable ? 'sim' : 'nao'})`;
+  if (typeof gcFreedMiB === 'number') line += ` gcLiberou=${Math.round(gcFreedMiB)}MiB`;
+  if (typeof gcMsAvg === 'number') line += ` gcMs=${Math.round(gcMsAvg)}/${Math.round(gcMsMax || gcMsAvg)}`;
   if (emergency !== undefined) line += ` emergencia=${emergency ? 'SIM' : 'nao'}`;
   if (typeof spritesLoaded === 'number') line += ` sprites=${spritesLoaded}`;
   if (ops) line += ` ops=${ops}`;
@@ -5356,10 +5368,10 @@ function formatDiagLine(info = {}) {
 // cresce, e emergência (desenho mínimo) se passar do teto ou crescer rápido
 // demais. Melhor degradar do que fechar.
 // ---------------------------------------------------------------------------
-const MEMORY_GUARD_CEILING_BYTES = 1200 * DIAG_MIB; // ~1,2 GiB
-const MEMORY_GUARD_GROWTH_BYTES_PER_SEC = 250 * DIAG_MIB;
-const MEMORY_GUARD_GC_GROWTH_BYTES = 96 * DIAG_MIB;
-const MEMORY_GUARD_GC_INTERVAL_MS = 2000;
+const MEMORY_GUARD_CEILING_BYTES = 512 * DIAG_MIB; // v1.1.3: agir cedo
+const MEMORY_GUARD_GROWTH_BYTES_PER_SEC = 150 * DIAG_MIB;
+const MEMORY_GUARD_GC_GROWTH_BYTES = 24 * DIAG_MIB;
+const MEMORY_GUARD_GC_INTERVAL_MS = 500;
 
 class MemoryGuard {
   constructor({
@@ -5378,6 +5390,7 @@ class MemoryGuard {
     this._lastGcMs = 0;
     this._nativeAtLastGc = null;
     this._growthMiBPerSec = 0;
+    this.lastGcFreedMiB = null;
   }
 
   get emergency() {
@@ -5400,21 +5413,31 @@ class MemoryGuard {
     if (!this._emergency) {
       const overCeiling = nativeBytes >= this._ceilingBytes;
       const growingTooFast = this._growthMiBPerSec * DIAG_MIB >= this._growthBytesPerSec
-        && nativeBytes >= 400 * DIAG_MIB;
+        && nativeBytes >= 256 * DIAG_MIB;
       if (overCeiling || growingTooFast) this._emergency = true;
     }
 
     const grewSinceGc = nativeBytes - this._nativeAtLastGc;
     const shouldGc = grewSinceGc >= this._gcGrowthBytes
-      || (nowMs - this._lastGcMs >= this._gcIntervalMs && grewSinceGc >= 16 * DIAG_MIB)
-      || (this._emergency && grewSinceGc >= 32 * DIAG_MIB);
+      || (nowMs - this._lastGcMs >= this._gcIntervalMs && grewSinceGc >= 8 * DIAG_MIB)
+      || (this._emergency && grewSinceGc >= 12 * DIAG_MIB);
     return { emergency: this._emergency, shouldGc, growthMiBPerSec: this._growthMiBPerSec };
   }
 
-  markGc(nowMs, nativeBytes) {
+  // v1.1.3: baseline = memória DEPOIS da coleta. Antes era o pico de
+  // antes do GC, então cada ciclo exigia crescer acima do pico anterior
+  // (catraca) e o heap subia até estourar mesmo com GC rodando.
+  markGc(nowMs, beforeBytes, afterBytes) {
     this._lastGcMs = nowMs;
-    if (typeof nativeBytes === 'number' && Number.isFinite(nativeBytes)) {
-      this._nativeAtLastGc = nativeBytes;
+    const after = (typeof afterBytes === 'number' && Number.isFinite(afterBytes))
+      ? afterBytes
+      : beforeBytes;
+    if (typeof after === 'number' && Number.isFinite(after)) {
+      this._nativeAtLastGc = after;
+    }
+    if (typeof beforeBytes === 'number' && typeof afterBytes === 'number'
+      && Number.isFinite(beforeBytes) && Number.isFinite(afterBytes)) {
+      this.lastGcFreedMiB = Math.round((beforeBytes - afterBytes) / DIAG_MIB);
     }
   }
 }
@@ -5492,7 +5515,7 @@ class DiagnosticLog {
 
 
 // === src/platform/updater.js ===
-const APP_VERSION = '1.1.2';
+const APP_VERSION = '1.1.3';
 const DEFAULT_NRO_INSTALL_PATH = 'sdmc:/switch/the-resistance-switch.nro';
 
 // Atualização direta pelo GitHub (botão dentro do jogo, sem PC ligado).
@@ -7224,13 +7247,14 @@ class ResistanceApp {
   }
 
   // Chave do frame (v1.1.2): o switch-entry só redesenha quando a chave
-  // muda. Animação quantizada em passos de 100ms (250ms na emergência) —
-  // no aparelho real o desenho já só alcançava ~10 fps, então não piora o
-  // visual e corta alocação nativa por frame repetido/idêntico.
+  // muda. Animação quantizada em passos de 200ms (500ms na emergência;
+  // v1.1.3, era 100/250ms) — metade dos redesenhos = metade da alocação
+  // nativa por segundo. Foco/botão muda a chave e redesenha na hora, então
+  // a navegação continua responsiva; só o movimento ambiente fica em 5fps.
   renderFrameKey() {
     const state = this.engine.state;
     const ui = this.ui;
-    const animStepMs = this._emergencyMode ? 250 : 100;
+    const animStepMs = this._emergencyMode ? 500 : 200;
     const animStep = Math.floor((this.animator.time * 1000) / animStepMs);
     const diagSec = (state.phase === STATES.TITLE || this.overlay === 'RULES')
       ? Math.floor(this._diagElapsedSeconds)
@@ -7570,13 +7594,36 @@ function diagOpsText() {
 // mortos só caem quando o GC roda, então forçamos a coleta quando cresce.
 const memoryGuard = new MemoryGuard();
 let gcCount = 0;
+let gcMsSum = 0;
+let gcMsMax = 0;
 let emergencyAnnounced = false;
+// v1.1.3: mede a memória antes/depois de cada GC. Se gcLiberou ficar
+// perto de zero no log, o GC não está liberando o heap nativo e a fonte
+// é outra; se liberar bem, o heap fica estável em serra (sobe e cai).
 function forceGc(nowMs, nativeBytes) {
   if (typeof globalThis.gc !== 'function') return false;
   try {
+    const beforeBytes = (typeof nativeBytes === 'number' && Number.isFinite(nativeBytes))
+      ? nativeBytes
+      : null;
+    const gcStartedAt = performance.now();
     globalThis.gc();
+    const gcMs = performance.now() - gcStartedAt;
     gcCount++;
-    memoryGuard.markGc(nowMs, nativeBytes);
+    gcMsSum += gcMs;
+    if (gcMs > gcMsMax) gcMsMax = gcMs;
+    const afterUsage = diagMemoryUsage();
+    const afterBytes = afterUsage && typeof afterUsage.nativeHeapUsed === 'number'
+      ? afterUsage.nativeHeapUsed
+      : null;
+    memoryGuard.markGc(nowMs, beforeBytes, afterBytes);
+    if (gcCount <= 3 && beforeBytes !== null && afterBytes !== null) {
+      diagLog.note(
+        `gc#${gcCount} t=${Math.round(nowMs)}ms antes=${Math.round(beforeBytes / 1048576)}MiB `
+        + `depois=${Math.round(afterBytes / 1048576)}MiB liberou=${memoryGuard.lastGcFreedMiB}MiB `
+        + `duracao=${Math.round(gcMs)}ms`,
+      );
+    }
     return true;
   } catch {
     return false;
@@ -7627,6 +7674,9 @@ function diagTick() {
       frameMsMax,
       gcCount,
       gcAvailable: typeof globalThis.gc === 'function',
+      gcFreedMiB: memoryGuard.lastGcFreedMiB,
+      gcMsAvg: gcCount > 0 ? gcMsSum / gcCount : 0,
+      gcMsMax,
       ops: diagOpsText(),
     });
     if (wrote) {

@@ -279,3 +279,76 @@ para isolar a operação culpada.
 4. Se fechar/travar ou aparecer `EMERGENCIA` no contador, mande o
    `sdmc:/switch/the-resistance-diagnostico.log` inteiro (e o
    `nxjs-debug.log`, se existir).
+
+---
+
+## v1.1.3 — memória contida (26/12/2026)
+
+### Teste real da v1.1.2
+
+Aguentou ~12s (antes ~6s), com ~290 MB visíveis no contador, mas ainda
+fechou. Contenção parcial: GC a cada +96 MiB e emergência só a 1,2 GiB
+eram tarde demais, e a baseline do GC era o pico pré-coleta (catraca: cada
+ciclo exigia crescer acima do pico anterior).
+
+### O que a internet/GitHub diz (pesquisa pedida pelo dono)
+
+1. **Documentação oficial do nx.js — Configuration**
+   (https://nxjs.n8.io/runtime/configuration): o `nxjs.ini` em
+   `romfs/` é lido antes do V8 subir e aceita `[memory] heap_limit`
+   (limite do heap do V8), `[v8] jit/flags`, `[renderer] mode/gpu_cache`
+   e `[threadpool] size/stack_size`. Modo aplicação = ~3 GiB e GPU por
+   padrão; applet = ~380 MiB, interpretador e CPU. Valores não honrados
+   são anotados em `sdmc:/switch/nxjs-debug.log`.
+2. **Your Turn To Die no Switch (yttd-nx, GBAtemp/GameBrew)**: mesmo
+   sintoma — heap nativo até ~3,1 GB porque superfícies mortas do canvas
+   só são liberadas quando o GC do V8 roda, e ele quase não roda sozinho.
+   Correção deles: GC completo forçado periódico (30s, depois 5min
+   quando o vazamento ficou lento) e retry após GC em falha de alocação.
+   No nosso caso o vazamento é ~700 MiB/s, então a cadência precisa ser
+   de frações de segundo, não de dezenas de segundos.
+3. **Releases do nx.js** (github.com/TooTallNate/nx.js): runtime beta
+   (1.0.0-beta.x, V8 + Skia), com correções contínuas de vazamento em
+   canvas/strings; `Switch.memoryUsage()` expõe `nativeHeapUsed` etc.
+   para diagnóstico. Não há API pública `Switch.gc()` — o caminho é
+   `flags=--expose-gc` + `globalThis.gc()`.
+
+### O que mudou na v1.1.3
+
+1. **`heap_limit=128MiB`** no `nxjs.ini`: heap pequeno gera pressão
+   constante e o V8 coleta sozinho com frequência, em vez de deixar os
+   objetos nativos mortos acumularem até o OOM. O JS do jogo usa poucos
+   MB; sprites são externos ao heap. Build agora exige esse valor.
+2. **GC frequente e medido**: coleta a cada +24 MiB desde a última (era
+   +96), a cada 500ms se cresceu ≥8 MiB, e a cada +12 MiB na emergência.
+   Baseline = memória **depois** da coleta (fim da catraca). O log mostra
+   `gcLiberou=...MiB` e `gcMs=media/max`, com nota detalhada dos 3
+   primeiros GCs (antes/depois) — se `gcLiberou` ficar ~0, a fonte é
+   outra e o log prova.
+3. **Emergência cedo**: teto de 512 MiB (era ~1,2 GiB) ou crescimento
+   ≥150 MiB/s acima de 256 MiB.
+4. **Metade dos redesenhos**: animação quantizada a 200ms (500ms na
+   emergência); foco/botão redesenha na hora. Dots ambientes em 2 fills
+   (um por cor) em vez de 20 paths. Frame da TITLE medido: 19 paths,
+   17 fills, 18 textos, 0 gradientes novos, 0 drawImage (antes 37/35).
+5. **`[threadpool] size=2`**: menos reserva nativa de workers.
+
+Testes: 98/98 (8 novos em `tests/memory-v113.test.mjs`).
+`.nro` v1.1.3: 57.146.390 bytes, SHA-256
+`29cec574c74978d90f36b7face4e5540731ab76b993246e6e972099edd3838f8`.
+HTML offline: 857.719 bytes.
+
+### Como testar a v1.1.3
+
+1. Instale por cima em `sdmc:/switch/the-resistance-switch.nro` e
+   confira no Sphaira se está **1.1.3** (a v1.1.2 fecha antes de dar
+   tempo de atualizar pelo botão, então esta ainda vai na mão).
+2. Portátil, pelo atalho: **2 minutos na tela inicial**. O contador
+   precisa passar de 120s e o `mem=...MiB` deve ficar em serra estável
+   (sobe um pouco, cai, sobe, cai) sem disparar.
+3. Navegue: configurações, nova partida, volte. Se ficar estável,
+   teste **ATUALIZAÇÕES → Verificar** (deve dizer que já está na última
+   ou baixar sem fechar no meio).
+4. Se fechar/travar/`EMERGENCIA`: mande o
+   `the-resistance-diagnostico.log` inteiro — agora ele mostra quanto
+   cada GC liberou, que é a prova de onde a memória está presa.

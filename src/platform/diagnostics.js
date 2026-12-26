@@ -82,7 +82,7 @@ export function formatDiagHeader({ version, docked, nroPath, screenWidth, screen
     '[the-resistance] diagnostico automatico',
     `versao=${version || '?'} modo=${docked ? 'dock/TV' : 'portatil'} tela=${screenWidth || '?'}x${screenHeight || '?'}`,
     `nro=${nroPath || 'desconhecido'}`,
-    'renderer=cpu jit=off gc=exposto fundo=direto (v1.1.2 anti-vazamento)',
+    'renderer=cpu jit=off gc=exposto fundo=direto heap_limit=128MiB (v1.1.3 anti-vazamento)',
     'colunas: t=tempo aberto | tela | frames | fps | frameMs=media/max | botao | controles | erros | memoria completa | deltaMem | gc | emergencia | sprites | ops acumuladas',
   ].join('\n');
 }
@@ -98,7 +98,7 @@ export function formatDiagLine(info = {}) {
   const {
     elapsedMs, elapsedSeconds, phase, overlay, frames, fps, frameMsAvg, frameMsMax,
     lastButton, gamepads, errors, memory, memoryDeltaMiBPerSec,
-    gcCount, gcAvailable, emergency, spritesLoaded, ops,
+    gcCount, gcAvailable, gcFreedMiB, gcMsAvg, gcMsMax, emergency, spritesLoaded, ops,
   } = info;
   const screen = overlay ? `${phase || '?'}+${overlay}` : (phase || '?');
   let line = `t=${formatDiagSeconds(elapsedMs, elapsedSeconds)} tela=${screen} frames=${frames || 0}`;
@@ -113,6 +113,8 @@ export function formatDiagLine(info = {}) {
     line += ` deltaMem=${delta >= 0 ? '+' : ''}${delta}MiB/s`;
   }
   if (typeof gcCount === 'number') line += ` gc=${gcCount}(${gcAvailable ? 'sim' : 'nao'})`;
+  if (typeof gcFreedMiB === 'number') line += ` gcLiberou=${Math.round(gcFreedMiB)}MiB`;
+  if (typeof gcMsAvg === 'number') line += ` gcMs=${Math.round(gcMsAvg)}/${Math.round(gcMsMax || gcMsAvg)}`;
   if (emergency !== undefined) line += ` emergencia=${emergency ? 'SIM' : 'nao'}`;
   if (typeof spritesLoaded === 'number') line += ` sprites=${spritesLoaded}`;
   if (ops) line += ` ops=${ops}`;
@@ -127,10 +129,10 @@ export function formatDiagLine(info = {}) {
 // cresce, e emergência (desenho mínimo) se passar do teto ou crescer rápido
 // demais. Melhor degradar do que fechar.
 // ---------------------------------------------------------------------------
-export const MEMORY_GUARD_CEILING_BYTES = 1200 * DIAG_MIB; // ~1,2 GiB
-export const MEMORY_GUARD_GROWTH_BYTES_PER_SEC = 250 * DIAG_MIB;
-export const MEMORY_GUARD_GC_GROWTH_BYTES = 96 * DIAG_MIB;
-export const MEMORY_GUARD_GC_INTERVAL_MS = 2000;
+export const MEMORY_GUARD_CEILING_BYTES = 512 * DIAG_MIB; // v1.1.3: agir cedo
+export const MEMORY_GUARD_GROWTH_BYTES_PER_SEC = 150 * DIAG_MIB;
+export const MEMORY_GUARD_GC_GROWTH_BYTES = 24 * DIAG_MIB;
+export const MEMORY_GUARD_GC_INTERVAL_MS = 500;
 
 export class MemoryGuard {
   constructor({
@@ -149,6 +151,7 @@ export class MemoryGuard {
     this._lastGcMs = 0;
     this._nativeAtLastGc = null;
     this._growthMiBPerSec = 0;
+    this.lastGcFreedMiB = null;
   }
 
   get emergency() {
@@ -171,21 +174,31 @@ export class MemoryGuard {
     if (!this._emergency) {
       const overCeiling = nativeBytes >= this._ceilingBytes;
       const growingTooFast = this._growthMiBPerSec * DIAG_MIB >= this._growthBytesPerSec
-        && nativeBytes >= 400 * DIAG_MIB;
+        && nativeBytes >= 256 * DIAG_MIB;
       if (overCeiling || growingTooFast) this._emergency = true;
     }
 
     const grewSinceGc = nativeBytes - this._nativeAtLastGc;
     const shouldGc = grewSinceGc >= this._gcGrowthBytes
-      || (nowMs - this._lastGcMs >= this._gcIntervalMs && grewSinceGc >= 16 * DIAG_MIB)
-      || (this._emergency && grewSinceGc >= 32 * DIAG_MIB);
+      || (nowMs - this._lastGcMs >= this._gcIntervalMs && grewSinceGc >= 8 * DIAG_MIB)
+      || (this._emergency && grewSinceGc >= 12 * DIAG_MIB);
     return { emergency: this._emergency, shouldGc, growthMiBPerSec: this._growthMiBPerSec };
   }
 
-  markGc(nowMs, nativeBytes) {
+  // v1.1.3: baseline = memória DEPOIS da coleta. Antes era o pico de
+  // antes do GC, então cada ciclo exigia crescer acima do pico anterior
+  // (catraca) e o heap subia até estourar mesmo com GC rodando.
+  markGc(nowMs, beforeBytes, afterBytes) {
     this._lastGcMs = nowMs;
-    if (typeof nativeBytes === 'number' && Number.isFinite(nativeBytes)) {
-      this._nativeAtLastGc = nativeBytes;
+    const after = (typeof afterBytes === 'number' && Number.isFinite(afterBytes))
+      ? afterBytes
+      : beforeBytes;
+    if (typeof after === 'number' && Number.isFinite(after)) {
+      this._nativeAtLastGc = after;
+    }
+    if (typeof beforeBytes === 'number' && typeof afterBytes === 'number'
+      && Number.isFinite(beforeBytes) && Number.isFinite(afterBytes)) {
+      this.lastGcFreedMiB = Math.round((beforeBytes - afterBytes) / DIAG_MIB);
     }
   }
 }

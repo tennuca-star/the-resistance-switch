@@ -184,6 +184,8 @@ function ensureNxjsIni(root = ROOT) {
     [/^\[v8\][ \t]*$/m, 'seção [v8]'],
     [/^[ \t]*jit[ \t]*=[ \t]*off[ \t]*$/m, 'jit=off dentro de [v8] (modo seguro)'],
     [/^[ \t]*flags[ \t]*=.*--expose-gc/m, 'flags=--expose-gc dentro de [v8] (GC forçado anti-vazamento v1.1.2)'],
+    [/^\[memory\][ \t]*$/m, 'seção [memory]'],
+    [/^[ \t]*heap_limit[ \t]*=[ \t]*128MiB[ \t]*$/m, 'heap_limit=128MiB dentro de [memory] (GC por pressão v1.1.3)'],
     [/^\[renderer\][ \t]*$/m, 'seção [renderer]'],
     [/^[ \t]*mode[ \t]*=[ \t]*cpu[ \t]*$/m, 'mode=cpu dentro de [renderer] (modo seguro)'],
   ];

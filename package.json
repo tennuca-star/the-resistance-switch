@@ -1,6 +1,6 @@
 {
   "name": "the-resistance-switch",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "The Resistance — Edição Nintendo Switch OLED & Preview Web Offline",
   "type": "module",
   "author": "Resistance Party",
@@ -8,9 +8,9 @@
   "nacp": {
     "title": "The Resistance",
     "author": "Resistance Party",
-    "version": "1.1.2"
+    "version": "1.1.3"
   },
-  "releaseNotes": "v1.1.2: Anti-vazamento de memoria: GC forcado, fundo direto, desenho sob demanda, emergencia e log rico",
+  "releaseNotes": "v1.1.3: v1.1.3: memoria contida - heap_limit 128MiB (GC por pressao), GC frequente medido, emergencia cedo, metade dos redesenhos",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "sprites": "python3 scripts/generate-sprites.py",

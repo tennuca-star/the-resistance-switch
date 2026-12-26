@@ -195,13 +195,36 @@ function diagOpsText() {
 // mortos só caem quando o GC roda, então forçamos a coleta quando cresce.
 const memoryGuard = new MemoryGuard();
 let gcCount = 0;
+let gcMsSum = 0;
+let gcMsMax = 0;
 let emergencyAnnounced = false;
+// v1.1.3: mede a memória antes/depois de cada GC. Se gcLiberou ficar
+// perto de zero no log, o GC não está liberando o heap nativo e a fonte
+// é outra; se liberar bem, o heap fica estável em serra (sobe e cai).
 function forceGc(nowMs, nativeBytes) {
   if (typeof globalThis.gc !== 'function') return false;
   try {
+    const beforeBytes = (typeof nativeBytes === 'number' && Number.isFinite(nativeBytes))
+      ? nativeBytes
+      : null;
+    const gcStartedAt = performance.now();
     globalThis.gc();
+    const gcMs = performance.now() - gcStartedAt;
     gcCount++;
-    memoryGuard.markGc(nowMs, nativeBytes);
+    gcMsSum += gcMs;
+    if (gcMs > gcMsMax) gcMsMax = gcMs;
+    const afterUsage = diagMemoryUsage();
+    const afterBytes = afterUsage && typeof afterUsage.nativeHeapUsed === 'number'
+      ? afterUsage.nativeHeapUsed
+      : null;
+    memoryGuard.markGc(nowMs, beforeBytes, afterBytes);
+    if (gcCount <= 3 && beforeBytes !== null && afterBytes !== null) {
+      diagLog.note(
+        `gc#${gcCount} t=${Math.round(nowMs)}ms antes=${Math.round(beforeBytes / 1048576)}MiB `
+        + `depois=${Math.round(afterBytes / 1048576)}MiB liberou=${memoryGuard.lastGcFreedMiB}MiB `
+        + `duracao=${Math.round(gcMs)}ms`,
+      );
+    }
     return true;
   } catch {
     return false;
@@ -252,6 +275,9 @@ function diagTick() {
       frameMsMax,
       gcCount,
       gcAvailable: typeof globalThis.gc === 'function',
+      gcFreedMiB: memoryGuard.lastGcFreedMiB,
+      gcMsAvg: gcCount > 0 ? gcMsSum / gcCount : 0,
+      gcMsMax,
       ops: diagOpsText(),
     });
     if (wrote) {

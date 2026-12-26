@@ -1414,13 +1414,14 @@ export class ResistanceApp {
   }
 
   // Chave do frame (v1.1.2): o switch-entry só redesenha quando a chave
-  // muda. Animação quantizada em passos de 100ms (250ms na emergência) —
-  // no aparelho real o desenho já só alcançava ~10 fps, então não piora o
-  // visual e corta alocação nativa por frame repetido/idêntico.
+  // muda. Animação quantizada em passos de 200ms (500ms na emergência;
+  // v1.1.3, era 100/250ms) — metade dos redesenhos = metade da alocação
+  // nativa por segundo. Foco/botão muda a chave e redesenha na hora, então
+  // a navegação continua responsiva; só o movimento ambiente fica em 5fps.
   renderFrameKey() {
     const state = this.engine.state;
     const ui = this.ui;
-    const animStepMs = this._emergencyMode ? 250 : 100;
+    const animStepMs = this._emergencyMode ? 500 : 200;
     const animStep = Math.floor((this.animator.time * 1000) / animStepMs);
     const diagSec = (state.phase === STATES.TITLE || this.overlay === 'RULES')
       ? Math.floor(this._diagElapsedSeconds)

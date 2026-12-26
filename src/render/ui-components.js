@@ -218,12 +218,7 @@ export function drawBackground(ctx, animator, highQuality = true) {
     backgroundStats.directPaints++;
     paintStaticBackground(ctx, highQuality);
     if (highQuality && animator && animator.ambientDots) {
-      for (const dot of animator.ambientDots) {
-        ctx.fillStyle = dot.color;
-        ctx.beginPath();
-        ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawAmbientDots(ctx, animator.ambientDots);
     }
     return;
   }
@@ -266,12 +261,27 @@ export function drawBackground(ctx, animator, highQuality = true) {
   }
 
   if (highQuality && animator && animator.ambientDots) {
-    for (const dot of animator.ambientDots) {
-      ctx.fillStyle = dot.color;
-      ctx.beginPath();
+    drawAmbientDots(ctx, animator.ambientDots);
+  }
+}
+
+// v1.1.3: dots ambientes em 1 path por cor (2 fills) em vez de 20
+// beginPath/arc/fill por frame — menos objetos nativos mortos por desenho.
+function drawAmbientDots(ctx, dots) {
+  // As cores alternam dot a dot, então são duas passadas (uma por cor).
+  for (let pass = 0; pass < 2; pass++) {
+    let started = false;
+    for (let i = pass; i < dots.length; i += 2) {
+      const dot = dots[i];
+      if (!started) {
+        started = true;
+        ctx.fillStyle = dot.color;
+        ctx.beginPath();
+      }
+      ctx.moveTo(dot.x + dot.r, dot.y);
       ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-      ctx.fill();
     }
+    if (started) ctx.fill();
   }
 }
 
