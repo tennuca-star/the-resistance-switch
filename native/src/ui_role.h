@@ -110,7 +110,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
         roundedRect(rx, y + 26, std::min(rw, 384), 36, 18, hex(HEX_RES_CHIP_BG), C_ACCENT, 1);
         drawText(g_fontUi800, "PRÓXIMA TELA: SUA FUNÇÃO SECRETA", 15, C_ACCENT, rx + std::min(rw, 384) / 2, y + 45, 1);
 
-        drawText(g_fontUi800, "VOCÊ É O(A) AGENTE", 18, C_TEXT2, rx, y + 104, 0);
+        drawText(g_fontUi800, "É A SUA VEZ", 18, C_TEXT2, rx, y + 104, 0);
         drawText(g_fontDisp800, d.playerName, 92, C_TEXT, rx, y + 168, 0);
 
         // Barra de ação Segurar (A) bem destacada na base direita
@@ -118,7 +118,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
         roundedRect(rx, hy, rw, 94, 16, hex(HEX_HEADER), C_ACCENT, 2);
         drawHoldRing(rx + 56, hy + 47, 32, d.holdProgress, C_FOCUS);
         drawText(g_fontDisp800, "SEGURE (A) PARA VER SUA FUNÇÃO", 30, C_TEXT, rx + 106, hy + 36, 0);
-        drawText(g_fontUi600, "Solte o botão para esconder novamente", 17, C_TEXT2, rx + 106, hy + 68, 0);
+        drawText(g_fontUi600, "Depois de ler, aperte (A) para esconder", 17, C_TEXT2, rx + 106, hy + 68, 0);
 
         drawFooter({{"Segurar A", "Revelar sua função secreta"}, {"-", "Pausar"}}, -1, t);
         return;

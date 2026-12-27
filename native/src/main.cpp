@@ -1527,7 +1527,7 @@ static void drawGame(double t) {
         drawImpactBanner(W / 2, 122, 1080, 72, banBg, banBd,
                          "OPERAÇÃO " + std::to_string(g_game.missionIndex + 1) +
                          (shown >= n ? (ok ? " — CUMPRIDA COM SUCESSO!" : " — MISSÃO SABOTADA!") : " — REVELANDO CARTAS..."),
-                         shown >= n ? (std::to_string(g_game.missionRevealSabotages) + " sabotagem(ns) · Ordem embaralhada (ninguém sabe quem jogou o quê)")
+                         shown >= n ? (std::to_string(g_game.missionRevealSabotages) + (g_game.missionRevealSabotages == 1 ? " sabotagem" : " sabotagens") + " · Ordem embaralhada (ninguém sabe quem jogou o quê)")
                                     : "Aguarde cada carta virar na mesa");
 
         for (int i = 0; i < n; i++) {

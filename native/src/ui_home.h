@@ -25,7 +25,7 @@ static inline std::vector<HomeCardSpec> buildHomeCards(bool hasSave, const std::
         cards.push_back({"v16_history", "CONTINUAR", saveDesc.empty() ? "Retomar partida salva" : saveDesc,
                          "PARTIDA SALVA", hex(HEX_ART_PURP_TOP), hex(HEX_ART_PURP_BOT), hex(HEX_ART_PURP_ICO), 5});
     }
-    cards.push_back({"v16_book", "REGRAS", "Veja os papéis do jogo", "",
+    cards.push_back({"v16_book", "REGRAS", "Como jogar e papéis", "",
                      hex(HEX_ART_BOOK_TOP), hex(HEX_ART_BOOK_BOT), hex(HEX_CMD), 1});
     cards.push_back({"v16_play", "ATUALIZAR", "Checar nova versão", "",
                      hex(HEX_ART_GRN_TOP), hex(HEX_ART_GRN_BOT), hex(HEX_GREEN_ICON), 2});

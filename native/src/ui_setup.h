@@ -177,7 +177,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         drawText(g_fontUi800, "ABERTO", 17, !d.secretVote ? C_TEXT : C_TEXT2, xAb + 46, optY + 23, 0);
         onHit(xAb, optY, btnW, optH, 301);
 
-        drawFooter({{"D-Pad", "Escolher"}, {"A", "Selecionar"}, {"L/R", "Avançar"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Escolher"}, {"A", "Selecionar"}, {"L/R", "Trocar aba"}, {"+", "Revisar e Iniciar"}}, -1, t);
         return;
     }
 
