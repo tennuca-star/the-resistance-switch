@@ -9,6 +9,8 @@ native/*.elf
 native/*.nacp
 native/*.map
 native/*.nro
-native/romfs/
-native/icon.jpg
+# native/romfs/ e native/icon.jpg SAO versionados de proposito: o CI
+# (.github/workflows/build-release.yml) compila a partir deles. Se um
+# dia sumirem do repo, o CI extrai da release anterior e commita de
+# volta uma vez.
 native/log-topic.local.txt

@@ -1,6 +1,6 @@
 # Guia Visual e Arquitetura para IAs — The Resistance (Nintendo Switch OLED)
 
-> **Versão atual publicada:** `v0.9.5` (C++ nativo · `libnx` + `SDL2` · `1280×720` portátil OLED / `1920×1080` Dock Full HD)
+> **Versão atual publicada:** `v0.9.6` (C++ nativo · `libnx` + `SDL2` · `1280×720` portátil OLED / `1920×1080` Dock Full HD)
 > **Repositório único público:** `tennuca-star/the-resistance-switch` (código-fonte, docs, previews, `manifest-nativo.json` e Releases `nativo-vX.Y.Z` no mesmo lugar).
 > **Objetivo deste arquivo:** permitir que qualquer IA (Gemini, Claude, ChatGPT, etc.) entenda **100% do visual atual, das regras e da estrutura do código** para analisar telas, sugerir melhorias de UI/UX e manter consistência total com o jogo que roda no Nintendo Switch.
 
@@ -13,7 +13,7 @@
 2. **Screenshots reais em `1280×720` (`preview_real/`):**
    - Cada imagem abaixo é gerada exatamente pelo mesmo código C++ que compila o `.nro` do Switch (`./preview_rapido.sh`).
 
-### Galeria das Telas Atuais (`v0.9.4`)
+### Galeria das Telas Atuais (`v0.9.6`)
 
 | Tela | Preview Real (`1280×720`) | Arquivo C++ Principal |
 | :--- | :--- | :--- |
@@ -49,10 +49,12 @@
 | :--- | :--- |
 | [`native/src/ui_theme.h`](native/src/ui_theme.h) | **Tokens globais de design** (cores OLED, alturas de cabeçalho/rodapé, fontes, margens, glazes azul/vermelho). |
 | [`native/src/ui_gfx.h`](native/src/ui_gfx.h) | Primitivas SDL2 (`roundedRectGrad`, `drawAgentAvatarV16`, `drawRoundPillV16`, `drawImpactBanner`, `drawFooter`, `focusGlow`). |
-| [`native/src/ui_home.h`](native/src/ui_home.h) | Tela Inicial (Nova Partida, Continuar, Regras, Atualizar). |
+| [`native/src/ui_home.h`](native/src/ui_home.h) | Tela Inicial (Regras, Nova Partida, Continuar com save; atualizar só ZL+ZR no rodapé). |
 | [`native/src/ui_setup.h`](native/src/ui_setup.h) | Setup em 3 abas (Como Jogar, Regras & Papéis, Jogadores 5–10). |
 | [`native/src/ui_role.h`](native/src/ui_role.h) | Distribuição secreta de papéis (Olhos Fechados → Cortina Horizontal → Revelação Azul/Vermelha). |
 | [`native/src/ui_convoke.h`](native/src/ui_convoke.h) | Convocação da equipe (5–10 agentes, líder, próximo líder, pílulas R1–R5). |
+| [`native/src/version.h`](native/src/version.h) | **Fonte única da versão** (`APP_VERSION_STR`); Makefile/docs acompanham. |
+| [`native/src/ui_grid.h`](native/src/ui_grid.h) / [`native/src/ui_dossier.h`](native/src/ui_dossier.h) | Grade de votação/tiro e dossiê compartilhados entre jogo e preview. |
 | [`native/src/main.cpp`](native/src/main.cpp) | Loop principal, HUD superior (`drawScoreBar`), Votação, Execução, Revelação, Tiro Final, Fim de Jogo, Pausa e Dossiê em 5 colunas. |
 | [`native/src/game_core.h`](native/src/game_core.h) | Regras oficiais do jogo *The Resistance* (5 a 10 jogadores, modo Clássico e Completo com Comandante, Guarda-Costas, Assassino, Falso Comandante, Infiltrado, Espião Cego). |
 | [`native/tests/render_preview.cpp`](native/tests/render_preview.cpp) | Exportador headless que gera as 23 telas reais em `preview_real/`. |
@@ -63,7 +65,7 @@
 ## 3. Regras de Ouro (Não Quebrar ao Sugerir Mudanças)
 
 1. **Legibilidade na TV a 3 metros+:** jogo de sala para família (5 a 10 pessoas, muitos não-gamers). **O NOME do jogador é sempre o protagonista** (maior que a foto).
-2. **Fotos proporcionais (`4:5`) em tons de cinza neutro:** nunca esticar nem dar zoom excessivo; só recebem degradê azul/vermelho no contexto de papel revelado ou fim de jogo (nunca entregar o time durante a partida).
+2. **Fotos coloridas preenchendo o banner do card** (enquadramento pelo rosto, sem cortar a face): nunca tingir a foto pela cor do time/resultado — estado só por borda + selo + ✓/✗ (selo VOTOU neutro branco). Na revelação do papel, fundo neutro escuro igual para os dois times.
 3. **Botões fixos no controle do Switch:**
    - `(Y)` = **Aprovar / Sucesso** (sempre à esquerda)
    - `(A)` = **Rejeitar / Sabotar** (sempre à direita)
@@ -73,7 +75,7 @@
    - `ZL + ZR` = **Atualizar jogo pelo Wi-Fi**
 4. **Regra Anti-Entrega na Execução Secreta:** as cartas `SUCESSO (Y)` e `SABOTAR (A)` são visualmente idênticas para todos, **sem cursor**; se um jogador da Resistência apertar `(A)`, o jogo grava `SUCESSO` em silêncio (zero diferença visual, sonora ou de vibração).
 5. **Votação Secreta:** enquanto todos votam, aparece apenas **`✓ VOTOU`** (nunca a escolha) até a revelação final.
-6. **Dossiê por extenso:** zero abreviações, visual limpo em 5 colunas (`RODADA 1` a `RODADA 5`).
+6. **Dossiê por extenso:** zero abreviações; carta deslizando da direita, rodada por rodada (L/R), com propostas rejeitadas, nomes de quem aprovou/rejeitou, placar da votação, resultado e sabotagens.
 7. **Sem faixas pesadas abaixo do placar:** usar cabeçalho tipográfico aberto com brilho suave e linha fina.
 
 ---

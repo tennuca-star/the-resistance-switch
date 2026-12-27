@@ -1,7 +1,7 @@
 # The Resistance — Correções e sugestões (documento unificado)
 
 > Junção de dois documentos: (1) correções/sugestões do Muse comparando o código v0.9.5 com o HTML aprovado v1.6 e (2) `MELHORIAS_UI_UX_THE_RESISTANCE_1_lrd5.md`, análise de UI/UX sobre o commit `693f1fc` e as 23 telas de `preview_real/`.
-> Versão publicada: **v0.9.5**, repositório único público `tennuca-star/the-resistance-switch`.
+> Versão publicada: **v0.9.5** · correções aplicadas na **v0.9.6** (conflitos decididos pelo Thiago: pílulas mantidas, sem card Atualizar, foto colorida, Setup (−)/(X), margem 48px + Dock 1080p como escala do palco 720p). S2–S5 adiadas., repositório único público `tennuca-star/the-resistance-switch`.
 > Fluxo do Thiago: editar → GitHub → Release → atualizar dentro do jogo (ZL+ZR).
 > **Itens marcados ⚠️ CONFLITO precisam da decisão do Thiago antes de aplicar.** Todo o resto pode ser feito na ordem, um commit por item, com screenshot de aceite.
 

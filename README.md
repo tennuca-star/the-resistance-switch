@@ -4,7 +4,7 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ---
 
-## Principais Recursos (`v0.9.5` — Repositório Único Público + Redesign Visual TV 3m)
+## Principais Recursos (`v0.9.6` — Repositório Único Público + Redesign Visual TV 3m)
 
 > **Downloads diretos:** [Baixar a última Release (`the-resistance-nativo.nro`)](https://github.com/tennuca-star/the-resistance-switch/releases/latest) · **Visual atual para IAs/design:** [`GUIA_VISUAL_PARA_IA.md`](GUIA_VISUAL_PARA_IA.md) e [`docs/PREVIEW_VISUAL_ATUAL.html`](docs/PREVIEW_VISUAL_ATUAL.html)
 

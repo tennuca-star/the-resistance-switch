@@ -33,14 +33,14 @@ static inline void drawRoleProgressV16(int cx, int y, int doneCount, int totalPl
     int dotW = 10, dotGap = 7;
     int dotsW = totalPlayers * dotW + std::max(0, totalPlayers - 1) * dotGap;
     std::string txt = std::to_string(doneCount) + " de " + std::to_string(totalPlayers) + " já viram o papel";
-    int txtW = textWidth(g_fontUi700, txt, 15);
+    int txtW = textWidth(g_fontUi700, txt, 18);
     int totalW = dotsW + 14 + txtW;
     int x = cx - totalW / 2;
     for (int i = 0; i < totalPlayers; i++) {
         Color c = (i < doneCount) ? C_ACCENT : (i == doneCount ? C_FOCUS : hex(0x2B3A4F));
         fillCircle(x + i * (dotW + dotGap) + dotW / 2, y, (i == doneCount) ? 6 : 4, c);
     }
-    drawText(g_fontUi700, txt, 15, C_TEXT2, x + dotsW + 14, y + 1, 0);
+    drawText(g_fontUi700, txt, 18, C_TEXT2, x + dotsW + 14, y + 1, 0);
 }
 
 static inline void drawRoleHeaderV16(int doneCount, int totalPlayers) {
@@ -55,13 +55,13 @@ static inline void drawRoleHeaderV16(int doneCount, int totalPlayers) {
 
     drawSpriteTinted("v16_eye_off", MARGIN_X, 34, 40, 40, C_ACCENT);
     drawText(g_fontDisp800, "RECONHECIMENTO SECRETO DE PAPÉIS", 34, C_TEXT, MARGIN_X + 54, 44, 0);
-    drawText(g_fontUi600, "Apenas quem está com o controle olha para a TV", 16, C_TEXT2, MARGIN_X + 54, 78, 0);
+    drawText(g_fontUi600, "Apenas quem está com o controle olha para a TV", 18, C_TEXT2, MARGIN_X + 54, 78, 0);
 
     // Progresso à direita
     std::string pTxt = "AGENTE " + std::to_string(std::min(totalPlayers, doneCount + 1)) + " DE " + std::to_string(totalPlayers);
-    int pw = textWidth(g_fontUi800, pTxt, 17) + 32;
+    int pw = textWidth(g_fontUi800, pTxt, 18) + 32;
     roundedRect(W - MARGIN_X - pw, 36, pw, 38, 19, hex(HEX_RES_CHIP_BG), C_ACCENT, 1);
-    drawText(g_fontUi800, pTxt, 17, C_ACCENT, W - MARGIN_X - pw / 2, 56, 1);
+    drawText(g_fontUi800, pTxt, 18, C_ACCENT, W - MARGIN_X - pw / 2, 56, 1);
 }
 
 static inline void renderRoleV16(const RoleViewData& d, double t) {
@@ -78,7 +78,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
         int bw = 780, bh = 166, bx = cx - bw / 2, by = 296;
         roundedRectGrad(bx, by, bw, bh, 24, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), C_AMBER, 3);
         drawText(g_fontUi800, "PASSE O CONTROLE AGORA PARA", 20, hex(HEX_AMBER_TEXT), cx, by + 38, 1);
-        drawText(g_fontDisp800, d.playerName, 84, C_TEXT, cx, by + 108, 1);
+        drawPlayerName(d.playerName, 84, C_TEXT, cx, by + 108, bw - 48, 1);
 
         // Botão grande e inequívoco do que apertar
         int btnW = 540, btnH = 66, btnX = cx - btnW / 2, btnY = 500;
@@ -107,29 +107,32 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
         int rx = x + 16 + avW + 34;
         int rw = cw - (16 + avW + 34) - 28;
 
-        roundedRect(rx, y + 26, std::min(rw, 384), 36, 18, hex(HEX_RES_CHIP_BG), C_ACCENT, 1);
-        drawText(g_fontUi800, "PRÓXIMA TELA: SUA FUNÇÃO SECRETA", 15, C_ACCENT, rx + std::min(rw, 384) / 2, y + 45, 1);
+        roundedRect(rx, y + 26, std::min(rw, 420), 38, 19, hex(HEX_RES_CHIP_BG), C_ACCENT, 1);
+        drawTextFit(g_fontUi800, "PRÓXIMA TELA: SUA FUNÇÃO SECRETA", 18, C_ACCENT, rx + std::min(rw, 420) / 2, y + 46, std::min(rw, 420) - 20, 1, 15);
 
         drawText(g_fontUi800, "É A SUA VEZ", 18, C_TEXT2, rx, y + 104, 0);
-        drawText(g_fontDisp800, d.playerName, 92, C_TEXT, rx, y + 168, 0);
+        drawPlayerName(d.playerName, 92, C_TEXT, rx, y + 168, rw, 0);
 
         // Barra de ação Segurar (A) bem destacada na base direita
         int hy = y + ch - 118;
         roundedRect(rx, hy, rw, 94, 16, hex(HEX_HEADER), C_ACCENT, 2);
         drawHoldRing(rx + 56, hy + 47, 32, d.holdProgress, C_FOCUS);
         drawText(g_fontDisp800, "SEGURE (A) PARA VER SUA FUNÇÃO", 30, C_TEXT, rx + 106, hy + 36, 0);
-        drawText(g_fontUi600, "Depois de ler, aperte (A) para esconder", 17, C_TEXT2, rx + 106, hy + 68, 0);
+        drawText(g_fontUi600, "Depois de ler, aperte (A) para esconder", 18, C_TEXT2, rx + 106, hy + 68, 0);
 
         drawFooter({{"Segurar A", "Revelar sua função secreta"}, {"-", "Pausar"}}, -1, t);
         return;
     }
 
     // ==================== PARTE 3: REVELADO (NOME SUPER EVIDENTE + FOTO PROPORCIONAL + FUNÇÃO GRANDE) ====================
-    Color topC = d.isRed ? hex(HEX_ROLE_RED_TOP) : hex(HEX_ROLE_BLUE_TOP);
-    Color botC = d.isRed ? hex(HEX_ROLE_RED_BOT) : hex(HEX_ROLE_BLUE_BOT);
+    // C5 (luz da TV): fundo NEUTRO e escuro, idêntico para os dois times —
+    // a sala não reflete azul/vermelho. Cor só na borda fina, no nome do
+    // papel e no selo de facção; luminosidade igual nas duas versões.
+    Color topC = hex(HEX_CARD_TOP);
+    Color botC = hex(HEX_CARD_BOT);
     Color bdC = d.isRed ? C_SPY : C_RES;
     Color accTxt = d.isRed ? hex(HEX_SPY_SOFT) : hex(HEX_BLUE_SOFT);
-    Color embBg = d.isRed ? hex(0x3B121A) : hex(0x102E4F);
+    Color embBg = hex(HEX_PANEL);
 
     int cardY = 128, cardH = 468;
     int lx = MARGIN_X, lw = 604;
@@ -140,7 +143,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
     roundedRectGrad(lx, cardY, lw, cardH, RADIUS_ROLE_CARD, topC, botC, bdC, 3);
 
     // Cabeçalho: NOME GIGANTE (76px!) em evidência máxima + Emblema do papel
-    drawText(g_fontDisp800, d.playerName, 76, C_TEXT, lx + 26, cardY + 52, 0);
+    drawPlayerName(d.playerName, 76, C_TEXT, lx + 26, cardY + 52, lw - 130, 0);
     fillCircle(lx + lw - 52, cardY + 52, 32, bdC);
     fillCircle(lx + lw - 52, cardY + 52, 30, embBg);
     drawSpriteTinted(d.roleIcon, lx + lw - 71, cardY + 33, 38, 38, accTxt);
@@ -149,15 +152,14 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
     SDL_Rect hsep{lx + 24, cardY + 100, lw - 48, 1}; SDL_RenderFillRect(g_ren, &hsep);
 
     // Avatar MAIOR à esquerda (204x268 — proporcional aos da direita!) + Função grande à direita
-    Color roleGlaze = d.isRed ? GLAZE_ROLE_RED : GLAZE_ROLE_BLUE;
     int avW = 204, avH = 268;
-    drawAgentAvatarV16(lx + 24, cardY + 114, avW, avH, d.playerName, d.seatNum, 255, false, d.avatarIdx, roleGlaze);
+    drawAgentAvatarV16(lx + 24, cardY + 114, avW, avH, d.playerName, d.seatNum, 255, false, d.avatarIdx);
 
     int ix = lx + 24 + avW + 22;
     int iw = lw - (24 + avW + 22) - 24;
-    drawText(g_fontUi800, "SUA FUNÇÃO", 16, C_TEXT2, ix, cardY + 128, 0);
-    drawText(g_fontDisp800, d.roleTitle, 48, accTxt, ix, cardY + 174, 0);
-    drawWrapped(g_fontUi600, d.roleDesc, 20, C_TEXT, ix, cardY + 228, iw, 28, 0);
+    drawText(g_fontUi800, "SUA FUNÇÃO", 18, C_TEXT2, ix, cardY + 128, 0);
+    drawTextFit(g_fontDisp800, d.roleTitle, 48, accTxt, ix, cardY + 174, iw, 0, 30);
+    drawWrapped(g_fontUi600, d.roleDesc, FONT_ROLE_REV_DESC, C_TEXT, ix, cardY + 228, iw, 28, 0);
 
     // Chip de facção na base do card esquerdo
     roundedRect(lx + 24, cardY + cardH - 58, lw - 48, 38, 10, {8, 13, 21, 220}, bdC, 2);
@@ -168,7 +170,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
     roundedRect(rx + 4, cardY + 12, rw, cardH, RADIUS_ROLE_CARD, {0, 0, 0, 150}, {0, 0, 0, 0}, 0);
     roundedRect(rx, cardY, rw, cardH, RADIUS_ROLE_CARD, hex(HEX_PANEL_DARK, 248), bdC, 3);
 
-    roundedRect(rx + 22, cardY + 20, rw - 44, 50, 12, d.isRed ? C_SPY_DEEP : C_RES_DEEP, bdC, 1);
+    roundedRect(rx + 22, cardY + 20, rw - 44, 50, 12, hex(HEX_PANEL), bdC, 1);
     drawText(g_fontDisp800, d.knownTitle, 30, accTxt, rx + rw / 2, cardY + 46, 1);
 
     if (d.known.empty()) {
@@ -176,29 +178,26 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
         drawWrapped(g_fontUi600, d.knownNote, 21, C_TEXT2, rx + rw / 2, cardY + 266, rw - 88, 30, 1);
     } else {
         int kn = int(d.known.size());
-        int kcW = (kn == 1) ? 210 : (kn == 2 ? 186 : (kn == 3 ? 160 : 128));
+        int kcW = (kn == 1) ? 210 : (kn == 2 ? 186 : (kn == 3 ? 158 : 122));
         int kcH = 294;
         int gap = 14;
         int totalW = kn * kcW + (kn - 1) * gap;
         int sx = rx + (rw - totalW) / 2;
         int ky = cardY + 90;
 
-        Color knownGlaze = GLAZE_KNOWN_SPY;
         for (int i = 0; i < kn; i++) {
             int kx = sx + i * (kcW + gap);
             roundedRect(kx, ky, kcW, kcH, 14, hex(0x141F30), bdC, 2);
             drawAgentAvatarV16(kx + 2, ky + 2, kcW - 4, kcH - 80, d.known[i].name,
-                               d.known[i].seatNum, 255, false, d.known[i].avatarIdx, knownGlaze);
+                               d.known[i].seatNum, 255, false, d.known[i].avatarIdx);
 
             int by = ky + kcH - 76;
             roundedRect(kx + 2, by, kcW - 4, 74, 10, hex(0x090F19), hex(0x090F19), 0);
-            std::string knm = d.known[i].name;
-            int nPx = (kn <= 2) ? 34 : (kn == 3 ? 28 : 24);
-            while (knm.size() > 3 && textWidth(g_fontDisp800, knm, nPx) > kcW - 14) knm.pop_back();
-            drawText(g_fontDisp800, knm, nPx, C_TEXT, kx + kcW / 2, by + 26, 1);
-            drawText(g_fontUi800, d.known[i].tag, 14, accTxt, kx + kcW / 2, by + 54, 1);
+            int nPx = (kn <= 2) ? 34 : 30;
+            drawPlayerName(d.known[i].name, nPx, C_TEXT, kx + kcW / 2, by + 26, kcW - 14, 1);
+            drawTextFit(g_fontUi800, d.known[i].tag, 15, accTxt, kx + kcW / 2, by + 54, kcW - 12, 1, 12);
         }
-        drawText(g_fontUi700, d.knownNote, 17, C_TEXT2, rx + rw / 2, cardY + cardH - 36, 1);
+        drawTextFit(g_fontUi700, d.knownNote, 18, C_TEXT2, rx + rw / 2, cardY + cardH - 36, rw - 36, 1, 15);
     }
 
     // Aviso de sigilo abaixo dos cards

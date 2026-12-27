@@ -19,6 +19,9 @@
 #include "ui_setup.h"
 #include "ui_role.h"
 #include "ui_convoke.h"
+#include "ui_grid.h"
+#include "ui_dossier.h"
+#include "version.h"
 
 static const char* kDemoNames[10] = {
     "ANA", "BRUNO", "CARLA", "DIEGO", "ELENA",
@@ -134,7 +137,7 @@ static game::GameState makeDemoState(int n, int resScore = 1, int spyScore = 0, 
     return g;
 }
 
-// ---------- CÓPIA EXATA DO drawScoreBar() QUE RODA NO SWITCH HOJE (main.cpp:394) ----------
+// ---------- drawScoreBar espelhando main.cpp (HUD 0–110, rejeições L3) ----------
 static void drawScoreBarReal(const game::GameState& g, double t = 0.0, int /*timerSec*/ = 0) {
     setColor(hex(UiTheme::HEX_HEADER, 245));
     SDL_Rect topBg{0, 0, W, 110};
@@ -143,34 +146,28 @@ static void drawScoreBarReal(const game::GameState& g, double t = 0.0, int /*tim
     SDL_Rect botBorder{0, 109, W, 1};
     SDL_RenderFillRect(g_ren, &botBorder);
 
-    // Asa esquerda: RESISTÊNCIA (w=348, padding 48)
-    setColor({11, 43, 74, 155});
-    SDL_Rect leftWing{0, 0, 348, 107}; SDL_RenderFillRect(g_ren, &leftWing);
     setColor(C_RES);
     SDL_Rect leftLine{0, 107, 348, 3}; SDL_RenderFillRect(g_ren, &leftLine);
     roundedRect(48, 24, 62, 62, 14, {46, 155, 255, 42}, C_RES, 2);
     drawSpriteTinted("v16_shield", 58, 34, 42, 42, C_ACCENT);
-    drawText(g_fontUi800, "RESISTÊNCIA", 15, C_CMD, 126, 36);
+    drawText(g_fontUi800, "RESISTÊNCIA", 16, C_CMD, 126, 36);
     drawText(g_fontDisp800, std::to_string(g.resistanceScore), 42, C_TEXT, 126, 72);
     int swBlue = textWidth(g_fontDisp800, std::to_string(g.resistanceScore), 42);
     drawText(g_fontDisp700, " / 3", 24, C_MUTED, 126 + swBlue + 2, 78);
 
-    // Asa direita: ESPIÕES (w=348, padding 48)
-    setColor({58, 14, 21, 155});
-    SDL_Rect rightWing{W - 348, 0, 348, 107}; SDL_RenderFillRect(g_ren, &rightWing);
     setColor(C_SPY);
     SDL_Rect rightLine{W - 348, 107, 348, 3}; SDL_RenderFillRect(g_ren, &rightLine);
     roundedRect(W - 48 - 62, 24, 62, 62, 14, {224, 51, 63, 42}, C_SPY, 2);
     drawSpriteTinted("v16_mask", W - 48 - 52, 34, 42, 42, hex(0xFF9AA3));
     int spyTextRight = W - 48 - 62 - 16;
-    drawText(g_fontUi800, "ESPIÕES", 15, hex(0xFF9AA3), spyTextRight, 36, 2);
+    drawText(g_fontUi800, "ESPIÕES", 16, hex(0xFF9AA3), spyTextRight, 36, 2);
     int swSlash = textWidth(g_fontDisp700, " / 3", 24);
     drawText(g_fontDisp700, " / 3", 24, C_MUTED, spyTextRight, 78, 2);
     drawText(g_fontDisp800, std::to_string(g.spyScore), 42, C_TEXT, spyTextRight - swSlash - 2, 72, 2);
 
     // Centro: RODADA N + 5 pílulas ovais R1..R5 (68x30) + REJEIÇÕES centralizadas
     int roundNum = std::min(5, g.missionIndex + 1);
-    drawText(g_fontUi800, "RODADA " + std::to_string(roundNum), 15, C_TEXT2, W / 2, 20, 1);
+    drawText(g_fontUi800, "RODADA " + std::to_string(roundNum), 18, C_TEXT2, W / 2, 20, 1);
 
     const int pw = 68, ph = 30, pgap = 12;
     int totalPw = 5 * pw + 4 * pgap;
@@ -185,226 +182,34 @@ static void drawScoreBarReal(const game::GameState& g, double t = 0.0, int /*tim
         drawRoundPillV16(px0 + i * (pw + pgap) - extra, 36 - extra / 2, pw + extra * 2, ph + extra, i + 1, st, false);
     }
 
-    int lblW = textWidth(g_fontUi800, "REJEIÇÕES", 12);
-    int dotsW = 5 * 20;
-    int groupX = (W - (lblW + 12 + dotsW)) / 2;
-    drawText(g_fontUi800, "REJEIÇÕES", 12, C_MUTED, groupX, 88, 0);
-    int dStartX = groupX + lblW + 16;
+    std::string rejCnt = std::to_string(g.consecutiveRejections) + " de 5";
+    int lblW = textWidth(g_fontUi800, "REJEIÇÕES", 16);
+    int cntW = textWidth(g_fontUi800, rejCnt, 16);
+    int dotsW = 4 * 24;
+    int groupX = (W - (lblW + 16 + dotsW + 16 + cntW)) / 2;
+    drawText(g_fontUi800, "REJEIÇÕES", 16, C_MUTED, groupX, 90, 0);
+    int dStartX = groupX + lblW + 22;
     for (int k = 0; k < 5; k++) {
         bool on = k < g.consecutiveRejections;
-        int dx = dStartX + k * 20;
-        fillCircle(dx, 88, 7, on ? hex(0xFFC2C8) : hex(0x46586E));
-        fillCircle(dx, 88, 5, on ? C_SPY : hex(0x1B2839));
+        int dx = dStartX + k * 24;
+        fillCircle(dx, 90, 9, on ? hex(0xFFC2C8) : hex(0x46586E));
+        fillCircle(dx, 90, 7, on ? C_SPY : hex(0x1B2839));
     }
+    drawText(g_fontUi800, rejCnt, 16, C_TEXT2, dStartX + dotsW + 22, 90, 0);
 }
 
-// ---------- CÓPIA EXATA DO drawPlayerGrid() DE main.cpp:731 (Votação e Tiro Final) ----------
+// ---------- Grade compartilhada com o jogo (ui_grid.h) ----------
 static void drawPlayerGridReal(const game::GameState& g, int focus, const std::vector<int>& marked,
                                const std::vector<int>& dimmed, int topY, double t,
                                int voteGridMode, int activeSeat, bool sniperMode) {
-    using namespace UiTheme;
-    int n = int(g.players.size());
-    if (sniperMode) {
-        int rows = (n <= 6) ? 1 : 2;
-        int gapX = 16, gapY = 14;
-        int topCount = (rows == 1) ? n : ((n + 1) / 2);
-        int botCount = n - topCount;
-        int w = (W - 2 * MARGIN_X - (topCount - 1) * gapX) / topCount;
-        int h = (rows == 1) ? 430 : 210;
-        for (int i = 0; i < n; i++) {
-            int r = (i < topCount) ? 0 : 1;
-            int col = (r == 0) ? i : (i - topCount);
-            int rowCount = (r == 0) ? topCount : botCount;
-            int rowW = rowCount * w + (rowCount - 1) * gapX;
-            int startX = (W - rowW) / 2;
-            const auto& p = g.players[i];
-            bool isDim = std::find(dimmed.begin(), dimmed.end(), i) != dimmed.end();
-            bool f = (focus == i);
-            int x = startX + col * (w + gapX);
-            int y = topY + r * (h + gapY) + (f ? -8 : 0);
-            int cx = x + w / 2;
-            Uint8 alpha = isDim ? 74 : (f ? 255 : 215);
-
-            if (f) focusGlow(x, y, w, h, 18, hex(0xFF9AA3), t);
-            else roundedRect(x + 2, y + 8, w, h, 18, {0, 0, 0, 125}, {0, 0, 0, 0}, 0);
-
-            Color bd = isDim ? hex(0x1C2533) : (f ? C_SPY : C_BORDER);
-            roundedRectGrad(x, y, w, h, 18, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), bd, f ? 3 : 2, alpha);
-            Color glaze = f ? Color{224, 51, 63, 45} : Color{0, 0, 0, 0};
-            drawAgentAvatarV16(x + 3, y + 3, w - 6, h - 6, p.name, 0, alpha, false, i % 10, glaze);
-            if (isDim) {
-                setColor({4, 7, 11, 195});
-                SDL_Rect ov{x + 3, y + 3, w - 6, h - 6}; SDL_RenderFillRect(g_ren, &ov);
-            } else {
-                int gradH = 112;
-                for (int gy = 0; gy < gradH; gy += 4) {
-                    float k = float(gy) / float(gradH);
-                    setColor({5, 8, 14, Uint8(k * k * 245)});
-                    SDL_Rect st{x + 3, y + h - 3 - gradH + gy, w - 6, 4};
-                    SDL_RenderFillRect(g_ren, &st);
-                }
-            }
-            if (isDim) {
-                roundedRect(x + 12, y + 12, w - 24, 30, 8, hex(0x141B26, 240), hex(0x334155), 1);
-                drawText(g_fontUi800, "FORA DA MIRA", 14, C_MUTED, cx, y + 27, 1);
-            } else if (f) {
-                roundedRect(x + 12, y + 12, w - 24, 30, 8, C_SPY, C_SPY, 0);
-                drawText(g_fontUi800, "ALVO NA MIRA!", 14, C_TEXT, cx, y + 27, 1);
-                int crossSz = (h >= 300) ? 116 : 76;
-                drawSpriteTinted("v16_crosshair", cx - crossSz / 2, y + (h - 70 - crossSz) / 2, crossSz, crossSz, hex(0xFFD7DB));
-            }
-            int namePx = (w >= 200) ? 42 : 34;
-            std::string nm = p.name;
-            while (nm.size() > 3 && textWidth(g_fontDisp800, nm, namePx) > w - 16) nm.pop_back();
-            drawText(g_fontDisp800, nm, namePx, isDim ? hex(0x64748B) : C_TEXT, cx, y + h - 46, 1);
-            drawText(g_fontUi800, isDim ? "ATIRADOR" : (f ? "APERTE (A) P/ ATIRAR" : "SUSPEITO"),
-                     16, isDim ? hex(0x475569) : (f ? hex(HEX_SPY_TEXT) : C_TEXT2), cx, y + h - 18, 1);
-        }
-        return;
-    }
-
-    // Modo 1 (Votação Secreta): Cards VERTICAIS com sinalização de VOTOU no CARD INTEIRO!
-    if (voteGridMode == 1) {
-        int rows = (n <= 6) ? 1 : 2;
-        int topCount = (rows == 1) ? n : ((n + 1) / 2);
-        int botCount = n - topCount;
-        int gapX = 14, gapY = 12;
-        int w = (W - 2 * MARGIN_X - (topCount - 1) * gapX) / topCount;
-        int h = (rows == 1) ? 314 : 156;
-
-        for (int i = 0; i < n; i++) {
-            int r = (i < topCount) ? 0 : 1;
-            int col = (r == 0) ? i : (i - topCount);
-            int rowCount = (r == 0) ? topCount : botCount;
-            int rowW = rowCount * w + (rowCount - 1) * gapX;
-            int startX = (W - rowW) / 2;
-
-            const auto& p = g.players[i];
-            bool isTurn = (i == activeSeat);
-            bool voted = (g.votes[i] >= 0);
-            bool isMarked = std::find(marked.begin(), marked.end(), i) != marked.end();
-            int x = startX + col * (w + gapX);
-            int y = topY + r * (h + gapY) + (isTurn ? -6 : 0);
-            Uint8 alpha = (isTurn || voted) ? 255 : 195;
-
-            if (isTurn) focusGlow(x, y, w, h, 18, C_AMBER, t);
-            else roundedRect(x + 2, y + 8, w, h, 18, {0, 0, 0, 120}, {0, 0, 0, 0}, 0);
-
-            Color bd = voted ? C_RES : (isTurn ? C_AMBER : C_BORDER);
-            roundedRectGrad(x, y, w, h, 18, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), bd, (voted || isTurn) ? 3 : 2, alpha);
-
-            Color glaze = voted ? Color{46, 155, 255, 86} : (isTurn ? Color{232, 179, 60, 32} : Color{0, 0, 0, 0});
-            drawAgentAvatarV16(x + 3, y + 3, w - 6, h - 6, p.name, 0, alpha, false, i % 10, glaze);
-
-            int gradH = (rows == 1) ? 124 : 84;
-            for (int gy = 0; gy < gradH; gy += 3) {
-                float k = float(gy) / float(gradH);
-                setColor({5, 8, 14, Uint8(k * k * 248)});
-                SDL_Rect st{x + 3, y + h - 3 - gradH + gy, w - 6, 3};
-                SDL_RenderFillRect(g_ren, &st);
-            }
-
-            if (voted) {
-                setColor({10, 38, 72, 130});
-                SDL_Rect fullVeil{x + 3, y + 3, w - 6, h - 6};
-                SDL_RenderFillRect(g_ren, &fullVeil);
-                int bY = y + (rows == 1 ? 82 : 16);
-                roundedRect(x + 14, bY, w - 28, 44, 12, hex(0x0B2B4A, 248), C_ACCENT, 2);
-                drawSpriteTinted("v16_check", x + 24, bY + 11, 22, 22, C_ACCENT);
-                drawText(g_fontDisp800, "VOTOU", 28, C_TEXT, x + w / 2 + 10, bY + 23, 1);
-            } else if (isTurn) {
-                roundedRect(x + 14, y + 12, w - 28, 34, 10, C_AMBER, C_AMBER, 0);
-                drawText(g_fontUi800, "SUA VEZ!", 16, hex(0x1E1402), x + w / 2, y + 29, 1);
-            } else if (isMarked && rows == 1) {
-                roundedRect(x + 14, y + 12, w - 28, 28, 8, hex(HEX_GREEN_DEEP, 235), C_GREEN, 1);
-                drawText(g_fontUi800, "NA BATALHA", 12, hex(HEX_GREEN_TEXT), x + w / 2, y + 26, 1);
-            }
-
-            int namePx = (rows == 1) ? 40 : 32;
-            std::string nm = p.name;
-            while (nm.size() > 3 && textWidth(g_fontDisp800, nm, namePx) > w - 16) nm.pop_back();
-            drawText(g_fontDisp800, nm, namePx, C_TEXT, x + w / 2, y + h - (rows == 1 ? 52 : 24), 1);
-
-            if (rows == 1) {
-                int pGap = 3, pw = (w - 16 - 4 * pGap) / 5, ph = 22, py = y + h - 30;
-                for (int m = 0; m < 5; m++) {
-                    const auto& mr = g.missionResults[m];
-                    int pst = 0;
-                    if (mr.completed) {
-                        bool inM = std::find(mr.teamIds.begin(), mr.teamIds.end(), p.id) != mr.teamIds.end();
-                        if (inM) pst = (mr.outcome == game::Faction::Resistance) ? 1 : 2;
-                    } else if (m == g.missionIndex) pst = isMarked ? 3 : 4;
-                    drawRoundPillV16(x + 8 + m * (pw + pGap), py, pw, ph, m + 1, pst, true);
-                }
-            }
-        }
-        return;
-    }
-
-    // Modo 2 (Resultado da Votação): Cards horizontais com foto 4:5 + NOME GIGANTE + APROVOU/REJEITOU
-    int cols = (n <= 6) ? 3 : (n <= 8 ? 4 : 5);
-    int topCount = (n + 1) / 2;
-    int botCount = n - topCount;
-    int gapX = (cols == 5) ? 14 : 18;
-    int gapY = 16;
-    int w = (W - 2 * MARGIN_X - (cols - 1) * gapX) / cols;
-    int h = 216;
-
-    for (int i = 0; i < n; i++) {
-        int r = (i < topCount) ? 0 : 1;
-        int col = (r == 0) ? i : (i - topCount);
-        int rowCount = (r == 0) ? topCount : botCount;
-        int rowW = rowCount * w + (rowCount - 1) * gapX;
-        int startX = (W - rowW) / 2;
-
-        const auto& p = g.players[i];
-        bool isMarked = std::find(marked.begin(), marked.end(), i) != marked.end();
-        bool f = (focus == i);
-        int curVote = g.voteBannerActive ? p.lastVote : g.votes[i];
-        int x = startX + col * (w + gapX);
-        int y = topY + r * (h + gapY) + (f ? -6 : 0);
-
-        if (f) focusGlow(x, y, w, h, 16, C_FOCUS, t);
-        else roundedRect(x + 2, y + 8, w, h, 16, {0, 0, 0, 120}, {0, 0, 0, 0}, 0);
-
-        bool app = (curVote == 1);
-        Color bd = (curVote >= 0) ? (app ? C_GREEN : C_SPY) : C_BORDER;
-        Color glaze = (curVote >= 0) ? (app ? Color{47, 191, 113, 66} : Color{224, 51, 63, 68}) : Color{0, 0, 0, 0};
-        roundedRectGrad(x, y, w, h, 16,
-                        (curVote >= 0 && app) ? hex(HEX_TEAM_TOP) : (curVote >= 0 ? hex(HEX_ROLE_RED_TOP) : hex(HEX_CARD_TOP)),
-                        (curVote >= 0 && app) ? hex(HEX_TEAM_BOT) : (curVote >= 0 ? hex(HEX_ROLE_RED_BOT) : hex(HEX_CARD_BOT)),
-                        bd, 3);
-
-        int strip = (w < 240) ? 76 : (w < 300 ? 96 : 132);
-        drawAgentAvatarV16(x + 8, y + 8, strip, h - 16, p.name, 0, 255, false, i % 10, glaze);
-
-        int ix = x + 8 + strip + 14;
-        int iw = w - (8 + strip + 14) - 12;
-        int namePx = (w >= 350) ? 50 : (w >= 260 ? 40 : 32);
-        std::string nm = p.name;
-        while (nm.size() > 3 && textWidth(g_fontDisp800, nm, namePx) > iw) nm.pop_back();
-        drawText(g_fontDisp800, nm, namePx, C_TEXT, ix, y + 40, 0);
-
-        int stY = y + h - 86, stH = 38;
-        std::string stTxt = (curVote >= 0) ? (app ? "APROVOU" : "REJEITOU") : "AGUARDANDO";
-        Color stBg = (curVote >= 0) ? (app ? hex(0x0C4A28) : hex(0x4F121C)) : hex(0x0D1522);
-        Color stCol = (curVote >= 0) ? (app ? hex(HEX_GREEN_TEXT) : hex(HEX_SPY_TEXT)) : C_MUTED;
-        roundedRect(ix, stY, iw, stH, 10, stBg, bd, 2);
-        drawText(g_fontDisp800, stTxt, 24, stCol, ix + iw / 2, stY + stH / 2 + 1, 1);
-
-        int pGap = (iw < 140) ? 3 : 4;
-        int pw = (iw - 4 * pGap) / 5;
-        int ph = 24, py = y + h - 34;
-        for (int m = 0; m < 5; m++) {
-            const auto& mr = g.missionResults[m];
-            int pst = 0;
-            if (mr.completed) {
-                bool inM = std::find(mr.teamIds.begin(), mr.teamIds.end(), p.id) != mr.teamIds.end();
-                if (inM) pst = (mr.outcome == game::Faction::Resistance) ? 1 : 2;
-            } else if (m == g.missionIndex) pst = isMarked ? 3 : 4;
-            drawRoundPillV16(ix + m * (pw + pGap), py, pw, ph, m + 1, pst, true);
-        }
-    }
+    std::vector<int> avatars;
+    for (int i = 0; i < int(g.players.size()); i++) avatars.push_back(i % 10);
+    GridOptions o;
+    o.focus = focus; o.marked = marked; o.dimmed = dimmed; o.topY = topY; o.t = t;
+    o.mode = sniperMode ? 0 : voteGridMode;
+    o.activeSeat = activeSeat;
+    o.sniperHold = sniperMode ? 0.55 : 0.0; // mostra o anel de segurar (A)
+    renderPlayerGridV16(g, avatars, o, [](int, int, int, int, int) {});
 }
 
 static void renderConvokeHelper(const game::GameState& g) {
@@ -416,6 +221,7 @@ static void renderConvokeHelper(const game::GameState& g) {
     cd.focus = std::min(5, n - 1);
     cd.leaderName = g.players[0].name;
     cd.timerSec = 94;
+    cd.consecutiveRejections = g.consecutiveRejections;
     for (int i = 0; i < n; i++) {
         ConvokePlayerV16 cp;
         cp.name = g.players[i].name;
@@ -443,7 +249,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
     drawBackdrop(0.0, redMood ? 2 : 0, false);
 
     if (id == "home_com_save" || id == "home_sem_save") {
-        renderHomeV16(0.0, 1, id == "home_com_save", "Rodada 2 · Resistência 1 × 0", "0.9.1",
+        renderHomeV16(0.0, 1, id == "home_com_save", "Rodada 2 · Resistência 1 × 0", APP_VERSION_STR,
                       [](int, int, int, int, int) {}, true);
         return;
     }
@@ -551,8 +357,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
             else roundedRect(x + 2, y + 8, cw, ch, 16, {0, 0, 0, 125}, {0, 0, 0, 0}, 0);
             roundedRectGrad(x, y, cw, ch, 16, hex(UiTheme::HEX_CARD_TOP), hex(UiTheme::HEX_CARD_BOT),
                             submitted ? C_GREEN : (isTurn ? C_FOCUS : C_BORDER), 3, alpha);
-            drawAgentAvatarV16(x + 3, y + 3, cw - 6, ch - 6, p.name, 0, alpha, false, seat % 10,
-                               submitted ? Color{47, 191, 113, 55} : Color{0, 0, 0, 0});
+            drawAgentAvatarV16(x + 3, y + 3, cw - 6, ch - 6, p.name, 0, alpha, false, seat % 10);
             for (int gy = 0; gy < 92; gy += 4) {
                 float k = float(gy) / 92.0f;
                 setColor({5, 8, 14, Uint8(k * k * 245)});
@@ -560,15 +365,16 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
                 SDL_RenderFillRect(g_ren, &st);
             }
             if (submitted) {
-                roundedRect(x + 10, y + 10, cw - 20, 30, 8, hex(0x0A3D22, 245), C_GREEN, 2);
-                drawText(g_fontUi800, "CARTA SELADA", 14, hex(UiTheme::HEX_GREEN_TEXT), x + cw / 2, y + 25, 1);
+                roundedRect(x + 10, y + 10, cw - 20, 32, 8, hex(0x0A3D22, 245), C_GREEN, 2);
+                drawSpriteTinted("v16_check", x + 22, y + 18, 16, 16, hex(UiTheme::HEX_GREEN_ICON));
+                drawText(g_fontUi800, "CARTA SELADA", 15, hex(UiTheme::HEX_GREEN_TEXT), x + cw / 2 + 10, y + 27, 1);
             } else if (isTurn) {
-                roundedRect(x + 16, y + 10, cw - 32, 30, 8, C_AMBER, C_AMBER, 0);
-                drawText(g_fontUi800, "SUA VEZ!", 14, hex(0x241A02), x + cw / 2, y + 25, 1);
+                roundedRect(x + 16, y + 10, cw - 32, 32, 8, hex(0x2A2008, 248), C_AMBER, 2);
+                drawText(g_fontUi800, "SUA VEZ!", 15, hex(UiTheme::HEX_AMBER_TEXT), x + cw / 2, y + 27, 1);
             }
-            drawText(g_fontDisp800, p.name, 34, C_TEXT, x + cw / 2, y + ch - 42, 1);
+            drawPlayerName(p.name, 36, C_TEXT, x + cw / 2, y + ch - 44, cw - 16, 1);
             drawText(g_fontUi800, submitted ? "CONFIRMADO" : (isTurn ? "ESCOLHA ABAIXO" : "AGUARDANDO"),
-                     14, submitted ? hex(UiTheme::HEX_GREEN_ICON) : (isTurn ? C_ACCENT : C_MUTED), x + cw / 2, y + ch - 16, 1);
+                     15, submitted ? hex(UiTheme::HEX_GREEN_ICON) : (isTurn ? C_ACCENT : C_MUTED), x + cw / 2, y + ch - 16, 1);
         }
 
         int cardY = 404, cardH = 238, cardW = 556;
@@ -651,9 +457,9 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         drawScoreBarReal(g, 0.0);
         drawImpactBanner(W / 2, 120, 1020, 62, hex(UiTheme::HEX_ROLE_RED_TOP, 245), C_SPY,
                          "TIRO FINAL DO ASSASSINO — 1 ÚNICA CHANCE",
-                         "CARLA, mire no Comandante com o D-Pad e aperte (A) para atirar!");
+                         "CARLA, mire no Comandante e SEGURE (A) por 1,2 segundo para atirar!");
         drawPlayerGridReal(g, 0, {}, {2}, 198, 0.0, 0, -1, true);
-        drawFooter({{"D-Pad", "Mirar alvo"}, {"A", "Atirar"}, {"X", "Dossiê"}, {"-", "Pausar"}}, 1, 0.0);
+        drawFooter({{"D-Pad", "Mirar alvo"}, {"Segurar A", "Segure para atirar"}, {"X", "Dossiê"}, {"-", "Pausar"}}, 1, 0.0);
         return;
     }
 
@@ -670,39 +476,38 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
             {"MAIS DESCONFIADO", 5, "5 rejeições", hex(UiTheme::HEX_SPY_TEXT)},
             {"MAIS CONFIANTE", 1, "6 aprovações", hex(UiTheme::HEX_GREEN_ICON)},
         };
-        const int tGap = 18, tW = (1208 - 2 * tGap) / 3, tH = 92, tY = 198;
+        const int tGap = 18, tW = (1184 - 2 * tGap) / 3, tH = 104, tY = 196;
         for (int k = 0; k < 3; k++) {
-            int tx = 36 + k * (tW + tGap);
+            int tx = 48 + k * (tW + tGap);
             const auto& tp = g.players[tr[k].pid];
             roundedRectGrad(tx, tY, tW, tH, 16, hex(UiTheme::HEX_CARD_TOP), hex(UiTheme::HEX_CARD_BOT), C_BORDER, 2);
             drawAgentAvatarV16(tx + 12, tY + 12, 68, 68, tp.name, 0, 255, false, tr[k].pid % 10, {0, 0, 0, 0});
             drawSpriteTinted("v16_trophy", tx + tW - 44, tY + 14, 28, 28, tr[k].col);
-            drawText(g_fontUi800, tr[k].title, 12, tr[k].col, tx + 92, tY + 22);
-            drawText(g_fontDisp800, tp.name, 34, C_TEXT, tx + 92, tY + 49);
-            drawText(g_fontUi700, tr[k].stat, 14, C_TEXT2, tx + 92, tY + 76);
+            drawText(g_fontUi800, tr[k].title, 15, tr[k].col, tx + 92, tY + 24);
+            drawPlayerName(tp.name, 38, C_TEXT, tx + 92, tY + 56, tW - 150, 0);
+            drawText(g_fontUi700, tr[k].stat, 16, C_TEXT2, tx + 92, tY + 86);
         }
 
         int n = 6, cols = 3, gapX = 14, gapY = 14;
-        int cw = (1208 - (cols - 1) * gapX) / cols, ch = 160, gridY = 304;
+        int cw = (1184 - (cols - 1) * gapX) / cols, ch = 156, gridY = 314;
         for (int i = 0; i < n; i++) {
             int r = i / cols, col = i % cols;
-            int x = 36 + col * (cw + gapX), y = gridY + r * (ch + gapY);
+            int x = 48 + col * (cw + gapX), y = gridY + r * (ch + gapY);
             const auto& p = g.players[i];
             auto meta = roleMeta(p.role);
             bool spy = (p.faction == Faction::Spy);
             Color rc = spy ? C_SPY : C_RES;
-            roundedRectGrad(x, y, cw, ch, 16,
-                            spy ? hex(UiTheme::HEX_ROLE_RED_TOP) : hex(UiTheme::HEX_ROLE_BLUE_TOP),
-                            spy ? hex(UiTheme::HEX_ROLE_RED_BOT) : hex(UiTheme::HEX_ROLE_BLUE_BOT),
-                            rc, 2);
-            drawAgentAvatarV16(x + 10, y + 10, 104, ch - 20, p.name, i + 1, 255, false, i % 10,
-                               spy ? UiTheme::GLAZE_ROLE_RED : UiTheme::GLAZE_ROLE_BLUE);
+            roundedRectGrad(x, y, cw, ch, 16, hex(UiTheme::HEX_CARD_TOP),
+                            hex(UiTheme::HEX_CARD_BOT), rc, 2);
+            drawAgentAvatarV16(x + 10, y + 10, 104, ch - 20, p.name, i + 1, 255, false, i % 10);
             int tx = x + 124;
-            roundedRect(tx, y + 14, 134, 24, 6,
+            roundedRect(tx, y + 12, 150, 28, 6,
                         spy ? hex(UiTheme::HEX_SPY_CHIP_BG) : hex(UiTheme::HEX_RES_CHIP_BG), rc, 1);
-            drawText(g_fontUi800, spy ? "TIME VERMELHO" : "TIME AZUL", 11,
-                     spy ? hex(UiTheme::HEX_SPY_TEXT) : C_CMD, tx + 67, y + 26, 1);
-            drawText(g_fontDisp800, p.name, 44, C_TEXT, tx, y + 74);
+            drawSpriteTinted(spy ? "v16_mask" : "v16_shield", tx + 8, y + 18, 16, 16,
+                             spy ? hex(UiTheme::HEX_SPY_TEXT) : C_CMD);
+            drawTextFit(g_fontUi800, spy ? "TIME VERMELHO" : "TIME AZUL", 14,
+                        spy ? hex(UiTheme::HEX_SPY_TEXT) : C_CMD, tx + 85, y + 27, 116, 1, 12);
+            drawPlayerName(p.name, 46, C_TEXT, tx, y + 82, cw - 134, 0);
             drawText(g_fontUi800, meta.name, 18,
                      spy ? hex(UiTheme::HEX_SPY_SOFT) : hex(UiTheme::HEX_BLUE_SOFT), tx, y + 122);
         }
@@ -726,7 +531,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         struct PItem { const char* ico; const char* label; bool danger; };
         PItem items[5] = {
             {"v16_play", "Continuar Partida", false}, {"v16_eye", "Esqueci meu Papel", false},
-            {"v16_dossier", "Dossiê / Regras & Config", false}, {"v16_history", "Salvar e Ir ao Menu", false},
+            {"v16_dossier", "Dossiê da partida", false}, {"v16_history", "Salvar e Ir ao Menu", false},
             {"v16_exit", "Encerrar Partida", true}
         };
         for (int i = 0; i < 5; i++) {
@@ -757,118 +562,24 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         for (int r = 0; r < 4; r++) {
             int ry = py + 214 + r * 62;
             roundedRect(rx, ry, rw, 52, 12, hex(HEX_ROW_BG), C_BORDER, 1);
-            drawText(g_fontUi600, rows[r].first, 17, C_TEXT2, rx + 18, ry + 26);
+            drawText(g_fontUi600, rows[r].first, 18, C_TEXT2, rx + 18, ry + 26);
             drawText(g_fontUi800, rows[r].second, 18, C_TEXT, rx + rw - 18, ry + 26, 2);
         }
         roundedRect(rx, py + 472, rw, 54, 14, hex(HEX_GREEN_DEEP), C_GREEN, 1);
         drawSpriteTinted("v16_check", rx + 18, py + 487, 24, 24, hex(HEX_GREEN_ICON));
-        drawText(g_fontUi700, "Partida salva automaticamente no SD", 17, hex(HEX_GREEN_TEXT), rx + 52, py + 499);
+        drawText(g_fontUi700, "Partida salva automaticamente no SD", 18, hex(HEX_GREEN_TEXT), rx + 52, py + 499);
         drawFooter({{"D-Pad", "Escolher"}, {"A", "Confirmar"}, {"B", "Voltar ao jogo"}}, -1, 0.0);
         return;
     }
 
     if (id == "dossie") {
-        using namespace UiTheme;
         auto g = makeDemoState(6, 1, 1, 2, 1);
         drawScoreBarReal(g, 0.0);
         renderConvokeHelper(g);
-
-        setColor({4, 7, 11, 224}); SDL_Rect full{0, 0, W, H}; SDL_RenderFillRect(g_ren, &full);
-        int mx = 32, my = 20, mw = W - 64, mh = H - 40;
-        roundedRect(mx + 4, my + 12, mw, mh, 22, {0, 0, 0, 175}, {0, 0, 0, 0}, 0);
-        roundedRectGrad(mx, my, mw, mh, 22, hex(HEX_HEADER, 252), hex(0x090F19, 252), C_BORDER, 2);
-
-        drawSpriteTinted("v16_dossier", mx + 26, my + 20, 34, 34, C_ACCENT);
-        drawText(g_fontDisp800, "DOSSIÊ DA PARTIDA", 38, C_TEXT, mx + 72, my + 37);
-
-        roundedRect(W / 2 - 236, my + 16, 472, 42, 12, hex(HEX_PANEL), C_BORDER, 1);
-        drawText(g_fontDisp800, "RESISTÊNCIA 1  ×  1 ESPIÕES   ·   REJEIÇÕES 1/5", 22, C_TEXT, W / 2, my + 38, 1);
-
-        drawGlyph(mx + mw - 134, my + 37, "X");
-        drawText(g_fontUi800, "Fechar", 19, C_TEXT, mx + mw - 92, my + 38);
-
-        setColor(C_BORDER);
-        SDL_Rect div{mx + 22, my + 72, mw - 44, 1}; SDL_RenderFillRect(g_ren, &div);
-
-        const int pad = 22, gap = 12;
-        const int colW = (mw - 2 * pad - 4 * gap) / 5;
-        const int colY = my + 86, colH = mh - 106;
-
-        for (int r = 0; r < 5; r++) {
-            int cx = mx + pad + r * (colW + gap), midX = cx + colW / 2;
-            const auto& mr = g.missionResults[r];
-            MissionConfig mc{}; missionConfig(6, r, mc);
-            const HistoryEntry* lastH = nullptr;
-            for (const auto& he : g.history) if (he.missionNumber == r + 1) lastH = &he;
-            bool isCur = (r == g.missionIndex && !mr.completed);
-            Color rBd = mr.completed ? (mr.outcome == Faction::Resistance ? C_RES : C_SPY) : (isCur ? C_ACCENT : C_BORDER);
-            Color rTop = mr.completed ? (mr.outcome == Faction::Resistance ? hex(0x0E2844) : hex(0x361118)) : (isCur ? hex(0x16263C) : hex(0x0E1522));
-            Color rBot = mr.completed ? (mr.outcome == Faction::Resistance ? hex(0x09192B) : hex(0x200A0F)) : hex(0x0A0F19);
-            roundedRectGrad(cx, colY, colW, colH, 16, rTop, rBot, rBd, (isCur || mr.completed) ? 2 : 1);
-
-            drawText(g_fontDisp800, "RODADA " + std::to_string(r + 1), 30, C_TEXT, midX, colY + 26, 1);
-            drawText(g_fontUi700, std::to_string(mc.teamSize) + " agentes" + (mc.failsRequired > 1 ? " · 2 falhas" : ""),
-                     14, C_TEXT2, midX, colY + 52, 1);
-
-            std::string stTxt = isCur ? "EM ANDAMENTO" : "PENDENTE";
-            Color stBg = isCur ? hex(HEX_RES_CHIP_BG) : hex(0x141D2B);
-            Color stCol = isCur ? C_ACCENT : C_MUTED;
-            const char* stIco = "v16_clock";
-            if (mr.completed) {
-                if (mr.outcome == Faction::Resistance) {
-                    stTxt = "CUMPRIDA"; stBg = hex(HEX_GREEN_DEEP); stCol = hex(HEX_GREEN_TEXT); stIco = "v16_check";
-                } else {
-                    stTxt = "SABOTADA"; stBg = hex(HEX_SPY_CHIP_BG); stCol = hex(HEX_SPY_TEXT); stIco = "v16_x";
-                }
-            }
-            roundedRect(cx + 12, colY + 70, colW - 24, 34, 10, stBg, stCol, 1);
-            int stTw = textWidth(g_fontUi800, stTxt, 14);
-            int stStart = midX - (18 + 6 + stTw) / 2;
-            drawSpriteTinted(stIco, stStart, colY + 78, 18, 18, stCol);
-            drawText(g_fontUi800, stTxt, 14, stCol, stStart + 24, colY + 88, 0);
-
-            if (!mr.completed && !lastH) {
-                drawSpriteTinted(isCur ? "v16_swords" : "v16_shield", midX - 30, colY + 210, 60, 60,
-                                 isCur ? C_ACCENT : hex(0x283548));
-                drawText(g_fontDisp700, isCur ? "RODADA ATUAL" : "AGUARDANDO", 24,
-                         isCur ? C_TEXT : C_MUTED, midX, colY + 298, 1);
-                if (isCur) drawText(g_fontUi700, "Líder: ANA", 16, hex(HEX_AMBER_TEXT), midX, colY + 328, 1);
-                continue;
-            }
-
-            std::string ldr = g.players[lastH->leaderId].name;
-            roundedRect(cx + 12, colY + 114, colW - 24, 32, 8, hex(0x271D0B), C_AMBER, 1);
-            drawSpriteTinted("v16_crown", cx + 20, colY + 122, 16, 16, hex(HEX_AMBER_TEXT));
-            drawText(g_fontUi800, "LÍDER: " + ldr, 14, hex(HEX_AMBER_TEXT), cx + 42, colY + 131, 0);
-
-            const auto& teamIds = lastH->teamIds;
-            drawText(g_fontUi800, "EQUIPE NA MISSÃO", 12, C_TEXT2, cx + 14, colY + 162);
-            int ty = colY + 176, pillH = (teamIds.size() <= 3) ? 30 : 25, pillGap = 5;
-            for (size_t k = 0; k < teamIds.size() && k < 5; k++) {
-                roundedRect(cx + 12, ty, colW - 24, pillH, 8, hex(HEX_PANEL_DARK), rBd, 1);
-                drawText(g_fontDisp800, g.players[teamIds[k]].name, (pillH >= 28) ? 22 : 18, C_TEXT, midX, ty + pillH / 2 + 1, 1);
-                ty += pillH + pillGap;
-            }
-
-            int vy = std::max(ty + 8, colY + 336);
-            roundedRect(cx + 12, vy, colW - 24, 24, 6, hex(HEX_GREEN_DEEP), C_GREEN, 1);
-            drawText(g_fontUi800, "APROVARAM (" + std::to_string(lastH->approverIds.size()) + ")", 12, hex(HEX_GREEN_TEXT), midX, vy + 13, 1);
-            drawWrapped(g_fontUi700, listNamesFull(g, lastH->approverIds), 14, hex(0xB8F5CE), midX, vy + 36, colW - 24, 18, 1);
-
-            int ry2 = vy + 78;
-            roundedRect(cx + 12, ry2, colW - 24, 24, 6, hex(HEX_SPY_CHIP_BG), C_SPY, 1);
-            drawText(g_fontUi800, "REJEITARAM (" + std::to_string(lastH->rejecterIds.size()) + ")", 12, hex(HEX_SPY_TEXT), midX, ry2 + 13, 1);
-            drawWrapped(g_fontUi700, listNamesFull(g, lastH->rejecterIds), 14, hex(0xFFC2C8), midX, ry2 + 36, colW - 24, 18, 1);
-
-            if (mr.completed) {
-                bool noSab = (mr.sabotageCount == 0);
-                std::string sabTxt = noSab ? "SEM SABOTAGENS"
-                    : (std::to_string(mr.sabotageCount) + (mr.sabotageCount == 1 ? " SABOTAGEM" : " SABOTAGENS"));
-                roundedRect(cx + 12, colY + colH - 46, colW - 24, 34, 10,
-                            noSab ? hex(HEX_GREEN_DEEP) : hex(HEX_SPY_CHIP_BG), noSab ? C_GREEN : C_SPY, 2);
-                drawText(g_fontDisp800, sabTxt, 20, noSab ? hex(HEX_GREEN_TEXT) : hex(HEX_SPY_TEXT), midX, colY + colH - 28, 1);
-            }
-        }
+        DossierData d;
+        d.g = &g; d.page = 1; d.slide = 1.0;
+        d.famResWins = 3; d.famSpyWins = 2; d.famGames = 5;
+        renderDossierV16(d, 0.0);
         return;
     }
 }

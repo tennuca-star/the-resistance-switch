@@ -20,8 +20,9 @@
 #include <ctime>
 #include "dns_util.h"
 #include "manifest_util.h"
+#include "version.h"
 
-static const char* kLocalVersion = "0.9.5";
+static const char* kLocalVersion = APP_VERSION_STR; // fonte única: version.h
 static const char* kManifestUrl =
     "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch/main/manifest-nativo.json";
 static const char* kDir = "sdmc:/switch/the-resistance";
@@ -422,7 +423,7 @@ static void __attribute__((unused)) dnsProbe(const char* host, Diag& diag) {
 }
 static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.9.5");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/" APP_VERSION_STR);
     curl_easy_setopt(curl, CURLOPT_CAINFO, "romfs:/cacert.pem");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
@@ -634,7 +635,7 @@ static bool lanUrlAllowed(const std::string& url) {
 }
 static void curlCommonLan(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.9.5");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/" APP_VERSION_STR);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTP);
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTP);
@@ -714,7 +715,7 @@ static std::string lanDiscover(Diag& diag, bool verbose = true) {
         diag += "rede: descoberta LAN SO_BROADCAST rc=" + std::to_string(soRc) +
                 " errno=" + std::to_string(soErr) + " bind rc=" + std::to_string(bindRc) +
                 " errno=" + std::to_string(bindErr) + "\n";
-    const char* msg = "RESISTANCE-DISCOVER 1 v0.9.5";
+    const char* msg = "RESISTANCE-DISCOVER 1 v" APP_VERSION_STR;
     std::vector<std::string> targets = {"255.255.255.255"};
     if (!g_broadcast.empty() && g_broadcast != "255.255.255.255" && g_broadcast != "0.0.0.0")
         targets.push_back(g_broadcast);

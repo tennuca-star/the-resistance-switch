@@ -276,6 +276,22 @@ static inline void drawWrapped(Font& font, const std::string& text, int px, Colo
     flush();
 }
 
+// Nome/texto longo: encolhe a fonte até caber em UMA linha — nunca corta letras.
+static inline int fitFontPx(Font& font, const std::string& text, int startPx, int maxW, int minPx = 14) {
+    int px = startPx;
+    while (px > minPx && textWidth(font, text, px) > maxW) px -= 2;
+    return px;
+}
+static inline void drawTextFit(Font& font, const std::string& text, int startPx, Color col,
+                               int x, int y, int maxW, int align = 0, int minPx = 14) {
+    drawText(font, text, fitFontPx(font, text, startPx, maxW, minPx), col, x, y, align);
+}
+// Nome do jogador: protagonista do card (>= FONT_NAME_MIN sempre que couber).
+static inline void drawPlayerName(const std::string& name, int startPx, Color col,
+                                  int x, int y, int maxW, int align = 0) {
+    drawTextFit(g_fontDisp800, name, std::max(startPx, UiTheme::FONT_NAME_MIN), col, x, y, maxW, align, 16);
+}
+
 // ---------- formas anti-aliased via GPU (zero serrilhado!) ----------
 static int g_shakeOx = 0, g_shakeOy = 0;
 static inline void setColor(Color c) { SDL_SetRenderDrawColor(g_ren, c.r, c.g, c.b, c.a); }
@@ -436,34 +452,25 @@ static inline void drawDogTag(int x, int y, const std::string& label, bool isGol
     fillCircle(x + 16, y + 1, 2, bd);
     roundedRect(x, y + 4, 34, 44, 8, bg, bd, 2);
     fillCircle(x + 17, y + 12, 3, C_DARK);
-    drawText(g_fontBodyBold, label, 13, tx, x + 17, y + 32, 1);
+    drawText(g_fontBodyBold, label, 15, tx, x + 17, y + 32, 1);
 }
 
 // Cabeçalho aberto de alto impacto (sem caixote pesado — brilho sutil + tipografia grande + linha fina)
 static inline void drawImpactBanner(int cx, int y, int w, int h, Color /*bg*/, Color accent,
                                     const std::string& title, const std::string& sub = "") {
-    // Brilho atmosférico suave atrás do título (sem retângulo duro!)
-    int glowW = std::min(w, 920);
-    for (int i = 0; i < 3; i++) {
-        int gw = glowW - i * 160;
-        int gh = h - i * 10;
-        if (gw <= 0 || gh <= 0) continue;
-        Color gc = accent; gc.a = Uint8(18 + i * 12);
-        roundedRect(cx - gw / 2, y + (h - gh) / 2, gw, gh, gh / 2, gc, {0, 0, 0, 0}, 0);
+    // A1: título limpo — sem retângulo translúcido atravessando o texto.
+    // Só tipografia grande, subtítulo e linha fina de acento embaixo.
+    if (sub.empty()) {
+        drawTextFit(g_fontDisp800, title, 44, C_TEXT, cx, y + h / 2 - 4, w - 16, 1, 28);
+    } else {
+        drawTextFit(g_fontDisp800, title, 42, C_TEXT, cx, y + h / 2 - 14, w - 16, 1, 28);
+        drawTextFit(g_fontUi700, sub, UiTheme::FONT_INSTRUCTION, C_TEXT2, cx, y + h / 2 + 20, w - 16, 1, 16);
     }
-    // Linha luminosa fina e elegante centralizada abaixo
     int lineW = std::min(w - 140, 560);
-    Color lc = accent; lc.a = 185;
+    Color lc = accent; lc.a = 200;
     setColor(lc);
     SDL_Rect hair{cx - lineW / 2, y + h - 2, lineW, 2};
     SDL_RenderFillRect(g_ren, &hair);
-
-    if (sub.empty()) {
-        drawText(g_fontDisp800, title, 44, C_TEXT, cx, y + h / 2 - 2, 1);
-    } else {
-        drawText(g_fontDisp800, title, 42, C_TEXT, cx, y + h / 2 - 12, 1);
-        drawText(g_fontUi700, sub, 18, C_TEXT2, cx, y + h / 2 + 20, 1);
-    }
 }
 
 // Switch LIGADO / DESLIGADO estilo Foto5
@@ -476,7 +483,7 @@ static inline void drawSwitchToggle(int x, int y, bool on, bool disabled = false
         fillCircle(x + 114, y + 17, 11, C_FOCUS);
     } else {
         fillCircle(x + 20, y + 17, 11, hex(0x64748B));
-        drawText(g_fontBodyBold, "DESLIG.", 13, C_MUTED, x + 80, y + 18, 1);
+        drawText(g_fontBodyBold, "DESLIGADO", 13, C_MUTED, x + 80, y + 18, 1);
     }
 }
 
@@ -614,7 +621,7 @@ static inline void drawSpriteCover(const std::string& name, int x, int y, int w,
         src.w = cropW;
     } else if (srcRatio < dstRatio) {
         int cropH = std::max(1, int(std::round(double(tw) / dstRatio)));
-        src.y = std::max(0, int((th - cropH) * 0.15)); // center-top portrait framing
+        src.y = std::max(0, int((th - cropH) * 0.06)); // rosto no topo: banner nao corta a face
         src.h = cropH;
     }
     SDL_SetTextureColorMod(t, 255, 255, 255);
@@ -703,14 +710,14 @@ static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::str
         int py = y + h - pillH - 10;
         roundedRect(px, py, pillW, pillH, 7, hex(0x0B121D, Uint8((230 * int(alpha)) / 255)),
                     hex(0x475A73, alpha), 1);
-        drawText(g_fontDisp800, init, 16, hex(0xDCE6F2, alpha), px + pillW / 2, py + pillH / 2 + 1, 1);
+        drawText(g_fontDisp800, init, 18, hex(0xDCE6F2, alpha), px + pillW / 2, py + pillH / 2 + 1, 1);
     }
 
     if (seatNum > 0) {
-        roundedRect(x + 8, y + 8, 32, 22, 6, {8, 13, 21, Uint8((224 * int(alpha)) / 255)},
+        roundedRect(x + 8, y + 8, 40, 28, 7, {8, 13, 21, Uint8((224 * int(alpha)) / 255)},
                     goldTag ? C_AMBER : hex(0x5B718C, alpha), 1);
-        drawText(g_fontUi800, "P" + std::to_string(seatNum), 12,
-                 goldTag ? hex(0xF5D488, alpha) : hex(0xDCE6F2, alpha), x + 24, y + 19, 1);
+        drawText(g_fontUi800, "P" + std::to_string(seatNum), 16,
+                 goldTag ? hex(0xF5D488, alpha) : hex(0xDCE6F2, alpha), x + 28, y + 23, 1);
     }
 
     setColor(hex(0x2B3A4F, alpha));
@@ -808,7 +815,7 @@ static inline int measureGlyph(const std::string& tok) {
     if (tok == "D-Pad") return 26;
     if (tok == "A" || tok == "B" || tok == "X" || tok == "Y" || tok == "+" || tok == "-" || tok == "−") return 26;
     if (tok == "Segurar A") return 86;
-    return std::max(36, textWidth(g_fontUi800, tok, 12) + 16);
+    return std::max(44, textWidth(g_fontUi800, tok, 15) + 18);
 }
 
 static inline void drawGlyph(int x, int cy, const std::string& tok) {
@@ -818,7 +825,7 @@ static inline void drawGlyph(int x, int cy, const std::string& tok) {
         std::string b = tok.substr(plusPos + 1);
         int wa = measureGlyph(a);
         drawGlyph(x, cy, a);
-        drawText(g_fontUi800, "+", 12, C_MUTED, x + wa + 5, cy, 1);
+        drawText(g_fontUi800, "+", 15, C_MUTED, x + wa + 5, cy, 1);
         drawGlyph(x + wa + 10, cy, b);
         return;
     }
@@ -831,18 +838,18 @@ static inline void drawGlyph(int x, int cy, const std::string& tok) {
         fillCircle(x + 13, cy + 1, 13, {0, 0, 0, 140});
         fillCircle(x + 13, cy, 13, prim ? hex(0xFFFFFF) : hex(0x5B718C));
         fillCircle(x + 13, cy, 12, prim ? C_FOCUS : hex(0x1A2638));
-        drawText(g_fontUi800, tok, 14, prim ? C_DARK : C_TEXT, x + 13, cy + 1, 1);
+        drawText(g_fontUi800, tok, 15, prim ? C_DARK : C_TEXT, x + 13, cy + 1, 1);
         return;
     }
     if (tok == "Segurar A") {
         drawGlyph(x, cy, "A");
-        drawText(g_fontUi700, "segure", 14, C_FOCUS, x + 32, cy + 1);
+        drawText(g_fontUi700, "segure", 16, C_FOCUS, x + 32, cy + 1);
         return;
     }
     int w = measureGlyph(tok);
     roundedRect(x, cy - 11, w, 24, 12, {0, 0, 0, 130}, {0, 0, 0, 0}, 0);
     roundedRect(x, cy - 12, w, 24, 12, hex(0x1A2638), hex(0x5B718C), 1);
-    drawText(g_fontUi800, tok, 12, C_TEXT, x + w / 2, cy + 1, 1);
+    drawText(g_fontUi800, tok, 15, C_TEXT, x + w / 2, cy + 1, 1);
 }
 
 static inline int measureButtonPill(const std::string& tok, const std::string& label) {
@@ -892,8 +899,8 @@ static inline void drawRoundPillV16(int x, int y, int w, int h, int roundNum, in
     else if (st == 4) { bg = hex(0x101A28); bd = hex(0x5B718C); tx = C_TEXT2; ico = "v16_clock"; icoCol = C_MUTED; }
     roundedRect(x, y, w, h, h / 2, bg, bd, st == 3 ? 2 : 1);
     std::string lbl = "R" + std::to_string(roundNum);
-    int fontPx = compact ? (w < 42 ? 12 : 13) : 15;
-    int icoSz = compact ? (w < 42 ? 11 : 13) : 15;
+    int fontPx = compact ? (w < 42 ? 13 : 15) : 16;
+    int icoSz = compact ? (w < 42 ? 12 : 14) : 16;
     if (ico) {
         int tw = textWidth(g_fontUi800, lbl, fontPx);
         int tot = tw + 4 + icoSz;
@@ -914,13 +921,13 @@ static inline void drawHudV16(int resScore, int spyScore, const int roundStates[
 
     // Placar à esquerda
     roundedRect(48, 22, 134, 42, 10, hex(0x0E2A47), C_RES, 1);
-    drawText(g_fontUi800, "AZUL", 13, C_CMD, 64, 44, 0);
+    drawText(g_fontUi800, "AZUL", 15, C_CMD, 64, 44, 0);
     drawText(g_fontDisp800, std::to_string(resScore), 30, C_TEXT, 158, 44, 2);
 
     drawText(g_fontDisp800, "×", 24, C_MUTED, 196, 44, 1);
 
     roundedRect(210, 22, 144, 42, 10, hex(0x3D141D), C_SPY, 1);
-    drawText(g_fontUi800, "ESPIÕES", 13, hex(0xFF9AA3), 226, 44, 0);
+    drawText(g_fontUi800, "ESPIÕES", 15, hex(0xFF9AA3), 226, 44, 0);
     drawText(g_fontDisp800, std::to_string(spyScore), 30, C_TEXT, 338, 44, 2);
 
     // Pílulas ovais R1..R5 no centro
@@ -931,14 +938,15 @@ static inline void drawHudV16(int resScore, int spyScore, const int roundStates[
         drawRoundPillV16(px0 + i * (pw + pgap), 28, pw, ph, i + 1, roundStates[i], false);
     }
 
-    // Rejeições à direita
-    int rx = W - 48 - 178;
-    roundedRect(rx, 24, 178, 38, 10, hex(0x131D2D), rejections >= 4 ? C_AMBER : C_BORDER, 1);
-    drawText(g_fontUi800, "REJEIÇÕES", 12, rejections >= 4 ? hex(0xFBE3A1) : C_MUTED, rx + 14, 44, 0);
+    // Rejeições à direita (L3: bolinhas maiores + "1 de 5")
+    int rx = W - 48 - 252;
+    roundedRect(rx, 20, 252, 46, 10, hex(0x131D2D), rejections >= 4 ? C_AMBER : C_BORDER, 1);
+    drawText(g_fontUi800, "REJEIÇÕES", 15, rejections >= 4 ? hex(0xFBE3A1) : C_MUTED, rx + 14, 44, 0);
     for (int i = 0; i < 5; i++) {
         Color dc = (i < rejections) ? (rejections >= 4 ? C_SPY : C_AMBER) : hex(0x2B3A4F);
-        fillCircle(rx + 102 + i * 14, 43, 4, dc);
+        fillCircle(rx + 118 + i * 18, 43, 7, dc);
     }
+    drawText(g_fontUi800, std::to_string(rejections) + " de 5", 15, C_TEXT2, rx + 238, 44, 2);
 }
 
 static inline void drawWifiIcon(int cx, int cy, Color c, bool slash) {
@@ -992,9 +1000,9 @@ static inline void drawPanelShell(const std::string& title, const std::string& s
     SDL_Rect bLine{0, 62, W, 2};
     SDL_RenderFillRect(g_ren, &bLine);
     drawText(g_fontDisplay, title, 28, C_TEXT, 56, 32);
-    if (!sub.empty()) drawText(g_fontBody, sub, 16, C_MUTED, 56, 84);
+    if (!sub.empty()) drawText(g_fontBody, sub, 18, C_MUTED, 56, 84);
     std::string meta = currentClockHHMM() + "   •   v" + std::string(version);
-    drawText(g_fontBodyBold, meta, 17, C_TEXT2, 1224, 32, 2);
+    drawText(g_fontBodyBold, meta, 18, C_TEXT2, 1232, 32, 2);
 }
 
 static inline void drawScreenFade(double age) {

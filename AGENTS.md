@@ -1,6 +1,6 @@
 # Instruções para Assistentes de IA (Claude Code, Antigravity, Gemini, Copilot…)
 
-Projeto: **The Resistance — Edição Nintendo Switch OLED** (homebrew `.nro` via nx.js + preview offline no navegador).
+Projeto: **The Resistance — Edição Nintendo Switch OLED** (homebrew `.nro` nativo C++ `libnx`+`SDL2` em `native/`; código nx.js antigo é legado). Repositório único público `tennuca-star/the-resistance-switch`.
 Dono: joga com os primos na TV da sala. **Responda sempre em português do Brasil.**
 
 ## Leia primeiro
@@ -31,7 +31,7 @@ npm run version:bump -- <patch|minor|major|X.Y.Z> "notas"
 - Textos na tela em pt-BR. Rodapé de toda tela mostra os botões disponíveis.
 - Fluxo: escreva/ajuste testes em `tests/` → implemente → `npm test` → build.
 
-## Lançamento
-1. `npm run version:bump -- minor "descrição"` → `npm test` → `npm run release:switch`.
-2. Commit + push na `main`. Depois `npm run publish:downloads` (publica o `.nro` na branch `downloads`, sempre com 1 commit só). Também pode anexar o `.nro` numa Release do GitHub se o ambiente permitir upload.
-3. No Switch: aba **ATUALIZAÇÕES** com `npm run update-server` rodando no PC, ou copiar o `.nro` para `sdmc:/switch/`.
+## Lançamento (repositório único)
+1. Bump de versão: `APP_VERSION_STR` em `native/src/version.h` (fonte única) + `APP_VERSION` em `native/Makefile` + cabeçalhos de docs. Não mudar o formato de `manifest-nativo.json` (o CI regenera versão/changelog/sha).
+2. Commit + push na `main` do repositório único `tennuca-star/the-resistance-switch`; Release com tag `nativo-vX.Y.Z` anexando `the-resistance-nativo.nro`. (O fluxo antigo de repo só de downloads está aposentado; ele fica só como ponte legada.)
+3. No Switch: na Home, **ZL+ZR** atualiza dentro do jogo pelo Wi-Fi, no mesmo arquivo do atalho, sem cópia manual nem `.nro` extra.
