@@ -4,21 +4,16 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ---
 
-## Principais Recursos (`v0.6.0`)
+## Principais Recursos (`v0.7.0`)
 
-- **Modo TV (1080p) & Portátil (720p) a 60 fps:** Interface OLED de alto contraste pensada para leitura a 3 metros da TV, com ícones de botões em cruz (estilo Zelda — funciona igual com Joy-Con, Pro Controller e controles Xbox).
-- **Visual Nativo de Console:** Menu inicial com cards verticais e movimento elástico, ícones de estúdio no título e nos papéis principais, anti-aliasing por GPU (`SDL_Texture`) e rodapé em pílulas limpas.
-- **Regras Completas (5 a 10 jogadores):** Modo Clássico e Modo Completo (`Comandante`, `Guarda-Costas`, `Assassino`, `Falso Comandante`, `Espião Infiltrado`, `Espião Cego`), regra oficial das 2 sabotagens na Missão 4 (7+ jogadores), bots com IA heurística e salvamento automático.
-- **Setup Organizado em 3 Abas + Pausa Completa:** Configuração dividida em *Jogadores*, *Regras* e *Mesa & Visual*, além de menu de pausa com opção direta de `ENCERRAR PARTIDA`.
-- **3 Modos de Controle + 2 Modos de Votação:**
-  - **1 controle (passa e joga)**, **Multi-controle (até 8 controles simultâneos)** e **Duplas (2 jogadores por controle)**.
-  - **Votação na Sala (Joinha ao Vivo / Modo Juiz):** contagem `3... 2... 1... VOTEM AGORA!` + marcação rápida de quem rejeitou direto nos cards.
-  - **Revelação dos Votos na Mesa:** todos os cards acendem em verde (`APROVOU`) ou vermelho (`REJEITOU`) ao final da votação.
-- **Segredos Protegidos + Animações + Som + Vibração:**
-  - Segurar `(A)` por `0,65s` com anel de progresso + banner gigante **`TIME AZUL — RESISTÊNCIA`** / **`TIME VERMELHO — ESPIÃO`**.
-  - Terminal de missão **anti-cola** (duas cartas sempre visíveis em ordem aleatória) + **embaralhamento de cartas (`1,8s`)** antes da revelação.
-  - **Áudio PCM nativo** (11 efeitos em SDL2) + **HD Rumble individual** por controle + **10 retratos de agentes** + **4 temas visuais** + **cronômetro opcional de debate**.
-- **Atualizador Automático A/B no Console:** Busca a versão mais nova no repositório público de downloads, valida SHA-256 + cabeçalho `NRO0` e instala com rollback automático se algo falhar.
+- **Direção de Arte "Sala de Guerra / WAR" (60 fps):** Superfícies em grafite/aço escovado com alto contraste 3m+ (`#1D9BF0` / `#DC2626` / `#EAB308`), mesa tática com iluminação dinâmica por fase, cantoneiras de mira tática animadas, trilha de rejeições DEFCON, relógio `HH:MM` no topo e **zero ícones pixelados** (todos os 12 emblemas + 10 retratos de agentes em arte de estúdio HD).
+- **Personalização dos Primos direto no Switch:** Renomeie qualquer jogador pelo teclado oficial do Switch (`swkbd` com `(Y)`), personalize cor + retrato de agente (`(-)`) e salve automaticamente a **"Mesa de Hoje"** e o **Placar Histórico da Família** no cartão SD.
+- **Votação & Missão com Todos os Cards na Tela:**
+  - **Votação de Equipe (Aprovar/Rejeitar):** todos os jogadores visíveis ao mesmo tempo em cards verticais Dog Tag; voto discreto direto nos botões `(A)/(B)` e **revelação aberta de todos os votos na mesa** ao final (além do modo Joinha ao Vivo e Multi-Controle até 8 controles).
+  - **Execução de Missão (Sucesso/Sabotar):** todos os convocados visíveis ao mesmo tempo em cards verticais (`CARTA SELADA`), voto **100% secreto** direto nos botões (inclusive simultâneo em Multi-Controle!), embaralhamento real na mesa, **virada 3D (`scaleX`)** e **câmera lenta dramática** na última carta decisiva.
+- **Clareza para Iniciantes & Imersão de Estúdio:** Abertura cinematográfica (2s, pulável), Tutorial visual 30s (`(X)` no menu), Tela "Resumo da Sala", Modo Mediador (Guia de Ação em 1 frase no topo), opção segura **"Esqueci meu papel"** na Pausa, mini-cards de aliados na tela secreta, mira sniper + batimento cardíaco no Tiro Final, 3 troféus "Destaques da Partida" no Fim de Jogo e **Teste e Mapa de Controles ao vivo**.
+- **Áudio Tático PCM + Vibração Inequívoca:** 14 efeitos sonoros com volume (`Silenciar / Normal / Alto`), micro-pulso tátil em todo clique e vibração por facção (**1 pulso** Resistência, **2 pulsos** Especial Azul, **3 pulsos fortes** Espião!).
+- **Atualizador Automático A/B Aprimorado:** Baixa no console, valida SHA-256 + `NRO0`, fecha threads com segurança e relança direto no slot A/B atualizado.
 
 ---
 

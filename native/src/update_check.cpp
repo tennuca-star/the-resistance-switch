@@ -21,7 +21,7 @@
 #include "dns_util.h"
 #include "manifest_util.h"
 
-static const char* kLocalVersion = "0.6.0";
+static const char* kLocalVersion = "0.7.0";
 static const char* kManifestUrl =
     "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch-downloads/main/manifest-nativo.json";
 static const char* kDir = "sdmc:/switch/the-resistance";
@@ -53,6 +53,7 @@ static const char* kBootTryPath = "sdmc:/switch/the-resistance/boot-tentativa.tx
 static const char* kBootOkPath = "sdmc:/switch/the-resistance/boot-ok.txt";
 static const char* kVersionMarkPath = "sdmc:/switch/the-resistance/versao-instalada.txt";
 static std::string g_installedTarget;
+static std::string g_installedSlotPath; // v0.7.0: relanca direto no slot A/B sem double-hop
 static std::string g_installedVersion;
 // v0.3.3 (falha real 0.3.1->0.3.2: pop-up aceito, nao instalou, log
 // automatico sem linhas de download/instalacao): trocar o arquivo EM
@@ -80,6 +81,7 @@ static std::string g_dlDetail;
 static UpdateResult g_dlInfo;
 static std::string g_argv0;
 static Thread g_thread, g_dlThread;
+static bool g_dlThreadCreated = false;
 
 // v0.1.6: log de rede INCREMENTAL. Log real v0.1.5: verificacao comecou
 // t=5.67s e dono saiu t=20.8s sem NENHUMA linha de rede, porque o diag
@@ -257,10 +259,22 @@ void updateNetEarlyInit() {
 // espera ela terminar e fecha os servicos na ordem inversa.
 void updateNetShutdown() {
     g_netStop = true;
+    g_dlCancel = true;
     for (int i = 0; i < 150 && !g_checkThreadDone.load(); i++) svcSleepThread(100000000ULL);
+    if (g_threadCreated) {
+        threadWaitForExit(&g_thread);
+        threadClose(&g_thread);
+        g_threadCreated = false;
+    }
+    if (g_dlThreadCreated) {
+        threadWaitForExit(&g_dlThread);
+        threadClose(&g_dlThread);
+        g_dlThreadCreated = false;
+    }
     if (g_nifmReqOpen) { nifmRequestClose(&g_nifmReq); g_nifmReqOpen = false; }
     if (g_nifmUp) { nifmExit(); g_nifmUp = false; }
     if (g_socketUp) { socketExit(); g_socketUp = false; }
+    curl_global_cleanup();
 }
 static std::string ipStr(u32 v) {
     const unsigned char* b = reinterpret_cast<const unsigned char*>(&v);
@@ -408,7 +422,7 @@ static void __attribute__((unused)) dnsProbe(const char* host, Diag& diag) {
 }
 static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.6.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.7.0");
     curl_easy_setopt(curl, CURLOPT_CAINFO, "romfs:/cacert.pem");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
@@ -620,7 +634,7 @@ static bool lanUrlAllowed(const std::string& url) {
 }
 static void curlCommonLan(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.6.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.7.0");
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTP);
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTP);
@@ -700,7 +714,7 @@ static std::string lanDiscover(Diag& diag, bool verbose = true) {
         diag += "rede: descoberta LAN SO_BROADCAST rc=" + std::to_string(soRc) +
                 " errno=" + std::to_string(soErr) + " bind rc=" + std::to_string(bindRc) +
                 " errno=" + std::to_string(bindErr) + "\n";
-    const char* msg = "RESISTANCE-DISCOVER 1 v0.6.0";
+    const char* msg = "RESISTANCE-DISCOVER 1 v0.7.0";
     std::vector<std::string> targets = {"255.255.255.255"};
     if (!g_broadcast.empty() && g_broadcast != "255.255.255.255" && g_broadcast != "0.0.0.0")
         targets.push_back(g_broadcast);
@@ -1235,14 +1249,18 @@ static bool promotePending(const std::string& version, long long wantSize,
 std::string updateInstalledTarget() { return g_installedTarget; }
 bool updateRelaunchInstalled() {
     Diag dg;
-    std::string target = g_installedTarget.empty() ? std::string(kStablePath) : g_installedTarget;
     bool has = envHasNextLoad();
+    std::string target = !g_installedSlotPath.empty() ? g_installedSlotPath
+                       : (g_installedTarget.empty() ? std::string(kStablePath) : g_installedTarget);
+    std::string args = !g_installedSlotPath.empty()
+        ? (g_installedSlotPath + " resistencia-jogo")
+        : target;
     dg += "instala: relancar envHasNextLoad=" + std::string(has ? "sim" : "nao") + " alvo=" + target + "\n";
     if (!has) { g_installDetail += dg.str(); return false; }
-    Result rc = envSetNextLoad(target.c_str(), target.c_str());
+    Result rc = envSetNextLoad(target.c_str(), args.c_str());
     char buf[160];
     snprintf(buf, sizeof(buf), "instala: envSetNextLoad rc=0x%x %s\n", unsigned(rc),
-             R_SUCCEEDED(rc) ? "ok; hbloader relanca ao sair" : "FALHOU");
+             R_SUCCEEDED(rc) ? "ok; hbloader relanca direto ao sair" : "FALHOU");
     dg += buf;
     g_installDetail += dg.str();
     return R_SUCCEEDED(rc);
@@ -1335,7 +1353,8 @@ static bool installToInactiveSlot(const std::string& source, const std::string& 
     remove(kJournalPath);
     logRemove(dg, kPendingPath, "pendente");
     logRemove(dg, kPendingMetaPath, "meta");
-    g_installedTarget = kStablePath; // relanca pelo principal (launcher)
+    g_installedTarget = kStablePath;
+    g_installedSlotPath = dest; // v0.7.0: relanca direto no slot novo (1 salto limpo)
     g_installedVersion = version;
     dg += "instala: OK v" + version + " no slot " + inactive + "; chave virada\n";
     return true;
@@ -1495,12 +1514,18 @@ bool updateDownloadStart(const UpdateResult& info, const std::string& argv0) {
     g_argv0 = validArgv0(argv0) ? argv0 : std::string(kStablePath);
     g_dlCancel = false;
     g_dlState = int(DownloadState::Downloading); g_dlBytes = 0; g_dlTotal = info.sizeBytes;
+    if (g_dlThreadCreated) {
+        threadWaitForExit(&g_dlThread);
+        threadClose(&g_dlThread);
+        g_dlThreadCreated = false;
+    }
     Result rc = threadCreate(&g_dlThread, downloadEntry, nullptr, nullptr, 0x40000, 0x30, -2);
     if (R_FAILED(rc) || R_FAILED(threadStart(&g_dlThread))) {
         g_dlState = int(DownloadState::Failed);
         g_dlDetail = "thread de download nao iniciou";
         return false;
     }
+    g_dlThreadCreated = true;
     return true;
 }
 DownloadStatus updateDownloadPoll() {

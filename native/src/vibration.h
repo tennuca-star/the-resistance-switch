@@ -1,11 +1,15 @@
 // vibration.h — Motor de HD Rumble (libnx hid) para até 8 controles + Handheld.
 // Suporta Joy-Con, Pro Controller e controles Xbox (via MissionControl).
-// Código de sinais: 1 pulso curto = time azul; 1 pulso forte = time vermelho;
-// 2 pulsos = papel especial. Sem duração bloqueante: agenda por timestamp.
+// Padrão inequívoco v0.7.0:
+//   - Click: micro-pulso tátil (32ms) em todo movimento/confirmação.
+//   - Short: 1 pulso curto suave = Resistência (Azul comum).
+//   - Double: 2 pulsos médios = Papel Especial Azul (Comandante / Guarda-Costas).
+//   - TripleSpy: 3 pulsos fortes = Espião (Vermelho — impossível confundir na mão!).
+//   - LongStrong: pulso longo forte = Sabotagem / Alerta / Impacto.
 #pragma once
 #include <switch.h>
 
-enum class VibPattern { Short, LongStrong, Double, DemoAll };
+enum class VibPattern { Click, Short, Double, TripleSpy, LongStrong, DemoAll };
 
 struct Vibration {
     bool enabled = true;
@@ -21,6 +25,11 @@ struct Vibration {
         for (int i = 0; i < 8; i++) if (slots[i].ok) c++;
         if (c == 0 && slots[8].ok) c = 1;
         return c;
+    }
+
+    bool isSlotConnected(int slot) const {
+        if (slot < 0 || slot > 8) return false;
+        return slots[slot].ok;
     }
 
     void pulse(int playerIndex, VibPattern p, int side = -1) {
@@ -69,14 +78,14 @@ private:
     struct Slot {
         HidVibrationDeviceHandle handles[2]{};
         int count = 0; u32 style = 0; bool ok = false;
-        Seg segs[8]; int segCount = 0; int sentSeg = -2; int side = -1;
+        Seg segs[10]; int segCount = 0; int sentSeg = -2; int side = -1;
     };
     Slot slots[9];
     u64 lastRefreshMs = 0;
 
     static u64 nowMs() { return armTicksToNs(armGetSystemTick()) / 1000000ULL; }
     static HidVibrationValue stopValue() { return {0.0f, 160.0f, 0.0f, 320.0f}; }
-    static HidVibrationValue value(float amp) { return {amp, 160.0f, amp * 0.7f, 320.0f}; }
+    static HidVibrationValue value(float amp) { return {amp, 160.0f, amp * 0.72f, 320.0f}; }
     static HidNpadIdType idOf(int slot) { return slot == 8 ? HidNpadIdType_Handheld : HidNpadIdType(slot); }
 
     void refresh(bool force) {
@@ -105,17 +114,35 @@ private:
         if (!sl.ok) return;
         u64 t = nowMs(); sl.side = side; sl.sentSeg = -2; sl.segCount = 0;
         auto add = [&](u64 off, u64 dur, float amp) {
-            if (sl.segCount < 8) sl.segs[sl.segCount++] = {t + off, t + off + dur, value(amp)};
+            if (sl.segCount < 10) sl.segs[sl.segCount++] = {t + off, t + off + dur, value(amp)};
         };
         switch (p) {
-            case VibPattern::Short: add(0, 110, 0.38f); break;
-            case VibPattern::LongStrong: add(0, 480, 0.92f); break;
-            case VibPattern::Double: add(0, 95, 0.58f); add(200, 95, 0.58f); break;
+            case VibPattern::Click:
+                add(0, 32, 0.22f);
+                break;
+            case VibPattern::Short:
+                add(0, 115, 0.42f);
+                break;
+            case VibPattern::Double:
+                add(0, 95, 0.62f);
+                add(195, 95, 0.62f);
+                break;
+            case VibPattern::TripleSpy:
+                add(0, 125, 0.90f);
+                add(220, 125, 0.90f);
+                add(440, 155, 0.95f);
+                break;
+            case VibPattern::LongStrong:
+                add(0, 440, 0.92f);
+                break;
             case VibPattern::DemoAll:
-                add(0, 110, 0.38f);
-                add(560, 460, 0.92f);
-                add(1420, 95, 0.58f);
-                add(1620, 95, 0.58f);
+                // 1 pulso (Azul) -> pausa -> 2 pulsos (Especial Azul) -> pausa -> 3 pulsos fortes (Espiao)
+                add(0, 115, 0.42f);
+                add(560, 95, 0.62f);
+                add(760, 95, 0.62f);
+                add(1320, 125, 0.90f);
+                add(1540, 125, 0.90f);
+                add(1760, 155, 0.95f);
                 break;
         }
         update();

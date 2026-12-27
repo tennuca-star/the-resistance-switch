@@ -153,6 +153,8 @@ Antes de alterar qualquer linha de C++, a IA deve executar esta fase de prepara�
 
 ---
 
-## 5. Visão Futura (`v0.8.0+`) — Modo "Mesa Sem TV"
-- **Cenário:** Quando não houver TV por perto, colocar o **Nintendo Switch OLED no centro da mesa** e girar/passar o console como um tabuleiro físico digital completo.
-- **Ideias:** Cartas em tamanho físico na tela OLED (Touch + Joy-Con) e visualização adaptada para mesa sem TV.
+## 5. Visão Futura (`v0.8.0+`) — Modo "Mesa Sem TV" & Controle Compartilhado
+- **Modo "Mesa Sem TV":** quando não houver TV por perto, colocar o **Nintendo Switch OLED no centro da mesa** e girar/passar o console como um tabuleiro físico digital completo (cartas em tamanho físico na tela OLED com Touch + Joy-Con).
+- **2 Jogadores por 1 Controle (R1/L1 vs Botões Frontais):** permitir que 1 único controle comande 2 jogadores de forma ergonômica (ex.: gatilhos `L1/R1` ou `X/B` para Jogador 1 e `Y/A` ou botões frontais para Jogador 2) nas fases de votação.
+
+> **Execução v0.7.0 concluída em 27/12/2026:** Build validado (`11.935.615` bytes, SHA-256 `c88939322d88e780fa6fbb9603f93ea18daabbaf21e81943265099c65cd66fc8`) e publicado em `nativo-v0.7.0`.
