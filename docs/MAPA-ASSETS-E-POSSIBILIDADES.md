@@ -223,3 +223,124 @@ Para você não se perder com tantas opções, faça assim:
 3. **Se você mesmo for gerar imagens em outra IA (Gemini, Midjourney, ChatGPT):**
    - Me diga quais itens você marcou e eu gero os **prompts prontos em inglês** (com o mesmo estilo visual travado para todas as imagens combinarem entre si!).
    - Quando você mandar as imagens aqui, eu recorto/redimensiono no tamanho exato (`1280×720`, `220×240`, `256×256`), removo fundo quando for brasão, coloco no `romfs/` e compilo a nova versão pro Switch!
+
+---
+
+## 6. Simulações de Previews (O que Acontece na TV vs. Controle vs. Bastidores)
+
+Mesmo em `.md`, dá para simular cada cena importante mostrando **exatamente o que aparece na TV**, **o que o jogador aperta no controle** e **o que o jogo faz nos bastidores (mecânicas anti-entrega)**.
+
+### Simulação 1 — Round 1: Execução Secreta da Missão (Mecânica Anti-Entrega!)
+
+**Situação:** 5 jogadores na sala. Alex (Líder) convocou **Alex** (Resistência) e **Bia** (Espiã) para a Missão 1.
+
+```text
++----------------------------------------------------------------------+
+| [RESISTÊNCIA 0/3]    (M1*) (M2) (M3) (M4) (M5)         [ESPIÕES 0/3] |
++----------------------------------------------------------------------+
+|                EXECUÇÃO SECRETA — MISSÃO 1 (2 AGENTES)               |
+|                                                                      |
+|        +-------------------+            +-------------------+        |
+|        |  [Retrato Alex]   |            |   [Retrato Bia]   |        |
+|        |   (brilho sutil)  |            |                   |        |
+|        |       ALEX        |            |        BIA        |        |
+|        |   >> SUA VEZ <<   |            |   aguardando...   |        |
+|        +-------------------+            +-------------------+        |
+|                                                                      |
+|   +-----------------------------+  +-----------------------------+   |
+|   |   [Escudo Azul]    (A)      |  |   [Explosão Verm.]  (B)     |   |
+|   |         SUCESSO             |  |         SABOTAR             |   |
+|   |      Apoiar a missão        |  |     Fracassar a missão      |   |
+|   +-----------------------------+  +-----------------------------+   |
++----------------------------------------------------------------------+
+```
+
+**O que acontece nos bastidores (REGRA ANTI-ENTREGA):**
+
+| Quem está com o controle | O que vê na TV | Se apertar `(A)` | Se apertar `(B)` |
+| :--- | :--- | :--- | :--- |
+| **Alex (Resistência)** | As **2 cartas iguais** (`SUCESSO` e `SABOTAR`), sem nenhuma diferença visual | Grava **`SUCESSO`**, toca som neutro, vibra 1 pulso curto, carimba **`CARTA SELADA`** | **NÃO mostra erro nem toast!** Converte silenciosamente para **`SUCESSO`**, toca o **mesmo som neutro**, vibra o **mesmo pulso curto** e carimba **`CARTA SELADA`**. Ninguém na sala descobre que Alex é Resistência! |
+| **Bia (Espiã)** | Exatamente as **mesmas 2 cartas** | Grava **`SUCESSO`** (blefe!), mesmo som, mesma vibração, **`CARTA SELADA`** | Grava **`SABOTAGEM`**, mesmo som, mesma vibração, **`CARTA SELADA`** |
+
+> **Por que isso é genial na sala:** na versão anterior (`v0.8.0`), se um jogador da Resistência apertava `(B)` sem querer (ou testando), aparecia uma mensagem de erro na TV entregando para todo mundo que ele era Azul! Com essa mecânica, **todo botão apertado tem exatamente o mesmo comportamento externo**, mantendo 100% do sigilo e da tensão.
+
+---
+
+### Simulação 2 — Novo Sistema de Foco / Seleção (Adeus Barra Amarela!)
+
+Na `v0.8.0`, o destaque de seleção usa uma barra/brilho amarelo chapado que fica visualmente pesado na TV. Aqui estão **3 opções modernas de console AAA** para você escolher qual prefere:
+
+```text
+OPÇÃO A — "Console Moderno" (Estilo PS5 / Valorant) [RECOMENDADA]
+  + - - - - - - - - - - - +   <- Card sobe 6px suavemente + borda fina 2px branca/ciano
+  | [┌]               [┐] |   <- 4 cantoneiras táticas finas nos cantos (respiram devagar)
+  |     [Retrato HD]      |   <- Imagem fica 100% iluminada (cards não focados ficam 15% mais escuros)
+  |        MARIA          |
+  | [└]               [┘] |   <- Sombra suave embaixo (profundidade real, ZERO barra amarela!)
+  + - - - - - - - - - - - +
+
+OPÇÃO B — "Dossiê Militar" (Estilo Call of Duty / Rainbow Six)
+  |=======================|   <- Filete fino de 3px no topo (branco ou azul tático)
+  | >  NOVA PARTIDA       |   <- Seta minimalista `>` + texto aumenta levemente de brilho
+  |    5 a 10 jogadores   |   <- Fundo vidro escuro translúcido (sem bloco amarelo!)
+  |=======================|
+
+OPÇÃO C — "Holograma Tático" (Estilo XCOM / Overwatch)
+  ┌───────────────────────┐   <- Borda chanfrada ciano/prata com reflexo diagonal sutil
+  │    [Retrato HD]       │
+  │      JOÃO             │
+  └───────────────────────┘
+```
+
+---
+
+### Simulação 3 — Menu de Pausa Redesenhado (Overlay Tático de Console)
+
+Em vez de uma caixa simples com botões amarelos empilhados, o Menu de Pausa vira um **painel lateral/central em vidro escuro (`glassmorphism`)** mantendo a mesa desfocada/escurecida ao fundo:
+
+```text
++----------------------------------------------------------------------+
+|  (Mesa da partida escurecida a 80% ao fundo)                         |
+|                                                                      |
+|   +--------------------------+    +------------------------------+   |
+|   |  OPERAÇÃO EM ANDAMENTO   |    |  STATUS DA MESA              |   |
+|   |  Missão 2 • Rodada 1     |    |  Resistência: 1  | Espiões: 0|   |
+|   |--------------------------|    |  Rejeições: 1/5  | 6 Players |   |
+|   |  >  CONTINUAR PARTIDA    |    |                              |   |
+|   |     ESQUECI MEU PAPEL    |    |  ATALHOS RÁPIDOS             |   |
+|   |     DOSSIÊ / HISTÓRICO   |    |  [Som: Normal]               |   |
+|   |     ÁUDIO E VIBRAÇÃO     |    |  [Vibração: Ligada]          |   |
+|   |     MAPA DE CONTROLES    |    |  [Modo Mediador: Ligado]     |   |
+|   |--------------------------|    |                              |   |
+|   |     ENCERRAR PARTIDA     |    |  (A) Selecionar  (B) Voltar  |   |
+|   +--------------------------+    +------------------------------+   |
++----------------------------------------------------------------------+
+```
+
+---
+
+### Simulação 4 — Comparativo Visual: 5 Jogadores vs. 10 Jogadores na TV
+
+```text
+5 JOGADORES (Cards grandes, folgados, leitura instantânea a 4 metros)
+       [  P1  ]      [  P2  ]      [  P3  ]
+              [  P4  ]      [  P5  ]
+
+10 JOGADORES (Grade 5x2 compacta — por isso rosto tem que ser close-up!)
+  [ P1 ]   [ P2 ]   [ P3 ]   [ P4 ]   [ P5 ]
+  [ P6 ]   [ P7 ]   [ P8 ]   [ P9 ]   [ P10]
+```
+
+---
+
+## 7. Diagnóstico Real do Switch (Feedback da `v0.8.0` → Próxima Reforma `v0.9.0`)
+
+Pontos reais levantados testando a `v0.8.0` direto no Switch OLED para resolver de forma definitiva na próxima grande reforma:
+
+| # | Problema Real Detectado no Switch | Solução Definitiva Planejada (`v0.9.0`) | Prioridade |
+| :-: | :--- | :--- | :---: |
+| **1** | **Resistência apertando `(B)` na Missão** mostra aviso de erro e entrega o papel na sala | Converter silenciosamente para `SUCESSO` com exatamente o mesmo som, vibração e `CARTA SELADA` (zero vazamento) | **P0 (Crítico)** |
+| **2** | **Barra amarela de seleção** está feia e pesada em todas as telas | Substituir `focusGlow` amarelão por foco elegante (borda fina branca/ciano + cantoneiras + card sobe 6px + escurece cards não focados) | **P0 (Crítico)** |
+| **3** | **Fontes atuais (`.ttf`)** não transmitem cara de jogo AAA | Trocar para par tipográfico profissional (`Barlow Condensed` ou `Rajdhani` para títulos + `Inter` para UI/textos) com suporte 100% PT-BR | **P0 (Crítico)** |
+| **4** | **Menu de Pausa e Overlays** estão simples/desinteressantes | Refazer Pausa em 2 colunas (comandos à esquerda + status da mesa/atalhos à direita), Dossiê e Modais com estética de console | **P1 (Alto)** |
+| **5** | **Qualidade das imagens/assets** (recortes e retratos ainda não estão no nível ideal) | Curadoria e geração limpa de novos retratos, brasões e fundos no **mesmo estilo visual escolhido por você** | **P1 (Alto)** |
