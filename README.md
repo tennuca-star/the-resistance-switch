@@ -4,23 +4,26 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ---
 
-## Principais Recursos (`v0.7.0`)
+## Principais Recursos (`v0.8.0` — Redesign Visual AAA)
 
-- **Direção de Arte "Sala de Guerra / WAR" (60 fps):** Superfícies em grafite/aço escovado com alto contraste 3m+ (`#1D9BF0` / `#DC2626` / `#EAB308`), mesa tática com iluminação dinâmica por fase, cantoneiras de mira tática animadas, trilha de rejeições DEFCON, relógio `HH:MM` no topo e **zero ícones pixelados** (todos os 12 emblemas + 10 retratos de agentes em arte de estúdio HD).
-- **Personalização dos Primos direto no Switch:** Renomeie qualquer jogador pelo teclado oficial do Switch (`swkbd` com `(Y)`), personalize cor + retrato de agente (`(-)`) e salve automaticamente a **"Mesa de Hoje"** e o **Placar Histórico da Família** no cartão SD.
-- **Votação & Missão com Todos os Cards na Tela:**
-  - **Votação de Equipe (Aprovar/Rejeitar):** todos os jogadores visíveis ao mesmo tempo em cards verticais Dog Tag; voto discreto direto nos botões `(A)/(B)` e **revelação aberta de todos os votos na mesa** ao final (além do modo Joinha ao Vivo e Multi-Controle até 8 controles).
-  - **Execução de Missão (Sucesso/Sabotar):** todos os convocados visíveis ao mesmo tempo em cards verticais (`CARTA SELADA`), voto **100% secreto** direto nos botões (inclusive simultâneo em Multi-Controle!), embaralhamento real na mesa, **virada 3D (`scaleX`)** e **câmera lenta dramática** na última carta decisiva.
-- **Clareza para Iniciantes & Imersão de Estúdio:** Abertura cinematográfica (2s, pulável), Tutorial visual 30s (`(X)` no menu), Tela "Resumo da Sala", Modo Mediador (Guia de Ação em 1 frase no topo), opção segura **"Esqueci meu papel"** na Pausa, mini-cards de aliados na tela secreta, mira sniper + batimento cardíaco no Tiro Final, 3 troféus "Destaques da Partida" no Fim de Jogo e **Teste e Mapa de Controles ao vivo**.
-- **Áudio Tático PCM + Vibração Inequívoca:** 14 efeitos sonoros com volume (`Silenciar / Normal / Alto`), micro-pulso tátil em todo clique e vibração por facção (**1 pulso** Resistência, **2 pulsos** Especial Azul, **3 pulsos fortes** Espião!).
-- **Atualizador Automático A/B Aprimorado:** Baixa no console, valida SHA-256 + `NRO0`, fecha threads com segurança e relança direto no slot A/B atualizado.
+- **Cenários Táticos Reais & Estética AAA (60 fps):** Fundos reais de alta definição que mudam conforme a tensão da partida (`bg_tactical.png` mesa tática com radar, `bg_warroom.png` sala de comando 3D e `bg_red_alert.png` alerta vermelho no Tiro Final e vitória dos Espiões), barra superior metálica com asas azul/vermelha, medalhões M1–M5, trilha DEFCON, cronômetro circular e relógio `HH:MM`.
+- **Home & Setup Redesenhados:** Menu inicial com cards grandes e artes de cena reais (`REGRAS`, `NOVA PARTIDA`, `CONTINUAR`, `ATUALIZAR`); tela de Setup em **2 colunas** com grade de seleção rápida `5..10` jogadores, cartões de modo Clássico/Completo e switches táticos `LIGADO / DESLIGADO` para cada papel especial.
+- **Cards Full-Portrait & Dog Tags Militares:** Todos os 10 agentes com retratos retangulares preenchendo o card, placas metálicas **Dog Tag (`P1..P10`)**, histórico vertical `M1..M5` em cada jogador, selos `LÍDER` / `NA EQUIPE` / `SUSPEITO`, mira sniper com alvo marcado no Tiro Final e banners de impacto em todas as fases.
+- **Votação, Execução Secreta & Dossiê Confidencial:**
+  - **Revelação de Papel:** Banner de facção + card tático com virada 3D + **painel lateral direito de aliados/espiões conhecidos** + faixa inferior de sigilo.
+  - **Votação de Equipe:** todos os cards na tela simultaneamente, voto discreto e banner de impacto (`EQUIPE APROVADA!` / `EQUIPE REJEITADA!`) com revelação aberta.
+  - **Execução Secreta:** cards verticais dos convocados com carimbo **`CARTA SELADA`**, 2 cartas grandes (`SUCESSO (A)` e `SABOTAR (B)`) sem cursor que entregue o voto, embaralhamento real e câmera lenta na última carta.
+  - **Fim de Jogo:** Banner de vitória, **3 troféus em destaque** (`MAIS CONVOCADO`, `MAIS DESCONFIADO`, `MAIS CONFIANTE`) com retrato e fileira de revelação de todos os papéis.
+- **Personalização, Áudio PCM & Atualizador Automático A/B:** Renomear via `swkbd`, cor/retrato por jogador, vibração por facção (1/2/3 pulsos), 14 efeitos PCM e atualização direta pelo Wi-Fi do Switch com validação SHA-256 + `NRO0`.
 
 ---
 
 ## Documentação do Projeto
 
+- **[`docs/SPEC-DESIGN-v0.8.0.md`](docs/SPEC-DESIGN-v0.8.0.md)** — Especificação completa de UI/UX e arquitetura visual AAA da versão `v0.8.0`.
+- **[`docs/BRIEFING-UI-PARA-IAS.md`](docs/BRIEFING-UI-PARA-IAS.md)** — Briefing de fluxo e telas do jogo para geração de mockups.
 - **[`docs/COMO-JOGAR.md`](docs/COMO-JOGAR.md)** — Guia rápido para jogadores: como funciona a partida, os papéis, a votação na sala e os controles.
-- **[`docs/PLANO-v0.7.0.md`](docs/PLANO-v0.7.0.md)** — Plano mestre estruturado da próxima grande atualização (`v0.7.0`: estética *Sala de Guerra / WAR*, fontes 3m+, 40 melhorias e fluxo para IA).
+- **[`docs/PLANO-v0.7.0.md`](docs/PLANO-v0.7.0.md)** — Plano mestre das 40 melhorias funcionais implementadas na base `v0.7.0`.
 - **[`docs/ARQUITETURA.md`](docs/ARQUITETURA.md)** — Mapa completo dos arquivos C++, fluxograma da partida, otimizações de performance e guia de build/publicação automática.
 - **[`docs/COLETANEA-BASE.md`](docs/COLETANEA-BASE.md)** — Plano da base reaproveitável para a futura coletânea (visão futura).
 - **[`native/README.md`](native/README.md)** — Histórico detalhado de versões e aprendizados reais no Switch OLED.
