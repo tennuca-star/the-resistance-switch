@@ -20,6 +20,7 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ## Documentação do Projeto
 
+- **[`docs/MAPA-ASSETS-E-POSSIBILIDADES.md`](docs/MAPA-ASSETS-E-POSSIBILIDADES.md)** — Mapa mental de todos os assets, possibilidades de 5 a 10 jogadores, fontes, cores e filtro do que gerar por IA vs. C++.
 - **[`docs/SPEC-DESIGN-v0.8.0.md`](docs/SPEC-DESIGN-v0.8.0.md)** — Especificação completa de UI/UX e arquitetura visual AAA da versão `v0.8.0`.
 - **[`docs/BRIEFING-UI-PARA-IAS.md`](docs/BRIEFING-UI-PARA-IAS.md)** — Briefing de fluxo e telas do jogo para geração de mockups.
 - **[`docs/COMO-JOGAR.md`](docs/COMO-JOGAR.md)** — Guia rápido para jogadores: como funciona a partida, os papéis, a votação na sala e os controles.
