@@ -20,24 +20,20 @@
 #include "stb_truetype.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include "ui_theme.h"
 
-static const int W = 1280, H = 720;
+static const int W = UiTheme::SCREEN_W, H = UiTheme::SCREEN_H;
 
 static std::string g_romfsPrefix = "romfs:/";
 
-// ---------- Paleta & Tokens Visuais exatos do :root (v1.6) ----------
-struct Color { Uint8 r, g, b, a = 255; };
-static inline Color hex(unsigned v, Uint8 a = 255) {
-    return {Uint8(v >> 16), Uint8(v >> 8), Uint8(v), a};
-}
-
-static Color C_BG = hex(0x0A0E14), C_CARD = hex(0x16202F), C_CARD_TOP = hex(0x1C2C46),
-    C_CARD_FOCUS = hex(0x1C2C46), C_BORDER = hex(0x2B3A4F), C_FOCUS = hex(0xEAF7FF),
-    C_HEADER = hex(0x080C13), C_TAB = hex(0x16202F), C_PANEL = hex(0x111927), C_LINE = hex(0x2B3A4F);
-static const Color C_RES = hex(0x2E9BFF), C_RES_DEEP = hex(0x0B2B4A), C_CMD = hex(0x8FCBFF),
-    C_ACCENT = hex(0x7FE3FF), C_SPY = hex(0xE0333F), C_SPY_DEEP = hex(0x3A0E15),
-    C_TEXT = hex(0xF4F8FC), C_TEXT2 = hex(0xB9C9DA), C_MUTED = hex(0x7E93AB),
-    C_GREEN = hex(0x2FBF71), C_DARK = hex(0x0A1420), C_AMBER = hex(0xE8B33C);
+// ---------- Paleta & Tokens Visuais exatos do :root (v1.6 — definidos em ui_theme.h) ----------
+static Color C_BG = hex(UiTheme::HEX_BG), C_CARD = hex(UiTheme::HEX_CARD), C_CARD_TOP = hex(UiTheme::HEX_CARD_TOP),
+    C_CARD_FOCUS = hex(UiTheme::HEX_CARD_TOP), C_BORDER = hex(UiTheme::HEX_BORDER), C_FOCUS = hex(UiTheme::HEX_FOCUS),
+    C_HEADER = hex(UiTheme::HEX_HEADER), C_TAB = hex(UiTheme::HEX_CARD), C_PANEL = hex(UiTheme::HEX_PANEL), C_LINE = hex(UiTheme::HEX_BORDER);
+static const Color C_RES = hex(UiTheme::HEX_RES), C_RES_DEEP = hex(UiTheme::HEX_RES_DEEP), C_CMD = hex(UiTheme::HEX_CMD),
+    C_ACCENT = hex(UiTheme::HEX_ACCENT), C_SPY = hex(UiTheme::HEX_SPY), C_SPY_DEEP = hex(UiTheme::HEX_SPY_DEEP),
+    C_TEXT = hex(UiTheme::HEX_TEXT), C_TEXT2 = hex(UiTheme::HEX_TEXT2), C_MUTED = hex(UiTheme::HEX_MUTED),
+    C_GREEN = hex(UiTheme::HEX_GREEN), C_DARK = hex(UiTheme::HEX_DARK), C_AMBER = hex(UiTheme::HEX_AMBER);
 
 static const char* kThemeNames[4] = {
     "Sala de Guerra (v1.6)", "OLED Clássico", "Ano Novo Dourado", "Natal Festivo"
@@ -595,6 +591,30 @@ static inline void drawSpriteRect(const std::string& name, int x, int y, int w, 
     SDL_RenderCopy(g_ren, t, nullptr, &dst);
 }
 
+static inline void drawSpriteCover(const std::string& name, int x, int y, int w, int h, Uint8 alpha = 255) {
+    SDL_Texture* t = sprite(name);
+    if (!t || w <= 0 || h <= 0) return;
+    int tw = 0, th = 0;
+    if (SDL_QueryTexture(t, nullptr, nullptr, &tw, &th) != 0 || tw <= 0 || th <= 0) return;
+    double dstRatio = double(w) / double(h);
+    double srcRatio = double(tw) / double(th);
+    SDL_Rect src{0, 0, tw, th};
+    if (srcRatio > dstRatio) {
+        int cropW = std::max(1, int(std::round(double(th) * dstRatio)));
+        src.x = (tw - cropW) / 2;
+        src.w = cropW;
+    } else if (srcRatio < dstRatio) {
+        int cropH = std::max(1, int(std::round(double(tw) / dstRatio)));
+        src.y = std::max(0, int((th - cropH) * 0.15)); // center-top portrait framing
+        src.h = cropH;
+    }
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+    SDL_SetTextureAlphaMod(t, alpha);
+    SDL_Rect dst{x + g_shakeOx, y + g_shakeOy, w, h};
+    SDL_RenderCopy(g_ren, t, &src, &dst);
+    SDL_SetTextureAlphaMod(t, 255);
+}
+
 static inline void drawSpriteTinted(const std::string& name, int x, int y, int w, int h, Color tint, Uint8 alpha = 255) {
     SDL_Texture* t = sprite(name);
     if (!t || w <= 0 || h <= 0) return;
@@ -604,6 +624,89 @@ static inline void drawSpriteTinted(const std::string& name, int x, int y, int w
     SDL_RenderCopy(g_ren, t, nullptr, &dst);
     SDL_SetTextureColorMod(t, 255, 255, 255);
     SDL_SetTextureAlphaMod(t, 255);
+}
+
+// Extrai 1 ou 2 iniciais maiúsculas (UTF-8 simples) para monograma neutro no avatar
+static inline std::string agentInitials(const std::string& name) {
+    auto nextChar = [](const std::string& s, size_t pos, size_t& len) -> std::string {
+        if (pos >= s.size()) { len = 0; return ""; }
+        unsigned char c = (unsigned char)s[pos];
+        len = (c < 0x80) ? 1 : ((c & 0xE0) == 0xC0 ? 2 : ((c & 0xF0) == 0xE0 ? 3 : 4));
+        if (pos + len > s.size()) len = s.size() - pos;
+        std::string ch = s.substr(pos, len);
+        if (len == 1 && ch[0] >= 'a' && ch[0] <= 'z') ch[0] = char(ch[0] - 32);
+        return ch;
+    };
+    size_t i = 0;
+    while (i < name.size() && name[i] == ' ') i++;
+    if (i >= name.size()) return "?";
+    size_t l1 = 0;
+    std::string first = nextChar(name, i, l1);
+    size_t sp = name.find(' ', i + l1);
+    while (sp != std::string::npos && sp < name.size() && name[sp] == ' ') sp++;
+    size_t l2 = 0;
+    std::string second;
+    if (sp != std::string::npos && sp < name.size()) second = nextChar(name, sp, l2);
+    else if (i + l1 < name.size()) second = nextChar(name, i + l1, l2);
+    return first + second;
+}
+
+// 0 = Neutro (silhueta + iniciais), 1 = Caracterizado (10 retratos monocromáticos de agentes)
+static inline int g_avatarStyle = 1;
+
+// Avatar v1.6: 100% neutro em cor de time (Neutro = silhueta+iniciais; Caracterizado = retrato monocromático)
+// glaze opcional (a > 0) usado APENAS na tela secreta de revelação de papel (azul/vermelho)
+static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::string& name,
+                                      int seatNum = 0, Uint8 alpha = 255, bool goldTag = false,
+                                      int avatarIdx = -1, Color glaze = {0, 0, 0, 0}) {
+    if (w <= 0 || h <= 0 || !g_ren) return;
+    if (g_avatarStyle == 1 && avatarIdx >= 0) {
+        roundedRect(x, y, w, h, 10, hex(0x0F1724, alpha), hex(0x283548, alpha), 0);
+        drawSpriteCover("portrait_" + std::to_string(avatarIdx % 10), x, y, w, h, alpha);
+        if (glaze.a > 0) {
+            setColor({glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)});
+            SDL_Rect gr{x, y, w, h};
+            SDL_RenderFillRect(g_ren, &gr);
+        }
+        // Vinheta sutil na base para não competir com o nome
+        setColor({8, 13, 21, Uint8((110 * int(alpha)) / 255)});
+        SDL_Rect vig{x, y + h - 30, w, 30};
+        SDL_RenderFillRect(g_ren, &vig);
+    } else {
+        roundedRectGrad(x, y, w, h, 10, hex(0x1C2636), hex(0x0E1521), hex(0x283548), 0, alpha);
+        if (glaze.a > 0) {
+            setColor({glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)});
+            SDL_Rect gr{x, y, w, h};
+            SDL_RenderFillRect(g_ren, &gr);
+        }
+        drawSceneGrid(x + 2, y + 2, w - 4, h - 4, 24, hex(0x475A73, Uint8((34 * int(alpha)) / 255)));
+
+        int icoSz = std::min(int(w * 0.72), int(h * 0.54));
+        icoSz = std::max(40, std::min(112, icoSz));
+        int ix = x + (w - icoSz) / 2;
+        int iy = y + (h - icoSz) / 2 - 6;
+        drawSpriteTinted("v16_agent", ix, iy, icoSz, icoSz, hex(0x9FB2C9), Uint8((165 * int(alpha)) / 255));
+
+        std::string init = agentInitials(name);
+        int pillW = std::min(w - 14, 52);
+        int pillH = 24;
+        int px = x + (w - pillW) / 2;
+        int py = y + h - pillH - 10;
+        roundedRect(px, py, pillW, pillH, 7, hex(0x0B121D, Uint8((230 * int(alpha)) / 255)),
+                    hex(0x475A73, alpha), 1);
+        drawText(g_fontDisp800, init, 16, hex(0xDCE6F2, alpha), px + pillW / 2, py + pillH / 2 + 1, 1);
+    }
+
+    if (seatNum > 0) {
+        roundedRect(x + 8, y + 8, 32, 22, 6, {8, 13, 21, Uint8((224 * int(alpha)) / 255)},
+                    goldTag ? C_AMBER : hex(0x5B718C, alpha), 1);
+        drawText(g_fontUi800, "P" + std::to_string(seatNum), 12,
+                 goldTag ? hex(0xF5D488, alpha) : hex(0xDCE6F2, alpha), x + 24, y + 19, 1);
+    }
+
+    setColor(hex(0x2B3A4F, alpha));
+    SDL_Rect sep{x + w - 1, y + 2, 1, h - 4};
+    SDL_RenderFillRect(g_ren, &sep);
 }
 
 static inline void rebuildBgTex() {
@@ -691,12 +794,12 @@ static inline void drawDpadIcon(int cx, int cy, Color accent = C_TEXT) {
 static inline int measureGlyph(const std::string& tok) {
     auto plusPos = tok.find('+');
     if (plusPos != std::string::npos && plusPos > 0) {
-        return measureGlyph(tok.substr(0, plusPos)) + 12 + measureGlyph(tok.substr(plusPos + 1));
+        return measureGlyph(tok.substr(0, plusPos)) + 10 + measureGlyph(tok.substr(plusPos + 1));
     }
-    if (tok == "D-Pad") return 34;
-    if (tok == "A" || tok == "B" || tok == "X" || tok == "Y") return 32;
-    if (tok == "Segurar A") return 98;
-    return std::max(44, textWidth(g_fontUi800, tok, 14) + 20);
+    if (tok == "D-Pad") return 26;
+    if (tok == "A" || tok == "B" || tok == "X" || tok == "Y" || tok == "+" || tok == "-" || tok == "−") return 26;
+    if (tok == "Segurar A") return 86;
+    return std::max(36, textWidth(g_fontUi800, tok, 12) + 16);
 }
 
 static inline void drawGlyph(int x, int cy, const std::string& tok) {
@@ -706,48 +809,48 @@ static inline void drawGlyph(int x, int cy, const std::string& tok) {
         std::string b = tok.substr(plusPos + 1);
         int wa = measureGlyph(a);
         drawGlyph(x, cy, a);
-        drawText(g_fontUi800, "+", 14, C_MUTED, x + wa + 6, cy, 1);
-        drawGlyph(x + wa + 12, cy, b);
+        drawText(g_fontUi800, "+", 12, C_MUTED, x + wa + 5, cy, 1);
+        drawGlyph(x + wa + 10, cy, b);
         return;
     }
     if (tok == "D-Pad") {
-        drawSprite("v16_dpad", x, cy - 17, 34);
+        drawSprite("v16_dpad", x, cy - 13, 26);
         return;
     }
-    if (tok == "A" || tok == "B" || tok == "X" || tok == "Y") {
+    if (tok == "A" || tok == "B" || tok == "X" || tok == "Y" || tok == "+" || tok == "-" || tok == "−") {
         bool prim = (tok == "A" || tok == "Y");
-        fillCircle(x + 16, cy + 2, 16, {0, 0, 0, 140});
-        fillCircle(x + 16, cy, 16, prim ? hex(0xFFFFFF) : hex(0x5B718C));
-        fillCircle(x + 16, cy, 15, prim ? C_FOCUS : hex(0x1D2A3E));
-        drawText(g_fontUi800, tok, 16, prim ? C_DARK : C_TEXT, x + 16, cy + 1, 1);
+        fillCircle(x + 13, cy + 1, 13, {0, 0, 0, 140});
+        fillCircle(x + 13, cy, 13, prim ? hex(0xFFFFFF) : hex(0x5B718C));
+        fillCircle(x + 13, cy, 12, prim ? C_FOCUS : hex(0x1A2638));
+        drawText(g_fontUi800, tok, 14, prim ? C_DARK : C_TEXT, x + 13, cy + 1, 1);
         return;
     }
     if (tok == "Segurar A") {
         drawGlyph(x, cy, "A");
-        drawText(g_fontUi700, "segure", 15, C_FOCUS, x + 40, cy + 1);
+        drawText(g_fontUi700, "segure", 14, C_FOCUS, x + 32, cy + 1);
         return;
     }
     int w = measureGlyph(tok);
-    roundedRect(x, cy - 13, w, 30, 15, {0, 0, 0, 140}, {0, 0, 0, 0}, 0);
-    roundedRect(x, cy - 15, w, 30, 15, hex(0x1D2A3E), hex(0x5B718C), 1);
-    drawText(g_fontUi800, tok, 14, C_TEXT, x + w / 2, cy + 1, 1);
+    roundedRect(x, cy - 11, w, 24, 12, {0, 0, 0, 130}, {0, 0, 0, 0}, 0);
+    roundedRect(x, cy - 12, w, 24, 12, hex(0x1A2638), hex(0x5B718C), 1);
+    drawText(g_fontUi800, tok, 12, C_TEXT, x + w / 2, cy + 1, 1);
 }
 
 static inline int measureButtonPill(const std::string& tok, const std::string& label) {
-    return measureGlyph(tok) + 9 + textWidth(g_fontUi700, label, 16);
+    return measureGlyph(tok) + 8 + textWidth(g_fontUi700, label, UiTheme::FONT_FOOTER_LABEL);
 }
 
 static inline void drawButtonPill(int x, int y, const std::string& tok, const std::string& label,
                                   bool /*isPrimary*/ = false, double /*t*/ = 0.0) {
-    int cy = y + 28;
+    int cy = y + UiTheme::FOOTER_H / 2;
     int gw = measureGlyph(tok);
     drawGlyph(x, cy, tok);
-    drawText(g_fontUi700, label, 16, C_TEXT2, x + gw + 9, cy + 1);
+    drawText(g_fontUi700, label, UiTheme::FONT_FOOTER_LABEL, C_TEXT2, x + gw + 8, cy + 1);
 }
 
 static inline void drawFooter(const std::vector<std::pair<std::string, std::string>>& items,
                               int primaryIdx = -1, double t = 0.0) {
-    int y = 664;
+    int y = UiTheme::FOOTER_Y;
     setColor({7, 11, 18, 245});
     SDL_Rect bar{0, y, W, H - y};
     SDL_RenderFillRect(g_ren, &bar);
@@ -756,7 +859,7 @@ static inline void drawFooter(const std::vector<std::pair<std::string, std::stri
     SDL_RenderFillRect(g_ren, &line);
 
     int totalW = 0;
-    const int gap = 34;
+    const int gap = UiTheme::FOOTER_ITEM_GAP;
     for (size_t i = 0; i < items.size(); i++) {
         totalW += measureButtonPill(items[i].first, items[i].second);
         if (i + 1 < items.size()) totalW += gap;
@@ -790,6 +893,42 @@ static inline void drawRoundPillV16(int x, int y, int w, int h, int roundNum, in
         drawSpriteTinted(ico, sx + tw + 3, y + (h - icoSz) / 2, icoSz, icoSz, icoCol);
     } else {
         drawText(g_fontUi800, lbl, fontPx, tx, x + w / 2, y + h / 2 + 1, 1);
+    }
+}
+
+// HUD superior compacto v1.6 (Placar Azul x Vermelho + pílulas ovais R1..R5 + Rejeições)
+static inline void drawHudV16(int resScore, int spyScore, const int roundStates[5], int rejections) {
+    setColor({8, 12, 19, 240});
+    SDL_Rect bar{0, 0, W, 86}; SDL_RenderFillRect(g_ren, &bar);
+    setColor(C_BORDER);
+    SDL_Rect ln{0, 85, W, 1}; SDL_RenderFillRect(g_ren, &ln);
+
+    // Placar à esquerda
+    roundedRect(48, 22, 134, 42, 10, hex(0x0E2A47), C_RES, 1);
+    drawText(g_fontUi800, "AZUL", 13, C_CMD, 64, 44, 0);
+    drawText(g_fontDisp800, std::to_string(resScore), 30, C_TEXT, 158, 44, 2);
+
+    drawText(g_fontDisp800, "×", 24, C_MUTED, 196, 44, 1);
+
+    roundedRect(210, 22, 144, 42, 10, hex(0x3D141D), C_SPY, 1);
+    drawText(g_fontUi800, "ESPIÕES", 13, hex(0xFF9AA3), 226, 44, 0);
+    drawText(g_fontDisp800, std::to_string(spyScore), 30, C_TEXT, 338, 44, 2);
+
+    // Pílulas ovais R1..R5 no centro
+    int pw = 66, ph = 30, pgap = 10;
+    int totW = 5 * pw + 4 * pgap;
+    int px0 = (W - totW) / 2;
+    for (int i = 0; i < 5; i++) {
+        drawRoundPillV16(px0 + i * (pw + pgap), 28, pw, ph, i + 1, roundStates[i], false);
+    }
+
+    // Rejeições à direita
+    int rx = W - 48 - 178;
+    roundedRect(rx, 24, 178, 38, 10, hex(0x131D2D), rejections >= 4 ? C_AMBER : C_BORDER, 1);
+    drawText(g_fontUi800, "REJEIÇÕES", 12, rejections >= 4 ? hex(0xFBE3A1) : C_MUTED, rx + 14, 44, 0);
+    for (int i = 0; i < 5; i++) {
+        Color dc = (i < rejections) ? (rejections >= 4 ? C_SPY : C_AMBER) : hex(0x2B3A4F);
+        fillCircle(rx + 102 + i * 14, 43, 4, dc);
     }
 }
 

@@ -30,6 +30,9 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "sound_fx.h"
 #include "ui_gfx.h"
 #include "ui_home.h"
+#include "ui_setup.h"
+#include "ui_role.h"
+#include "ui_convoke.h"
 #include "vibration.h"
 
 static const char* kVersion = "0.9.1";
@@ -198,6 +201,7 @@ static game::RoleOptions g_setupOpts;
 // fluxo na partida
 static bool g_preMatchSummary = false;
 static bool g_revealShown = false; static double g_revealShownAt = 0.0;
+static bool g_roleEyesGate = true;
 static int g_revealVibratedFor = -1;
 static double g_revealHold = 0.0; static bool g_revealHoldLocked = false;
 // "Esqueci meu papel" (via Pausa)
@@ -291,8 +295,8 @@ static void saveFamilyStats() {
 }
 static void loadConfig() {
     FILE* f = fopen(kConfigPath, "rb"); if (!f) { applyTheme(g_themeIdx); return; }
-    int r = 1, c = 0, th = 0, tm = 0, vs = 1, vol = 1, med = 1;
-    int got = fscanf(f, "%d %d %d %d %d %d %d", &r, &c, &th, &tm, &vs, &vol, &med);
+    int r = 1, c = 0, th = 0, tm = 0, vs = 1, vol = 1, med = 1, av = 1;
+    int got = fscanf(f, "%d %d %d %d %d %d %d %d", &r, &c, &th, &tm, &vs, &vol, &med, &av);
     if (got >= 1) {
         g_rumble = r != 0;
         if (got >= 2 && c >= 0 && c <= 2) g_controlMode = c;
@@ -301,6 +305,7 @@ static void loadConfig() {
         if (got >= 5 && vs >= 0 && vs <= 1) g_voteStyle = vs;
         if (got >= 6 && vol >= 0 && vol <= 2) g_volumeLevel = vol;
         if (got >= 7) g_mediatorMode = med != 0;
+        if (got >= 8 && av >= 0 && av <= 1) g_avatarStyle = av;
     }
     fclose(f);
     applyTheme(g_themeIdx);
@@ -309,8 +314,8 @@ static void loadConfig() {
 static void saveConfig() {
     std::string tmp = std::string(kConfigPath) + ".tmp";
     FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
-    fprintf(f, "%d %d %d %d %d %d %d\n", g_rumble ? 1 : 0, g_controlMode, g_themeIdx,
-            g_timerOption, g_voteStyle, g_volumeLevel, g_mediatorMode ? 1 : 0);
+    fprintf(f, "%d %d %d %d %d %d %d %d\n", g_rumble ? 1 : 0, g_controlMode, g_themeIdx,
+            g_timerOption, g_voteStyle, g_volumeLevel, g_mediatorMode ? 1 : 0, g_avatarStyle);
     fflush(f); fsync(fileno(f)); fclose(f);
     remove(kConfigPath); rename(tmp.c_str(), kConfigPath);
 }
@@ -686,194 +691,40 @@ static void adjustPlayerCountTo(int target) {
     saveProfiles();
 }
 
+static std::vector<int> selectedFamilyIndices() {
+    std::vector<int> out;
+    for (int i = 0; i < 18 && int(out.size()) < 10; i++) if (g_sel[i]) out.push_back(i);
+    return out;
+}
+
 static void drawSetup() {
-    int n = selectedCount();
-    game::MissionTableRow row; game::missionTable(std::max(5, std::min(10, n)), row);
-    double t = elapsedSec();
-
-    // Barra superior metálica (Foto5)
-    setColor({15, 20, 28, 240});
-    SDL_Rect topBar{0, 0, W, 54}; SDL_RenderFillRect(g_ren, &topBar);
-    setColor(C_BORDER);
-    SDL_Rect topLine{0, 54, W, 2}; SDL_RenderFillRect(g_ren, &topLine);
-    drawText(g_fontDisplay, "A RESISTÊNCIA — PREPARAR MESA", 23, C_TEXT, 54, 28);
-    drawText(g_fontBodyBold, currentClockHHMM(), 19, C_TEXT2, W - 54, 28, 2);
-
-    // Barra de 3 abas com L / R + Botão Verde (+) INICIAR PARTIDA (Foto5)
-    drawShoulderIcon(68, 92, "L", C_TEXT2);
-    std::string tabs[3] = {
-        "1. MODO & PAPÉIS",
-        "2. JOGADORES (" + std::to_string(n) + "/10)",
-        "3. SALA & CONFIG"
-    };
-    for (int i = 0; i < 3; i++) {
-        int tw = 248, tx = 104 + i * (tw + 14), ty = 69;
-        bool active = g_setupTab == i;
-        roundedRect(tx, ty, tw, 46, 10, active ? hex(0x2E2614) : C_TAB, active ? C_FOCUS : C_BORDER, active ? 3 : 2);
-        if (active) drawTacticalCorners(tx - 4, ty - 4, tw + 8, 54, 12, C_FOCUS, 2);
-        drawText(g_fontDisplay, tabs[i], 18, active ? C_FOCUS : C_TEXT2, tx + tw / 2, ty + 24, 1);
-        addHit(tx, ty, tw, 46, HIT_SETUP_TAB, i);
+    auto selIdx = selectedFamilyIndices();
+    int n = std::max(5, std::min(10, int(selIdx.size())));
+    SetupViewData sd;
+    sd.tab = g_setupTab;
+    sd.focus = g_setupFocus;
+    sd.playerCount = n;
+    sd.controlMode = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+    sd.secretVote = (g_voteStyle == 1);
+    sd.classicMode = (g_setupMode == game::Mode::Classic);
+    sd.timerOption = g_timerOption;
+    sd.mediatorMode = g_mediatorMode;
+    sd.rolesOn[0] = true;
+    sd.rolesOn[1] = g_setupOpts.bodyguard;
+    sd.rolesOn[2] = true;
+    sd.rolesOn[3] = g_setupOpts.falseCommander;
+    sd.rolesOn[4] = g_setupOpts.deepCover;
+    sd.rolesOn[5] = g_setupOpts.blindSpy;
+    for (int i = 0; i < n && i < int(selIdx.size()); i++) {
+        int f = selIdx[i];
+        sd.names[i] = playerDisplayName(f);
+        sd.avatars[i] = g_customAvatar[f];
+        sd.isBot[i] = g_botFlag[f];
     }
-    drawShoulderIcon(898, 92, "R", C_TEXT2);
-
-    int startX = 992, startY = 69;
-    roundedRect(startX, startY, 236, 46, 10, hex(0x15803D), C_GREEN, 3);
-    drawText(g_fontDisplay, "(+) INICIAR PARTIDA", 18, C_TEXT, startX + 118, startY + 24, 1);
-    addHit(startX, startY, 236, 46, HIT_SETUP_START, 0);
-
-    if (g_setupTab == 0) {
-        // LAYOUT EM 2 COLUNAS FIEL À FOTO5!
-        bool complete = g_setupMode == game::Mode::Complete;
-        std::string mStr = std::to_string(row.missions[0]) + " – " + std::to_string(row.missions[1]) + " – "
-            + std::to_string(row.missions[2]) + " – " + std::to_string(row.missions[3]) + " – " + std::to_string(row.missions[4]);
-
-        // --- COLUNA ESQUERDA (x = 54..686) ---
-        int lx = 54, lw = 632;
-        roundedRect(lx + 166, 144, 300, 32, 8, C_HEADER, C_BORDER, 2);
-        drawText(g_fontDisplay, "NÚMERO DE JOGADORES", 18, C_TEXT, lx + lw / 2, 160, 1);
-
-        // 6 Botões Quadrados Gigantes: 5, 6, 7, 8, 9, 10
-        int qGap = 14, qw = (lw - 5 * qGap) / 6, qh = 84, qy = 192;
-        bool row0Focus = (g_setupFocus == 0);
-        for (int k = 0; k < 6; k++) {
-            int val = 5 + k;
-            int qx = lx + k * (qw + qGap);
-            bool sel = (n == val);
-            if (sel && row0Focus) focusGlow(qx, qy, qw, qh, 12, C_FOCUS, t);
-            roundedRect(qx, qy, qw, qh, 12, sel ? hex(0x362C14) : C_CARD,
-                        sel ? C_FOCUS : (row0Focus ? C_CMD : C_BORDER), sel ? 3 : 2);
-            drawMetalRivets(qx, qy, qw, qh);
-            drawText(g_fontDisplay, std::to_string(val), 40, sel ? C_FOCUS : C_TEXT, qx + qw / 2, qy + qh / 2, 1);
-            if (sel) {
-                roundedRect(qx - 46, qy + qh + 8, qw + 92, 24, 8, C_FOCUS, C_FOCUS, 0);
-                drawText(g_fontBodyBold, std::to_string(val) + " JOGADORES SELECIONADOS", 12, C_DARK, qx + qw / 2, qy + qh + 20, 1);
-            }
-        }
-        addHit(lx, qy, lw, qh, HIT_SETUP_ITEM, 0);
-
-        // Box de resumo automático (Azuis x Vermelhos + Missões)
-        int sumY = 316;
-        roundedRect(lx, sumY, lw, 86, 12, hex(0x161E2A, 242), C_BORDER, 2);
-        drawSprite("resistance_shield", lx + 36, sumY + 14, 28);
-        drawText(g_fontDisplay, std::to_string(row.resistance) + " AZUIS (RESISTÊNCIA)", 20, C_CMD, lx + 72, sumY + 29);
-        drawText(g_fontDisplay, "×", 20, C_MUTED, lx + 324, sumY + 29, 1);
-        drawSprite("spy_mask", lx + 344, sumY + 14, 28);
-        drawText(g_fontDisplay, std::to_string(row.spies) + " VERMELHOS (ESPIÕES)", 20, hex(0xFCA5A5), lx + 380, sumY + 29);
-        std::string mInfo = "Missões: " + mStr + (n >= 7 ? "   •   (M4 exige 2 sabotagens)" : "");
-        drawText(g_fontBodyBold, mInfo, 17, C_FOCUS, lx + lw / 2, sumY + 62, 1);
-
-        // Seletor de MODO DE JOGO: 2 Cards Grandes lado a lado (Clássico vs Completo)
-        roundedRect(lx + 196, 424, 240, 32, 8, C_HEADER, C_BORDER, 2);
-        drawText(g_fontDisplay, "MODO DE JOGO", 18, C_TEXT, lx + lw / 2, 440, 1);
-        bool row1Focus = (g_setupFocus == 1);
-        int mw = (lw - 20) / 2, mh = 152, my = 472;
-        for (int m = 0; m < 2; m++) {
-            int mx = lx + m * (mw + 20);
-            bool sel = (m == 0) ? !complete : complete;
-            if (sel && row1Focus) focusGlow(mx, my, mw, mh, 14, C_FOCUS, t);
-            roundedRect(mx, my, mw, mh, 14, sel ? hex(0x2E2614) : C_CARD,
-                        sel ? C_FOCUS : (row1Focus ? C_CMD : C_BORDER), sel ? 3 : 2);
-            drawMetalRivets(mx, my, mw, mh);
-            drawText(g_fontDisplay, m == 0 ? "MODO CLÁSSICO" : "MODO COMPLETO", 24, sel ? C_FOCUS : C_TEXT, mx + mw / 2, my + 44, 1);
-            if (m == 1) drawText(g_fontBodyBold, "(Papéis Especiais)", 16, C_FOCUS, mx + mw / 2, my + 72, 1);
-            drawWrapped(g_fontBody, m == 0 ? "Apenas Agentes e Espiões simples. Ideal para iniciantes."
-                                           : "Comandante, Assassino e papéis táticos com Tiro Final.",
-                        16, C_TEXT2, mx + mw / 2, m == 0 ? my + 84 : my + 102, mw - 36, 22, 1);
-        }
-        addHit(lx, my, lw, mh, HIT_SETUP_ITEM, 1);
-
-        // --- COLUNA DIREITA (x = 716..1228): PAPÉIS ESPECIAIS + SWITCHES ---
-        int rx = 716, rw = 512, ryTop = 144, rhPanel = 480;
-        roundedRect(rx, ryTop, rw, rhPanel, 14, hex(0x161E2A, 242), C_BORDER, 2);
-        drawText(g_fontDisplay, "PAPÉIS ESPECIAIS (MODO COMPLETO)", 20, C_TEXT, rx + rw / 2, ryTop + 28, 1);
-        setColor(C_LINE);
-        SDL_Rect sep{rx + 18, ryTop + 50, rw - 36, 2}; SDL_RenderFillRect(g_ren, &sep);
-
-        struct PRow { const char* name; const char* sub; const char* spr; bool on; Color col; };
-        PRow prows[4] = {
-            {"GUARDA-COSTAS", "Vê o Comandante e o Falso Comandante.", "bodyguard_shield", g_setupOpts.bodyguard, hex(0x14B8A6)},
-            {"FALSO COMANDANTE", "Confunde o Guarda-Costas como falso líder.", "false_commander", g_setupOpts.falseCommander, hex(0xA855F7)},
-            {"ESPIÃO INFILTRADO", "Espião invisível para o Comandante.", "deep_cover", g_setupOpts.deepCover, hex(0xF97316)},
-            {"ESPIÃO CEGO", "Não conhece os outros espiões.", "blind_spy", g_setupOpts.blindSpy, hex(0xEC4899)},
-        };
-        for (int i = 0; i < 4; i++) {
-            int iy = ryTop + 66 + i * 100;
-            bool f = (g_setupFocus == i + 2);
-            if (f) focusGlow(rx + 16, iy, rw - 32, 86, 12, C_FOCUS, t);
-            roundedRect(rx + 16, iy, rw - 32, 86, 12, f ? C_CARD_FOCUS : C_CARD,
-                        f ? C_FOCUS : (!complete ? C_LINE : C_BORDER), f ? 3 : 2);
-            drawSprite(prows[i].spr, rx + 26, iy + 13, 60);
-            drawText(g_fontDisplay, prows[i].name, 20, !complete ? C_MUTED : (f ? C_FOCUS : C_TEXT), rx + 96, iy + 28);
-            drawWrapped(g_fontBody, prows[i].sub, 14, !complete ? hex(0x526072) : C_TEXT2, rx + 96, iy + 54, 240, 18);
-            drawSwitchToggle(rx + rw - 160, iy + 26, prows[i].on, !complete);
-            addHit(rx + 16, iy, rw - 32, 86, HIT_SETUP_ITEM, i + 2);
-        }
-        drawFooter({{"L/R", "Trocar Aba"}, {"A", "Selecionar / Alternar"}, {"B", "Voltar"}, {"+", "Iniciar Jogo"}}, 3, t);
-    } else if (g_setupTab == 1) {
-        int bx = 54, by = 132, bw = 1172;
-        drawText(g_fontBodyBold, "ELENCO DA MESA (" + std::to_string(n) +
-                 "/10)  •  (A) Na Mesa  •  (Y) Renomear  •  (-) Cor/Foto  •  (X) Bot CPU", 17, C_FOCUS, bx, by + 8);
-        int cols = 3, gapX = 16, gapY = 12;
-        int cw = (bw - gapX * (cols - 1)) / cols, ch = 72;
-        int seatOf[18]; int seatIdx = 0;
-        for (int i = 0; i < 18; i++) seatOf[i] = g_sel[i] ? (++seatIdx) : 0;
-        for (int i = 0; i < 18; i++) {
-            int col = i % cols, r = i / cols;
-            int px = bx + col * (cw + gapX), py = by + 32 + r * (ch + gapY);
-            bool on = g_sel[i], f = g_setupFocus == i;
-            if (f) focusGlow(px, py, cw, ch, 11, C_FOCUS, t);
-            Color pCol = C_AVATAR[g_customColor[i] % 10];
-            roundedRect(px, py, cw, ch, 11, f ? C_CARD_FOCUS : (on ? hex(0x182534) : hex(0x12161E)),
-                        f ? C_FOCUS : (on ? pCol : C_LINE), f ? 3 : (on ? 2 : 1));
-            drawSpriteRect("portrait_" + std::to_string(g_customAvatar[i] % 10), px + 8, py + 6, 54, 60);
-            std::string nm = playerDisplayName(i);
-            drawText(g_fontDisplay, nm, 23, on ? C_TEXT : C_MUTED, px + 74, py + 26);
-            std::string sub = on ? ("#" + std::to_string(seatOf[i]) + "  •  " + std::string(kColorNames[g_customColor[i] % 10])) : "FORA DA MESA";
-            drawText(g_fontBodyBold, sub, 14, on ? pCol : hex(0x526072), px + 74, py + 52);
-            if (on) {
-                int botX = px + cw - 94, botY = py + 20;
-                roundedRect(botX, botY, 84, 32, 7, g_botFlag[i] ? hex(0x312E81) : hex(0x064E3B),
-                            g_botFlag[i] ? hex(0x818CF8) : C_GREEN, 2);
-                drawText(g_fontBodyBold, g_botFlag[i] ? "[CPU]" : "HUMANO", 13, C_TEXT, botX + 42, botY + 17, 1);
-            }
-            addHit(px, py, cw, ch, HIT_SETUP_ITEM, i);
-        }
-        drawFooter({{"A", "Na Mesa"}, {"Y", "Renomear"}, {"-", "Cor/Foto"}, {"X", "Bot"}, {"+", "Iniciar"}}, 4, t);
-    } else {
-        int bx = 54, by = 138, bw = 1172;
-        const char* ctrl[3] = {"1 CONTROLE (PASSA E JOGA)", "MULTI-CONTROLE (ATÉ 8)", "DUPLAS (2 POR CONTROLE)"};
-        struct Row { std::string label, value, sub; };
-        Row rows[7] = {
-            {"ESQUEMA DE CONTROLES NO SWITCH", ctrl[g_controlMode],
-             "Multi-Controle e Duplas votam simultaneamente com (A)/(B) nos próprios controles!"},
-            {"MODO DE VOTAÇÃO DA EQUIPE", kVoteStyleLabels[g_voteStyle],
-             "Na mesa: todos os cards visíveis + voto discreto -> revela todos! Na sala: joinha ao vivo."},
-            {"CRONÔMETRO DE DEBATE", kTimerLabels[g_timerOption],
-             "Mantém a discussão dinâmica na convocação. Aperte (X) para pausar/retomar na rodada."},
-            {"TEMA VISUAL", kThemeNames[g_themeIdx],
-             "Sala de Guerra (AAA) com fundos táticos reais, ou OLED Clássico, Ano Novo e Natal."},
-            {"VOLUME DO SOM / MODO MEDIADOR", std::string(kVolumeLabels[g_volumeLevel]) + "  •  " + (g_mediatorMode ? "Guia ON" : "Guia OFF"),
-             "Aperte (A) muda volume (Silenciar/Normal/Alto). Aperte (X) alterna o Guia de Ação no topo."},
-            {"VIBRAÇÃO (1 AZUL / 2 ESP. / 3 ESPIÃO)", g_rumble ? "LIGADA" : "DESLIGADA",
-             "1 pulso curto = Resistência  •  2 pulsos = Especial Azul  •  3 pulsos fortes = ESPIÃO!"},
-            {"TESTE DE CONTROLES & VIBRAÇÃO", "ABRIR TESTE AO VIVO (" + std::to_string(g_vib.connectedCount()) + "/8)",
-             "Abre o mapa ao vivo dos 8 controles ou aperte (X) aqui para sentir os 3 sinais de vibração."},
-        };
-        for (int i = 0; i < 7; i++) {
-            int ry = by + i * 72, rh = 64;
-            bool f = g_setupFocus == i;
-            if (f) focusGlow(bx, ry, bw, rh, 11, C_FOCUS, t);
-            roundedRect(bx, ry, bw, rh, 11, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : C_BORDER, f ? 3 : 2);
-            drawText(g_fontDisplay, rows[i].label, 19, f ? C_FOCUS : C_TEXT, bx + 20, ry + 22);
-            drawText(g_fontBody, rows[i].sub, 15, C_TEXT2, bx + 20, ry + 46);
-            int badgeW = 376;
-            int px = bx + bw - badgeW - 16;
-            roundedRect(px, ry + 14, badgeW, 36, 8, hex(0x0E2A44), C_CMD, 2);
-            drawText(g_fontDisplay, rows[i].value, 15, C_TEXT, px + badgeW / 2, ry + 33, 1);
-            addHit(bx, ry, bw, rh, HIT_SETUP_ITEM, i);
-        }
-        drawFooter({{"D-Pad", "Navegar"}, {"A", "Alternar"}, {"L/R", "Trocar Aba"}, {"+", "Iniciar Partida"}, {"B", "Voltar"}}, 3, t);
-    }
+    renderSetupV16(sd, elapsedSec(), [](int x, int y, int w, int h, int code) {
+        if (code >= 500 && code < 503) addHit(x, y, w, h, HIT_SETUP_TAB, code - 500);
+        else addHit(x, y, w, h, HIT_SETUP_ITEM, code);
+    });
 }
 
 // ---------- PARTIDA AAA: Cards Verticais Full-Card + Dog Tag (Fotos 2, 4, 7, 8) ----------
@@ -1253,90 +1104,55 @@ static void drawHistoryOverlay() {
         }
     }
 }
-static void drawRoleCardSecret(const game::Player& p, double shownAge, bool isPeek, double t) {
+static RoleViewData makeRoleViewData(const game::Player& p, int seatIdx, int stage, double holdProgress) {
     using namespace game;
+    RoleViewData rd;
+    rd.stage = stage;
+    rd.playerName = p.name;
+    rd.seatNum = seatIdx + 1;
+    rd.avatarIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (seatIdx % 10);
+    rd.doneCount = std::max(0, g_game.revealCursor);
+    rd.totalPlayers = std::max(5, int(g_game.players.size()));
+    rd.holdProgress = holdProgress;
+
     auto meta = roleMeta(p.role);
-    Color c = roleColor(p.role);
-    bool isSpy = p.faction == Faction::Spy;
-    Color bg = isSpy ? C_SPY_DEEP : C_RES_DEEP;
-    Color teamCol = isSpy ? C_SPY : C_RES;
+    bool isSpy = (p.faction == Faction::Spy);
+    rd.isRed = isSpy;
+    rd.roleTitle = meta.name;
+    rd.roleDesc = meta.summary;
+    if (p.role == Role::Assassin) rd.roleIcon = "v16_crosshair";
+    else if (p.role == Role::FalseCommander) rd.roleIcon = "v16_mask";
+    else if (p.role == Role::DeepCover || p.role == Role::BlindSpy) rd.roleIcon = "v16_eye_off";
+    else if (isSpy) rd.roleIcon = "v16_mask";
+    else rd.roleIcon = "v16_shield";
+
     auto know = knowledgeFor(p, g_game.players);
-    bool hasAllies = !know.known.empty();
-
-    // Banner de impacto superior estilo Foto6
-    drawImpactBanner(W / 2, 120, 1024, 64, bg, teamCol,
-                     isSpy ? "TIME VERMELHO — ESPIÃO" : "TIME AZUL — A RESISTÊNCIA",
-                     "DOSSIÊ CONFIDENCIAL  •  APENAS PARA SEUS OLHOS");
-
-    // Virada de carta em 3D simulado (scaleX flip em 0.36s) com clarão metálico no meio
-    double flipP = std::min(1.0, std::max(0.0, shownAge / 0.36));
-    double scaleX = fabs(cos((1.0 - flipP) * 3.14159265 * 0.5));
-    if (scaleX < 0.08) scaleX = 0.08;
-
-    int fullW = hasAllies ? 592 : 820;
-    int targetCx = hasAllies ? 424 : (W / 2);
-    int curW = int(fullW * scaleX);
-    int x = targetCx - curW / 2;
-    int y = 198, h = 404;
-
-    roundedRect(x + 6, y + 8, curW, h, 18, {0, 0, 0, 150}, {0, 0, 0, 0}, 0);
-    roundedRect(x, y, curW, h, 18, bg, teamCol, 4);
-    if (flipP < 0.55) {
-        Color gl = C_FOCUS; gl.a = Uint8((1.0 - flipP / 0.55) * 170);
-        roundedRect(x + 8, y + 8, std::max(4, curW - 16), h - 16, 14, gl, gl, 0);
-        return;
-    }
-
-    drawTacticalCorners(x + 10, y + 10, curW - 20, h - 20, 18, teamCol, 2);
-    drawMetalRivets(x, y, curW, h);
-
-    // Cabeçalho interno com retrato do jogador + emblema do papel
-    int px = x + 36, py = y + 32;
-    roundedRect(px - 3, py - 3, 146, 156, 12, C_DARK, playerAccentColor(p), 2);
-    drawSpriteRect(playerPortraitKey(p), px, py, 140, 150);
-    drawSprite(meta.spriteKey, x + curW - 156, y + 34, 120);
-
-    int infoCx = x + curW / 2;
-    drawText(g_fontBodyBold, p.name + ", SEU PAPEL:", 17, C_TEXT2, infoCx, y + 210, 1);
-    drawText(g_fontDisplay, meta.name, 40, c, infoCx, y + 252, 1);
-    drawWrapped(g_fontBody, meta.summary, 18, C_TEXT, infoCx, y + 296, curW - 72, 24, 1);
-
-    if (!hasAllies) {
-        roundedRect(x + 36, y + h - 54, curW - 72, 36, 10, C_HEADER, C_BORDER, 1);
-        drawText(g_fontBodyBold, "Nenhum outro jogador revelado para o seu papel.", 16, C_TEXT2, infoCx, y + h - 36, 1);
+    rd.knownTitle = know.headline.empty() ? (isSpy ? "ESPIÕES CONHECIDOS" : "INFORMAÇÃO SECRETA") : know.headline;
+    if (know.known.empty()) {
+        rd.knownNote = isSpy
+            ? "Você é o Espião Cego: não conhece os outros Espiões, mas eles sabem quem você é."
+            : "Você não conhece ninguém ainda. Observe a mesa e descubra quem está mentindo!";
     } else {
-        // Painel lateral direito estilo Foto6 ("ESPIÕES CONHECIDOS" / "ALIADOS")
-        int rx = 744, ry = 198, rw = 408, rh = 404;
-        roundedRect(rx + 4, ry + 6, rw, rh, 16, {0, 0, 0, 140}, {0, 0, 0, 0}, 0);
-        roundedRect(rx, ry, rw, rh, 16, hex(0x131924, 246), teamCol, 3);
-        drawMetalRivets(rx, ry, rw, rh);
-        roundedRect(rx + 14, ry + 14, rw - 28, 42, 10, isSpy ? C_SPY_DEEP : C_RES_DEEP, teamCol, 2);
-        drawText(g_fontDisplay, know.headline, 18, C_FOCUS, rx + rw / 2, ry + 36, 1);
-
-        int kn = int(know.known.size());
-        int cardH = std::min(78, (rh - 78 - std::max(0, kn - 1) * 10) / std::max(1, kn));
-        for (int i = 0; i < kn; i++) {
-            int kid = know.known[i].id;
-            const auto& kp = g_game.players[kid];
-            int cy = ry + 68 + i * (cardH + 10);
-            Color ac = isSpy ? C_SPY : playerAccentColor(kp);
-            roundedRect(rx + 16, cy, rw - 32, cardH, 10, C_CARD, ac, 2);
-            int pSz = std::max(44, cardH - 12);
-            drawSpriteRect(playerPortraitKey(kp), rx + 24, cy + (cardH - pSz) / 2, pSz, pSz);
-            std::string knm = kp.name.size() > 14 ? kp.name.substr(0, 13) : kp.name;
-            drawText(g_fontDisplay, knm, 22, C_TEXT, rx + 34 + pSz, cy + cardH / 2 - 10);
-            drawText(g_fontBodyBold, know.known[i].label, 14, ac, rx + 34 + pSz, cy + cardH / 2 + 14);
-            // Ícone de alerta "!" à direita
-            fillCircle(rx + rw - 42, cy + cardH / 2, 14, isSpy ? C_SPY : C_FOCUS);
-            drawText(g_fontDisplay, "!", 18, C_DARK, rx + rw - 42, cy + cardH / 2 + 1, 1);
+        rd.knownNote = isSpy
+            ? "Seus aliados. Não se entreguem na mesa!"
+            : "Convença a mesa sem revelar que você sabe.";
+        for (const auto& k : know.known) {
+            if (k.id >= 0 && k.id < int(g_game.players.size())) {
+                const auto& kp = g_game.players[k.id];
+                int kav = (kp.familyId >= 0 && kp.familyId < 18) ? g_customAvatar[kp.familyId] : (k.id % 10);
+                rd.known.push_back({kp.name, k.id + 1, kav, k.label});
+            }
         }
     }
+    return rd;
+}
 
-    // Faixa inferior de alerta âmbar estilo Foto6
-    roundedRect(128, 614, 1024, 36, 10, hex(0x451A03, 235), C_AMBER, 2);
-    drawText(g_fontBodyBold, "ATENÇÃO: Todos os outros jogadores desviem o olhar da TV!", 17, hex(0xFEF08A), W / 2, 633, 1);
-
-    drawFooter({{"A", isPeek ? "Esconder e voltar à partida" : "Memorizei, esconder"}, {"-", "Pausar"}}, 0, t);
+static void drawRoleCardSecret(const game::Player& p, double /*shownAge*/, bool /*isPeek*/, double t) {
+    int seatIdx = 0;
+    for (int i = 0; i < int(g_game.players.size()); i++) {
+        if (g_game.players[i].id == p.id) { seatIdx = i; break; }
+    }
+    renderRoleV16(makeRoleViewData(p, seatIdx, 2, 1.0), t);
 }
 
 static void drawGame(double t) {
@@ -1398,37 +1214,49 @@ static void drawGame(double t) {
     if (ph == Phase::RoleReveal) {
         int seat = g_game.revealQueue[g_game.revealCursor];
         auto& p = g_game.players[seat];
-        if (!g_revealShown) {
-            drawCurtain(p.name, "Segure o botão da direita (A) até completar o anel.", g_revealHold / 0.65);
-            drawFooter({{"Segurar A", "Revelar papel"}, {"-", "Pausar"}}, 0, t);
-        } else {
-            drawRoleCardSecret(p, t - g_revealShownAt, false, t);
-        }
+        int stage = g_roleEyesGate ? 0 : (g_revealShown ? 2 : 1);
+        renderRoleV16(makeRoleViewData(p, seat, stage, g_revealHold / 0.65), t);
         return;
     }
 
     if (ph == Phase::TeamProposal) {
         MissionConfig mc; currentMissionConfig(g_game, mc);
         auto& leader = g_game.players[g_game.leaderIndex];
-        // Faixa v1.6: "Escolha N agentes para a batalha" + contador "X DE Y NA BATALHA"
-        roundedRect(48, 120, 1184, 46, 12, hex(0x141F31, 240), C_BORDER, 1);
-        std::string ribbon = leader.isBot
-            ? (leader.name + " (CPU) está escolhendo a equipe...")
-            : ("Escolha " + std::to_string(mc.teamSize) + " agentes para a batalha");
-        drawText(g_fontDisp700, ribbon, 28, C_TEXT, 72, 144);
-
-        bool teamFull = int(g_game.proposedTeam.size()) == mc.teamSize;
-        std::string cntTxt = std::to_string(g_game.proposedTeam.size()) + " DE " + std::to_string(mc.teamSize) + " NA BATALHA";
-        int cntW = 24 + textWidth(g_fontUi800, cntTxt, 15) + 28;
-        roundedRect(1214 - cntW, 127, cntW, 32, 16, teamFull ? hex(0x0E3D24) : hex(0x0A1422), teamFull ? C_GREEN : C_ACCENT, 2);
-        drawSpriteTinted("v16_swords", 1214 - cntW + 12, 134, 18, 18, teamFull ? hex(0x7DE8AE) : C_ACCENT);
-        drawText(g_fontUi800, cntTxt, 15, teamFull ? hex(0x7DE8AE) : C_ACCENT, 1214 - cntW + 36, 144, 0);
-
-        if (mc.failsRequired > 1) {
-            drawText(g_fontUi800, "Rodada 4: exige 2 sabotagens", 14, C_AMBER, 1198 - cntW, 144, 2);
+        int n = int(g_game.players.size());
+        ConvokeViewData cd;
+        cd.teamSize = mc.teamSize;
+        cd.selectedCount = int(g_game.proposedTeam.size());
+        cd.focus = leader.isBot ? -1 : g_gridFocus;
+        cd.leaderIsBot = leader.isBot;
+        cd.leaderName = leader.name;
+        cd.timerSec = (g_timerOption > 0) ? int(std::ceil(std::max(0.0, g_timerRem))) : 0;
+        cd.timerPaused = g_timerPaused;
+        int nextLdr = (n > 0) ? ((g_game.leaderIndex + 1) % n) : 0;
+        for (int i = 0; i < n; i++) {
+            const auto& p = g_game.players[i];
+            ConvokePlayerV16 cp;
+            cp.name = p.name;
+            cp.seatNum = i + 1;
+            cp.avatarIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 10);
+            cp.isLeader = (i == g_game.leaderIndex);
+            cp.isNextLeader = (i == nextLdr);
+            cp.inTeam = (std::find(g_game.proposedTeam.begin(), g_game.proposedTeam.end(), i) != g_game.proposedTeam.end());
+            for (int r = 0; r < 5; r++) {
+                const auto& mr = g_game.missionResults[r];
+                if (mr.completed) {
+                    bool went = std::find(mr.teamIds.begin(), mr.teamIds.end(), i) != mr.teamIds.end();
+                    cp.roundHist[r] = went ? (mr.outcome == Faction::Resistance ? 1 : 2) : 0;
+                } else if (r == g_game.missionIndex) {
+                    cp.roundHist[r] = cp.inTeam ? 3 : 4;
+                } else {
+                    cp.roundHist[r] = 0;
+                }
+            }
+            cd.players.push_back(cp);
         }
-        drawPlayerGrid(leader.isBot ? -1 : g_gridFocus, g_game.proposedTeam, C_RES, {}, 174, t, 0);
-        drawFooter({{"D-Pad", "Escolher"}, {"A", "Convocar / Remover"}, {"+", "Confirmar equipe"}, {"X", "Dossiê"}, {"-", "Pausar"}}, -1, t);
+        renderConvokeV16(cd, t, [](int x, int y, int w, int h, int idx) {
+            addHit(x, y, w, h, HIT_GRID_CARD, idx);
+        });
         return;
     }
 
@@ -2314,7 +2142,20 @@ int main(int argc, char* argv[]) {
                         if (hb.kind == HIT_TITLE_ITEM) { g_titleFocus = hb.arg; touchDown |= HidNpadButton_A; }
                         else if (hb.kind == HIT_RULES_TAB) { g_rulesTab = hb.arg; clickFeedback(Sfx::Move); }
                         else if (hb.kind == HIT_CONFIG_ITEM) { g_configFocus = hb.arg; touchDown |= HidNpadButton_A; }
-                        else if (hb.kind == HIT_SETUP_ITEM) { g_setupFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_SETUP_ITEM) {
+                            if (hb.arg >= 105 && hb.arg <= 110) { g_setupFocus = 0; adjustPlayerCountTo(hb.arg - 100); clickFeedback(Sfx::Confirm); }
+                            else if (hb.arg >= 200 && hb.arg <= 202) {
+                                int ci = hb.arg - 200;
+                                g_setupFocus = 1 + ci;
+                                g_controlMode = (ci == 0) ? 0 : (ci == 1 ? 2 : 1);
+                                saveConfig(); clickFeedback(Sfx::Confirm);
+                            } else if (hb.arg == 300 || hb.arg == 301) {
+                                g_setupFocus = 4; g_voteStyle = (hb.arg == 300) ? 1 : 0;
+                                saveConfig(); clickFeedback(Sfx::Confirm);
+                            } else if (hb.arg >= 400 && hb.arg < 410) { g_setupFocus = hb.arg - 400; touchDown |= HidNpadButton_A; }
+                            else if (hb.arg >= 600 && hb.arg <= 608) { g_setupFocus = hb.arg - 600; touchDown |= HidNpadButton_A; }
+                            else { g_setupFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                        }
                         else if (hb.kind == HIT_SETUP_TAB) { g_setupTab = hb.arg; g_setupFocus = 0; clickFeedback(Sfx::Move); }
                         else if (hb.kind == HIT_SETUP_START) { touchDown |= HidNpadButton_Plus; }
                         else if (hb.kind == HIT_GRID_CARD) { g_gridFocus = hb.arg; touchDown |= HidNpadButton_A; }
@@ -2513,29 +2354,86 @@ int main(int argc, char* argv[]) {
                 }
             }
         } else if (g_screen == SCR_SETUP) {
-            if (down & HidNpadButton_R) { g_setupTab = (g_setupTab + 1) % 3; g_setupFocus = 0; clickFeedback(); }
-            else if (down & HidNpadButton_L) { g_setupTab = (g_setupTab + 2) % 3; g_setupFocus = 0; clickFeedback(); }
-            else if (down & HidNpadButton_B) { clickFeedback(Sfx::Back); saveProfiles(); setScreen(SCR_TITLE); }
+            if (down & HidNpadButton_R) { g_setupTab = (g_setupTab + 1) % 3; g_setupFocus = (g_setupTab == 0) ? 1 : 0; clickFeedback(); }
+            else if (down & HidNpadButton_L) { g_setupTab = (g_setupTab + 2) % 3; g_setupFocus = (g_setupTab == 0) ? 1 : 0; clickFeedback(); }
+            else if (down & HidNpadButton_B) { clickFeedback(Sfx::Back); saveProfiles(); saveConfig(); setScreen(SCR_TITLE); }
             else if (down & HidNpadButton_Plus) {
                 if (selectedCount() < 5 || selectedCount() > 10) { clickFeedback(Sfx::Back); toast("Escolha de 5 a 10 jogadores."); }
                 else { clickFeedback(Sfx::Confirm); startNewMatch(); }
             } else if (g_setupTab == 0) {
-                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) { g_setupFocus = (g_setupFocus + 1) % 6; clickFeedback(); }
-                if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) { g_setupFocus = (g_setupFocus + 5) % 6; clickFeedback(); }
-                if (g_setupFocus == 0 && (down & (HidNpadButton_Left | HidNpadButton_StickLLeft))) {
-                    adjustPlayerCountTo(selectedCount() - 1); clickFeedback(Sfx::Confirm);
-                } else if (g_setupFocus == 0 && (down & (HidNpadButton_Right | HidNpadButton_StickLRight))) {
-                    adjustPlayerCountTo(selectedCount() + 1); clickFeedback(Sfx::Confirm);
+                // Aba 0: 1 · COMO JOGAR (focus 0 = jogadores 5..10, 1..3 = 3 cards de controle, 4 = voto secreto/aberto)
+                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) {
+                    if (g_setupFocus == 0) g_setupFocus = 1;
+                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) g_setupFocus = 4;
+                    else g_setupFocus = 0;
+                    clickFeedback();
+                } else if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) {
+                    if (g_setupFocus == 4) g_setupFocus = 1;
+                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) g_setupFocus = 0;
+                    else g_setupFocus = 4;
+                    clickFeedback();
+                } else if (down & (HidNpadButton_Left | HidNpadButton_StickLLeft)) {
+                    if (g_setupFocus == 0) { adjustPlayerCountTo(selectedCount() - 1); clickFeedback(Sfx::Confirm); }
+                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) { g_setupFocus = 1 + ((g_setupFocus - 1 + 2) % 3); clickFeedback(); }
+                    else if (g_setupFocus == 4) { g_voteStyle = 1; saveConfig(); clickFeedback(Sfx::Confirm); }
+                } else if (down & (HidNpadButton_Right | HidNpadButton_StickLRight)) {
+                    if (g_setupFocus == 0) { adjustPlayerCountTo(selectedCount() + 1); clickFeedback(Sfx::Confirm); }
+                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) { g_setupFocus = 1 + ((g_setupFocus - 1 + 1) % 3); clickFeedback(); }
+                    else if (g_setupFocus == 4) { g_voteStyle = 0; saveConfig(); clickFeedback(Sfx::Confirm); }
                 } else if (down & HidNpadButton_A) {
                     clickFeedback(Sfx::Confirm);
                     if (g_setupFocus == 0) adjustPlayerCountTo(selectedCount() >= 10 ? 5 : selectedCount() + 1);
-                    else if (g_setupFocus == 1) { g_setupMode = (g_setupMode == Mode::Complete) ? Mode::Classic : Mode::Complete; saveProfiles(); }
-                    else {
-                        if (g_setupMode == Mode::Classic) toast("Papéis especiais são do Modo 2 (Completo).");
-                        else {
-                            bool* flags[4] = {&g_setupOpts.bodyguard, &g_setupOpts.falseCommander,
-                                              &g_setupOpts.deepCover, &g_setupOpts.blindSpy};
-                            *flags[g_setupFocus - 2] = !*flags[g_setupFocus - 2];
+                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) {
+                        int ci = g_setupFocus - 1;
+                        g_controlMode = (ci == 0) ? 0 : (ci == 1 ? 2 : 1);
+                        saveConfig();
+                    } else if (g_setupFocus == 4) {
+                        g_voteStyle = (g_voteStyle + 1) % 2;
+                        saveConfig();
+                    }
+                }
+            } else if (g_setupTab == 1) {
+                // Aba 1: 2 · REGRAS (esq: 0=modo, 1=timer, 2=mediador, 3=avatar; dir: 4..9 = 6 papéis especiais)
+                bool classic = (g_setupMode == Mode::Classic);
+                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) {
+                    if (g_setupFocus < 4) g_setupFocus = (g_setupFocus + 1) % 4;
+                    else g_setupFocus = 4 + ((g_setupFocus - 4 + 1) % 6);
+                    clickFeedback();
+                } else if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) {
+                    if (g_setupFocus < 4) g_setupFocus = (g_setupFocus + 3) % 4;
+                    else g_setupFocus = 4 + ((g_setupFocus - 4 + 5) % 6);
+                    clickFeedback();
+                } else if (down & (HidNpadButton_Right | HidNpadButton_StickLRight)) {
+                    if (g_setupFocus == 0 && classic) { g_setupMode = Mode::Complete; saveProfiles(); clickFeedback(Sfx::Confirm); }
+                    else if (g_setupFocus < 4 && !classic) { g_setupFocus = 4; clickFeedback(); }
+                } else if (down & (HidNpadButton_Left | HidNpadButton_StickLLeft)) {
+                    if (g_setupFocus >= 4) { g_setupFocus = 0; clickFeedback(); }
+                    else if (g_setupFocus == 0 && !classic) { g_setupMode = Mode::Classic; saveProfiles(); clickFeedback(Sfx::Confirm); }
+                } else if (down & HidNpadButton_A) {
+                    clickFeedback(Sfx::Confirm);
+                    if (g_setupFocus == 0) {
+                        g_setupMode = classic ? Mode::Complete : Mode::Classic;
+                        saveProfiles();
+                    } else if (g_setupFocus == 1) {
+                        g_timerOption = (g_timerOption + 1) % 4;
+                        g_timerRem = double(timerSecondsForOption(g_timerOption));
+                        g_timerPaused = false;
+                        saveConfig();
+                    } else if (g_setupFocus == 2) {
+                        g_mediatorMode = !g_mediatorMode;
+                        saveConfig();
+                    } else if (g_setupFocus == 3) {
+                        g_avatarStyle = (g_avatarStyle + 1) % 2;
+                        saveConfig();
+                    } else if (g_setupFocus >= 4 && g_setupFocus <= 9) {
+                        if (classic) toast("Ative o Modo Completo para usar papéis especiais.");
+                        else if (g_setupFocus == 4 || g_setupFocus == 6) {
+                            toast("Comandante e Assassino são fixos no Modo Completo.");
+                        } else {
+                            if (g_setupFocus == 5) g_setupOpts.bodyguard = !g_setupOpts.bodyguard;
+                            else if (g_setupFocus == 7) g_setupOpts.falseCommander = !g_setupOpts.falseCommander;
+                            else if (g_setupFocus == 8) g_setupOpts.deepCover = !g_setupOpts.deepCover;
+                            else if (g_setupFocus == 9) g_setupOpts.blindSpy = !g_setupOpts.blindSpy;
                             auto rec = reconcileRoleOptions(selectedCount(), g_setupMode, g_setupOpts);
                             g_setupOpts = rec.options;
                             saveProfiles();
@@ -2543,62 +2441,40 @@ int main(int argc, char* argv[]) {
                         }
                     }
                 }
-            } else if (g_setupTab == 1) {
+            } else {
+                // Aba 2: 3 · JOGADORES (cards 0..n-1 em grade balanceada)
+                auto selIdx = selectedFamilyIndices();
+                int n = std::max(5, std::min(10, int(selIdx.size())));
+                if (g_setupFocus >= n) g_setupFocus = n - 1;
+                int topCount = (n + 1) / 2;
                 int prevF = g_setupFocus;
-                if (down & (HidNpadButton_Right | HidNpadButton_StickLRight)) g_setupFocus = std::min(17, g_setupFocus + 1);
-                if (down & (HidNpadButton_Left | HidNpadButton_StickLLeft)) g_setupFocus = std::max(0, g_setupFocus - 1);
-                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) g_setupFocus = std::min(17, g_setupFocus + 3);
-                if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) g_setupFocus = std::max(0, g_setupFocus - 3);
-                if (g_setupFocus != prevF) clickFeedback();
-                if ((down & HidNpadButton_X) && g_setupFocus < 18 && g_sel[g_setupFocus]) {
-                    g_botFlag[g_setupFocus] = !g_botFlag[g_setupFocus];
-                    saveProfiles(); clickFeedback(Sfx::Confirm);
+                if (down & (HidNpadButton_Right | HidNpadButton_StickLRight)) g_setupFocus = (g_setupFocus + 1) % n;
+                if (down & (HidNpadButton_Left | HidNpadButton_StickLLeft)) g_setupFocus = (g_setupFocus + n - 1) % n;
+                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) {
+                    if (g_setupFocus < topCount) g_setupFocus = std::min(n - 1, g_setupFocus + topCount);
+                    else g_setupFocus = std::min(topCount - 1, g_setupFocus - topCount);
                 }
-                if ((down & HidNpadButton_Y) && g_setupFocus < 18) {
+                if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) {
+                    if (g_setupFocus >= topCount) g_setupFocus = g_setupFocus - topCount;
+                    else g_setupFocus = std::min(n - 1, g_setupFocus + topCount);
+                }
+                if (g_setupFocus != prevF) clickFeedback();
+
+                int famIdx = (g_setupFocus < int(selIdx.size())) ? selIdx[g_setupFocus] : 0;
+                if (down & HidNpadButton_A) {
                     std::string edited;
-                    if (editNameWithSwkbd(playerDisplayName(g_setupFocus), edited)) {
-                        g_customNames[g_setupFocus] = edited;
+                    if (editNameWithSwkbd(playerDisplayName(famIdx), edited)) {
+                        g_customNames[famIdx] = edited;
                         saveProfiles();
                         toast("Nome atualizado: " + edited, 3);
                     }
-                }
-                if ((down & HidNpadButton_Minus) && g_setupFocus < 18) {
-                    g_customColor[g_setupFocus] = (g_customColor[g_setupFocus] + 1) % 10;
-                    g_customAvatar[g_setupFocus] = (g_customAvatar[g_setupFocus] + 1) % 10;
+                } else if (down & HidNpadButton_X) {
+                    g_botFlag[famIdx] = !g_botFlag[famIdx];
                     saveProfiles(); clickFeedback(Sfx::Confirm);
-                }
-                if (down & HidNpadButton_A) {
-                    clickFeedback(Sfx::Confirm);
-                    int f = g_setupFocus;
-                    if (g_sel[f] && selectedCount() <= 5) toast("Precisa de pelo menos 5 jogadores.");
-                    else if (!g_sel[f] && selectedCount() >= 10) toast("No máximo 10 jogadores.");
-                    else { g_sel[f] = !g_sel[f]; saveProfiles(); }
-                }
-            } else {
-                if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) { g_setupFocus = (g_setupFocus + 1) % 7; clickFeedback(); }
-                if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) { g_setupFocus = (g_setupFocus + 6) % 7; clickFeedback(); }
-                if (g_setupFocus == 4 && (down & HidNpadButton_X)) {
-                    g_mediatorMode = !g_mediatorMode; saveConfig(); clickFeedback(Sfx::Confirm);
-                } else if (g_setupFocus == 6 && (down & HidNpadButton_X)) {
-                    if (!g_rumble) toast("A vibração está desligada.");
-                    else { g_vib.pulse(0, VibPattern::DemoAll); toast("1 pulso (Azul) -> 2 pulsos (Especial) -> 3 pulsos fortes (ESPIÃO!)", 5); }
-                } else if (down & (HidNpadButton_A | HidNpadButton_Right | HidNpadButton_Left)) {
-                    clickFeedback(Sfx::Confirm);
-                    if (g_setupFocus == 0) { g_controlMode = (g_controlMode + 1) % 3; saveConfig(); }
-                    else if (g_setupFocus == 1) { g_voteStyle = (g_voteStyle + 1) % 2; saveConfig(); }
-                    else if (g_setupFocus == 2) {
-                        g_timerOption = (g_timerOption + 1) % 4;
-                        g_timerRem = double(timerSecondsForOption(g_timerOption));
-                        g_timerPaused = false; saveConfig();
-                    } else if (g_setupFocus == 3) {
-                        g_themeIdx = (g_themeIdx + 1) % 4; applyTheme(g_themeIdx); saveConfig();
-                    } else if (g_setupFocus == 4) {
-                        g_volumeLevel = (g_volumeLevel + 1) % 3; g_sfx.setVolumeLevel(g_volumeLevel); saveConfig();
-                    } else if (g_setupFocus == 5) {
-                        g_rumble = !g_rumble; g_vib.onToggleChanged(g_rumble); saveConfig();
-                    } else if (g_setupFocus == 6) {
-                        setScreen(SCR_PADTEST);
-                    }
+                } else if (down & HidNpadButton_Minus) {
+                    g_customColor[famIdx] = (g_customColor[famIdx] + 1) % 10;
+                    g_customAvatar[famIdx] = (g_customAvatar[famIdx] + 1) % 10;
+                    saveProfiles(); clickFeedback(Sfx::Confirm);
                 }
             }
         } else if (g_screen == SCR_NET) {
@@ -2629,7 +2505,14 @@ int main(int argc, char* argv[]) {
                         }
                     } else if (ph == Phase::RoleReveal) {
                         int seat = g_game.revealQueue[g_game.revealCursor];
-                        if (!g_revealShown) {
+                        if (g_roleEyesGate) {
+                            if (down & HidNpadButton_A) {
+                                clickFeedback(Sfx::Confirm);
+                                g_roleEyesGate = false;
+                                g_revealHold = 0.0;
+                                g_revealHoldLocked = true;
+                            }
+                        } else if (!g_revealShown) {
                             if (!(held & HidNpadButton_A)) {
                                 g_revealHoldLocked = false;
                                 g_revealHold = 0.0;
@@ -2650,6 +2533,7 @@ int main(int argc, char* argv[]) {
                         } else if (down & HidNpadButton_A) {
                             clickFeedback(Sfx::Confirm);
                             g_revealShown = false;
+                            g_roleEyesGate = true;
                             g_revealHold = 0.0;
                             g_revealHoldLocked = true;
                             Phase before = ph;
