@@ -1,0 +1,8 @@
+{
+  "version": "0.9.5",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.5/the-resistance-nativo.nro",
+  "sizeBytes": 15703911,
+  "sha256": "02b0f580abe9fa9eb8b9787403ad575c11bd537a360019ad210ae194c74c9327",
+  "changelog": "v0.9.5: Repositorio unificado publico (tennuca-star/the-resistance-switch) com codigo, docs e Releases no mesmo lugar + correcao da versao local do atualizador (kLocalVersion) + todo o redesign visual TV-3m da v0.9.4.",
+  "buildDate": "2026-12-27"
+}
