@@ -1,0 +1,18 @@
+Estou anexando o pacote de conversão do meu jogo The Resistance para Nintendo Switch OLED. São 3 arquivos:
+
+1. the-resistance-preview-redesenhado.html — o design aprovado (v1.6). Abra e navegue por todas as telas, estados e quantidades de jogadores (5 a 10) antes de escrever qualquer código. Leia o comentário de contrato no topo do HTML inteiro: palco fixo 1280x720, tokens de cor, fontes exatas, ícones SVG, animações com duração/easing, botões travados, regra anti-entrega da Execução e as seções CHECK-UP v1.5/v1.6 (não reintroduza duplicações nem abreviações no dossiê).
+2. guia-conversao-the-resistance.md — o processo de conversão e o critério de aceite. Siga ele.
+3. PACOTE-IA-DESIGN-COMPLETO.md — o briefing original do jogo: regras, papéis, tabela de jogadores 5–10, modos e todas as telas/fluxos.
+
+Sua tarefa: converter esse HTML para o jogo nativo em C++ (libnx + SDL2), o mais fiel possível ao design aprovado — mesmas posições, cores, fontes (baixe os .ttf exatos da Saira Condensed 600/700/800 e da Barlow 500/600/700/800 para o romfs), ícones rasterizados dos SVG em PNG 256x256, animações nos tempos documentados.
+
+Regras que não podem quebrar:
+- Botões: (Y) aprova/sucesso à esquerda, (A) rejeita/sabotar à direita, (X) abre o dossiê, (−) pausa, (+) confirma, ZL+ZR atualizar.
+- Execução Secreta sem cursor: SUCESSO (Y) e SABOTAR (A) idênticos para todos; se um jogador da Resistência apertar (A), grave SUCESSO em silêncio, sem nenhuma diferença visual, sonora ou de vibração.
+- Votação secreta: só aparece VOTOU, nunca a escolha, até a revelação.
+- Nome do jogador sempre em evidência, foto preenchendo o card, histórico R1–R5 em pílulas ovais, selo NA BATALHA para quem foi convocado, dossiê por extenso sem abreviações, nenhum texto cortado nem em duas linhas.
+- Nada de "melhorar" o design por conta própria. Qualquer desvio do HTML precisa ser declarado e justificado antes.
+
+Forma de trabalho: converta tela por tela nesta ordem — Home, Setup, Papel, Convocação, Votação, Execução, Revelação, Tiro Final, Fim de Jogo, Pausa, Dossiê. A cada tela pronta, me devolva: (1) screenshot da tela rodando em 1280x720, (2) lista de assets/fontes incluídos no romfs, (3) qualquer desvio do HTML. Só avance para a próxima tela depois da minha aprovação da anterior.
+
+Comece confirmando que leu os 3 arquivos e me mostre o plano da primeira tela (Home) antes de codar.

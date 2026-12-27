@@ -21,7 +21,7 @@
 #include "dns_util.h"
 #include "manifest_util.h"
 
-static const char* kLocalVersion = "0.8.0";
+static const char* kLocalVersion = "0.9.0";
 static const char* kManifestUrl =
     "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch-downloads/main/manifest-nativo.json";
 static const char* kDir = "sdmc:/switch/the-resistance";
@@ -53,7 +53,7 @@ static const char* kBootTryPath = "sdmc:/switch/the-resistance/boot-tentativa.tx
 static const char* kBootOkPath = "sdmc:/switch/the-resistance/boot-ok.txt";
 static const char* kVersionMarkPath = "sdmc:/switch/the-resistance/versao-instalada.txt";
 static std::string g_installedTarget;
-static std::string g_installedSlotPath; // v0.8.0: relanca direto no slot A/B sem double-hop
+static std::string g_installedSlotPath; // v0.9.0: relanca direto no slot A/B sem double-hop
 static std::string g_installedVersion;
 // v0.3.3 (falha real 0.3.1->0.3.2: pop-up aceito, nao instalou, log
 // automatico sem linhas de download/instalacao): trocar o arquivo EM

@@ -4,11 +4,11 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ---
 
-## Principais Recursos (`v0.8.0` — Redesign Visual AAA)
+## Principais Recursos (`v0.9.0` — Conversão do Design Aprovado `v1.6`)
 
-- **Cenários Táticos Reais & Estética AAA (60 fps):** Fundos reais de alta definição que mudam conforme a tensão da partida (`bg_tactical.png` mesa tática com radar, `bg_warroom.png` sala de comando 3D e `bg_red_alert.png` alerta vermelho no Tiro Final e vitória dos Espiões), barra superior metálica com asas azul/vermelha, medalhões M1–M5, trilha DEFCON, cronômetro circular e relógio `HH:MM`.
-- **Home & Setup Redesenhados:** Menu inicial com cards grandes e artes de cena reais (`REGRAS`, `NOVA PARTIDA`, `CONTINUAR`, `ATUALIZAR`); tela de Setup em **2 colunas** com grade de seleção rápida `5..10` jogadores, cartões de modo Clássico/Completo e switches táticos `LIGADO / DESLIGADO` para cada papel especial.
-- **Cards Full-Portrait & Dog Tags Militares:** Todos os 10 agentes com retratos retangulares preenchendo o card, placas metálicas **Dog Tag (`P1..P10`)**, histórico vertical `M1..M5` em cada jogador, selos `LÍDER` / `NA EQUIPE` / `SUSPEITO`, mira sniper com alvo marcado no Tiro Final e banners de impacto em todas as fases.
+- **Tipografia & Ícones Nítidos (Zero Pixelado):** Fontes oficiais **Saira Condensed** (600/700/800) e **Barlow** (500/600/700/800) embutidas no RomFS + **28 ícones SVG vetoriais** rasterizados em PNG `256×256` + fundos pré-renderizados (`bg_warroom_v16.png` e `bg_redalert_v16.png`).
+- **Foco AAA Branco-Ciano & Rodapé Refinado:** Adeus barra amarela! Foco com borda fina `#EAF7FF`, 4 cantoneiras táticas, elevação suave e opacidade `77%` nos cards fora de foco; rodapé centralizado com `D-Pad`, `(A)/(Y)/(X)/(B)` e `ZL+ZR` para atualizar.
+- **HUD & Cards Horizontais Full-Portrait:** Pílulas ovais `R1–R5` no topo e no rodapé de cada card, foto preenchendo toda a faixa esquerda, nome em evidência, selo verde **`NA BATALHA`** com espadas cruzadas, **botões travados `(Y)` Aprovar/Sucesso à esquerda e `(A)` Rejeitar/Sabotar à direita** com **regra anti-entrega silenciosa na Execução Secreta**, **Dossiê da Partida por extenso no `(X)`** (sem abreviações) e **Menu de Pausa em 2 colunas**.
 - **Votação, Execução Secreta & Dossiê Confidencial:**
   - **Revelação de Papel:** Banner de facção + card tático com virada 3D + **painel lateral direito de aliados/espiões conhecidos** + faixa inferior de sigilo.
   - **Votação de Equipe:** todos os cards na tela simultaneamente, voto discreto e banner de impacto (`EQUIPE APROVADA!` / `EQUIPE REJEITADA!`) com revelação aberta.
