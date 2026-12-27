@@ -439,21 +439,30 @@ static inline void drawDogTag(int x, int y, const std::string& label, bool isGol
     drawText(g_fontBodyBold, label, 13, tx, x + 17, y + 32, 1);
 }
 
-// Banner superior de alto impacto estilo Foto4 / Foto6 / Foto7 / Foto8
-static inline void drawImpactBanner(int cx, int y, int w, int h, Color bg, Color border,
+// Cabeçalho aberto de alto impacto (sem caixote pesado — brilho sutil + tipografia grande + linha fina)
+static inline void drawImpactBanner(int cx, int y, int w, int h, Color /*bg*/, Color accent,
                                     const std::string& title, const std::string& sub = "") {
-    int x = cx - w / 2;
-    roundedRect(x + 4, y + 6, w, h, 14, {0, 0, 0, 140}, {0, 0, 0, 0}, 0);
-    roundedRect(x, y, w, h, 14, bg, border, 3);
-    // Friso luminoso superior e inferior
-    roundedRect(x + 28, y + 2, w - 56, 3, 1, border, border, 0);
-    roundedRect(x + 28, y + h - 5, w - 56, 3, 1, border, border, 0);
-    drawTacticalCorners(x - 4, y - 4, w + 8, h + 8, 14, border, 2);
+    // Brilho atmosférico suave atrás do título (sem retângulo duro!)
+    int glowW = std::min(w, 920);
+    for (int i = 0; i < 3; i++) {
+        int gw = glowW - i * 160;
+        int gh = h - i * 10;
+        if (gw <= 0 || gh <= 0) continue;
+        Color gc = accent; gc.a = Uint8(18 + i * 12);
+        roundedRect(cx - gw / 2, y + (h - gh) / 2, gw, gh, gh / 2, gc, {0, 0, 0, 0}, 0);
+    }
+    // Linha luminosa fina e elegante centralizada abaixo
+    int lineW = std::min(w - 140, 560);
+    Color lc = accent; lc.a = 185;
+    setColor(lc);
+    SDL_Rect hair{cx - lineW / 2, y + h - 2, lineW, 2};
+    SDL_RenderFillRect(g_ren, &hair);
+
     if (sub.empty()) {
-        drawText(g_fontDisplay, title, 34, C_TEXT, cx, y + h / 2, 1);
+        drawText(g_fontDisp800, title, 44, C_TEXT, cx, y + h / 2 - 2, 1);
     } else {
-        drawText(g_fontDisplay, title, 32, C_TEXT, cx, y + h / 2 - 12, 1);
-        drawText(g_fontBodyBold, sub, 16, C_TEXT2, cx, y + h / 2 + 18, 1);
+        drawText(g_fontDisp800, title, 42, C_TEXT, cx, y + h / 2 - 12, 1);
+        drawText(g_fontUi700, sub, 18, C_TEXT2, cx, y + h / 2 + 20, 1);
     }
 }
 
