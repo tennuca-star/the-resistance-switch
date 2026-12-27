@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <title>08 - Fim de Jogo</title>
+  <defs>
+    <style>
+      .disp { font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif; font-weight: 700; }
+      .ui { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-weight: 700; }
+      .body { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-weight: 400; }
+    </style>
+  </defs>
+  <g id="Plano_de_Fundo">
+    <rect x="0" y="0" width="1280" height="720" fill="#0B1626"/>
+    <rect x="24" y="24" width="1232" height="672" rx="16" fill="none" stroke="#1E3A5F" stroke-width="2" stroke-dasharray="10 8"/>
+    <text x="640" y="650" text-anchor="middle" fill="#334155" font-size="13" class="ui">SALA DE COMANDO 3D (bg_warroom.png)</text>
+  </g>
+  <g id="HUD_Barra_Superior">
+    <rect x="0" y="0" width="1280" height="114" fill="#0E131B"/>
+    <rect x="0" y="0" width="340" height="108" fill="#0E3456"/>
+    <rect x="0" y="108" width="340" height="3" fill="#1D9BF0"/>
+    <rect x="36" y="22" width="64" height="64" rx="12" fill="#1D9BF0" fill-opacity="0.2" stroke="#1D9BF0" stroke-width="2"/>
+    <text x="68" y="60" text-anchor="middle" fill="#7DD3FC" font-size="12" class="ui">BRASÃO</text>
+    <text x="114" y="42" fill="#7DD3FC" font-size="17" class="ui">RESISTÊNCIA</text>
+    <text x="114" y="84" fill="#F8FAFC" font-size="36" class="disp">3 / 3</text>
+
+    <rect x="940" y="0" width="340" height="108" fill="#4E1016"/>
+    <rect x="940" y="108" width="340" height="3" fill="#DC2626"/>
+    <text x="1250" y="22" text-anchor="end" fill="#CBD5E1" font-size="14" class="ui">20:30</text>
+    <text x="1168" y="42" text-anchor="end" fill="#FCA5A5" font-size="17" class="ui">ESPIÕES</text>
+    <text x="1168" y="84" text-anchor="end" fill="#F8FAFC" font-size="36" class="disp">2 / 3</text>
+    <rect x="1180" y="24" width="64" height="64" rx="12" fill="#DC2626" fill-opacity="0.2" stroke="#DC2626" stroke-width="2"/>
+    <text x="1212" y="60" text-anchor="middle" fill="#FCA5A5" font-size="12" class="ui">BRASÃO</text>
+
+
+    <rect x="350" y="6" width="580" height="104" rx="12" fill="#161D28" stroke="#334155" stroke-width="2"/>
+    <line x1="432" y1="44" x2="848" y2="44" stroke="#334155" stroke-width="4"/>
+    <circle cx="432" cy="44" r="23" fill="#475569"/>
+    <circle cx="432" cy="44" r="19" fill="#1D9BF0"/>
+    <text x="432" y="50" text-anchor="middle" fill="#0F141B" font-size="17" class="disp">OK</text>
+    <circle cx="536" cy="44" r="23" fill="#475569"/>
+    <circle cx="536" cy="44" r="19" fill="#1D9BF0"/>
+    <text x="536" y="50" text-anchor="middle" fill="#0F141B" font-size="17" class="disp">OK</text>
+    <circle cx="640" cy="44" r="23" fill="#475569"/>
+    <circle cx="640" cy="44" r="19" fill="#1D9BF0"/>
+    <text x="640" y="50" text-anchor="middle" fill="#0F141B" font-size="17" class="disp">OK</text>
+    <circle cx="744" cy="44" r="23" fill="#475569"/>
+    <circle cx="744" cy="44" r="19" fill="#1D9BF0"/>
+    <text x="744" y="50" text-anchor="middle" fill="#0F141B" font-size="17" class="disp">OK</text>
+    <circle cx="848" cy="44" r="23" fill="#EAB308"/>
+    <circle cx="848" cy="44" r="19" fill="#1E2633"/>
+    <text x="848" y="50" text-anchor="middle" fill="#EAB308" font-size="17" class="disp">M5</text>
+    <text x="530" y="92" text-anchor="end" fill="#94A3B8" font-size="12" class="ui">DEFCON</text>
+    <circle cx="576" cy="88" r="7" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+    <circle cx="608" cy="88" r="7" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+    <circle cx="640" cy="88" r="7" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+    <circle cx="672" cy="88" r="7" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+    <circle cx="704" cy="88" r="7" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+  </g>
+  <g id="Banner_Superior">
+    <rect x="140" y="118" width="1000" height="72" rx="14" fill="#0E2A47" stroke="#1D9BF0" stroke-width="3"/>
+    <text x="640" y="148" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">A RESISTÊNCIA VENCEU!</text>
+    <text x="640" y="172" text-anchor="middle" fill="#CBD5E1" font-size="15" class="ui">O Assassino errou o tiro final!</text>
+  </g>
+  <g id="Trofeu_1">
+    <rect x="64" y="204" width="368" height="110" rx="14" fill="#161E2B" stroke="#EAB308" stroke-width="2"/>
+    <rect x="78" y="218" width="78" height="82" rx="8" fill="#0F172A" stroke="#334155"/>
+    <text x="170" y="236" fill="#EAB308" font-size="13" class="ui">MAIS CONVOCADO</text>
+    <text x="170" y="268" fill="#F8FAFC" font-size="26" class="disp">ALEX</text>
+    <text x="170" y="294" fill="#CBD5E1" font-size="15" class="ui">4 missões</text>
+  </g>
+  <g id="Trofeu_2">
+    <rect x="456" y="204" width="368" height="110" rx="14" fill="#161E2B" stroke="#DC2626" stroke-width="2"/>
+    <rect x="470" y="218" width="78" height="82" rx="8" fill="#0F172A" stroke="#334155"/>
+    <text x="562" y="236" fill="#DC2626" font-size="13" class="ui">MAIS DESCONFIADO</text>
+    <text x="562" y="268" fill="#F8FAFC" font-size="26" class="disp">CAIO</text>
+    <text x="562" y="294" fill="#CBD5E1" font-size="15" class="ui">5 rejeições</text>
+  </g>
+  <g id="Trofeu_3">
+    <rect x="848" y="204" width="368" height="110" rx="14" fill="#161E2B" stroke="#22C55E" stroke-width="2"/>
+    <rect x="862" y="218" width="78" height="82" rx="8" fill="#0F172A" stroke="#334155"/>
+    <text x="954" y="236" fill="#22C55E" font-size="13" class="ui">MAIS CONFIANTE</text>
+    <text x="954" y="268" fill="#F8FAFC" font-size="26" class="disp">DANI</text>
+    <text x="954" y="294" fill="#CBD5E1" font-size="15" class="ui">6 aprovações</text>
+  </g>
+  <g id="Card_Jogador_1">
+
+    <rect x="64" y="342" width="180" height="282" rx="12" fill="#0E2A47" stroke="#1D9BF0" stroke-width="2.5"/>
+    <rect x="70" y="348" width="168" height="216" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+    <text x="154" y="456" text-anchor="middle" fill="#475569" font-size="13" class="ui">RETRATO P1</text>
+    <rect x="74" y="352" width="32" height="40" rx="7" fill="#475569" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="90" y="377" text-anchor="middle" fill="#F8FAFC" font-size="12" class="ui">P1</text>
+
+
+    <rect x="67" y="568" width="174" height="53" rx="8" fill="#0A0E14"/>
+    <text x="154" y="592" text-anchor="middle" fill="#F8FAFC" font-size="22" class="disp">ALEX</text>
+    <text x="154" y="612" text-anchor="middle" fill="#1D9BF0" font-size="12" class="ui">COMANDANTE</text>
+  </g>
+  <g id="Card_Jogador_2">
+
+    <rect x="260" y="342" width="180" height="282" rx="12" fill="#3B1116" stroke="#DC2626" stroke-width="2.5"/>
+    <rect x="266" y="348" width="168" height="216" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+    <text x="350" y="456" text-anchor="middle" fill="#475569" font-size="13" class="ui">RETRATO P2</text>
+    <rect x="270" y="352" width="32" height="40" rx="7" fill="#475569" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="286" y="377" text-anchor="middle" fill="#F8FAFC" font-size="12" class="ui">P2</text>
+
+
+    <rect x="263" y="568" width="174" height="53" rx="8" fill="#0A0E14"/>
+    <text x="350" y="592" text-anchor="middle" fill="#F8FAFC" font-size="22" class="disp">BIA</text>
+    <text x="350" y="612" text-anchor="middle" fill="#DC2626" font-size="12" class="ui">ESPIÃ</text>
+  </g>
+  <g id="Card_Jogador_3">
+
+    <rect x="456" y="342" width="180" height="282" rx="12" fill="#3B1116" stroke="#DC2626" stroke-width="2.5"/>
+    <rect x="462" y="348" width="168" height="216" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+    <text x="546" y="456" text-anchor="middle" fill="#475569" font-size="13" class="ui">RETRATO P3</text>
+    <rect x="466" y="352" width="32" height="40" rx="7" fill="#475569" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="482" y="377" text-anchor="middle" fill="#F8FAFC" font-size="12" class="ui">P3</text>
+
+
+    <rect x="459" y="568" width="174" height="53" rx="8" fill="#0A0E14"/>
+    <text x="546" y="592" text-anchor="middle" fill="#F8FAFC" font-size="22" class="disp">CAIO</text>
+    <text x="546" y="612" text-anchor="middle" fill="#DC2626" font-size="12" class="ui">ASSASSINO</text>
+  </g>
+  <g id="Card_Jogador_4">
+
+    <rect x="652" y="342" width="180" height="282" rx="12" fill="#0E2A47" stroke="#38BDF8" stroke-width="2.5"/>
+    <rect x="658" y="348" width="168" height="216" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+    <text x="742" y="456" text-anchor="middle" fill="#475569" font-size="13" class="ui">RETRATO P4</text>
+    <rect x="662" y="352" width="32" height="40" rx="7" fill="#475569" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="678" y="377" text-anchor="middle" fill="#F8FAFC" font-size="12" class="ui">P4</text>
+
+
+    <rect x="655" y="568" width="174" height="53" rx="8" fill="#0A0E14"/>
+    <text x="742" y="592" text-anchor="middle" fill="#F8FAFC" font-size="22" class="disp">DANI</text>
+    <text x="742" y="612" text-anchor="middle" fill="#38BDF8" font-size="12" class="ui">GUARDA-COSTAS</text>
+  </g>
+  <g id="Card_Jogador_5">
+
+    <rect x="848" y="342" width="180" height="282" rx="12" fill="#0E2A47" stroke="#1D9BF0" stroke-width="2.5"/>
+    <rect x="854" y="348" width="168" height="216" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+    <text x="938" y="456" text-anchor="middle" fill="#475569" font-size="13" class="ui">RETRATO P5</text>
+    <rect x="858" y="352" width="32" height="40" rx="7" fill="#475569" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="874" y="377" text-anchor="middle" fill="#F8FAFC" font-size="12" class="ui">P5</text>
+
+
+    <rect x="851" y="568" width="174" height="53" rx="8" fill="#0A0E14"/>
+    <text x="938" y="592" text-anchor="middle" fill="#F8FAFC" font-size="22" class="disp">EDU</text>
+    <text x="938" y="612" text-anchor="middle" fill="#1D9BF0" font-size="12" class="ui">RESISTÊNCIA</text>
+  </g>
+  <g id="Card_Jogador_6">
+
+    <rect x="1044" y="342" width="180" height="282" rx="12" fill="#0E2A47" stroke="#1D9BF0" stroke-width="2.5"/>
+    <rect x="1050" y="348" width="168" height="216" rx="8" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+    <text x="1134" y="456" text-anchor="middle" fill="#475569" font-size="13" class="ui">RETRATO P6</text>
+    <rect x="1054" y="352" width="32" height="40" rx="7" fill="#475569" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="1070" y="377" text-anchor="middle" fill="#F8FAFC" font-size="12" class="ui">P6</text>
+
+
+    <rect x="1047" y="568" width="174" height="53" rx="8" fill="#0A0E14"/>
+    <text x="1134" y="592" text-anchor="middle" fill="#F8FAFC" font-size="22" class="disp">FABI</text>
+    <text x="1134" y="612" text-anchor="middle" fill="#1D9BF0" font-size="12" class="ui">RESISTÊNCIA</text>
+  </g>
+  <g id="Rodape_Controles">
+    <rect x="0" y="662" width="1280" height="58" fill="#0B1017"/>
+    <line x1="0" y1="662" x2="1280" y2="662" stroke="#334155" stroke-width="2"/>
+    <rect x="56" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="83" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">A</text>
+    <text x="120" y="696" fill="#CBD5E1" font-size="15" class="ui">Revanche</text>
+    <rect x="230" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="257" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">Y</text>
+    <text x="294" y="696" fill="#CBD5E1" font-size="15" class="ui">Dossiê</text>
+    <rect x="386" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="413" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">B</text>
+    <text x="450" y="696" fill="#CBD5E1" font-size="15" class="ui">Voltar ao menu</text>
+  </g>
+</svg>

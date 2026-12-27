@@ -20,6 +20,8 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ## Documentação do Projeto
 
+- **[`docs/GUIA-MESTRE-TELAS-E-POSSIBILIDADES.md`](docs/GUIA-MESTRE-TELAS-E-POSSIBILIDADES.md)** — Enciclopédia completa de TODAS as telas, blocos, overlays, ícones e possibilidades (Modo Clássico e Completo, 5–10 jogadores) + guia para editar no Figma/Canva.
+- **[`docs/figma-templates/`](docs/figma-templates/)** — 9 templates `.svg` (`1280×720`) editáveis em camadas para arrastar direto no **Figma Grátis** ou **Canva**.
 - **[`docs/MAPA-ASSETS-E-POSSIBILIDADES.md`](docs/MAPA-ASSETS-E-POSSIBILIDADES.md)** — Mapa mental de todos os assets, possibilidades de 5 a 10 jogadores, fontes, cores e filtro do que gerar por IA vs. C++.
 - **[`docs/SPEC-DESIGN-v0.8.0.md`](docs/SPEC-DESIGN-v0.8.0.md)** — Especificação completa de UI/UX e arquitetura visual AAA da versão `v0.8.0`.
 - **[`docs/BRIEFING-UI-PARA-IAS.md`](docs/BRIEFING-UI-PARA-IAS.md)** — Briefing de fluxo e telas do jogo para geração de mockups.

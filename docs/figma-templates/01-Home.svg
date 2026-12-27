@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <title>01 - Home</title>
+  <defs>
+    <style>
+      .disp { font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif; font-weight: 700; }
+      .ui { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-weight: 700; }
+      .body { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-weight: 400; }
+    </style>
+  </defs>
+  <g id="Plano_de_Fundo">
+    <rect x="0" y="0" width="1280" height="720" fill="#0F141B"/>
+    <rect x="24" y="24" width="1232" height="672" rx="16" fill="none" stroke="#1B2330" stroke-width="2" stroke-dasharray="10 8"/>
+    <text x="640" y="650" text-anchor="middle" fill="#334155" font-size="13" class="ui">PLANO DE FUNDO (1280x720)</text>
+  </g>
+  <g id="Topo_Home">
+    <rect x="0" y="0" width="1280" height="106" fill="#0E131B"/>
+    <line x1="0" y1="106" x2="1280" y2="106" stroke="#334155" stroke-width="2"/>
+    <text x="64" y="64" fill="#F8FAFC" font-size="38" class="disp">THE RESISTANCE</text>
+    <text x="340" y="62" fill="#EAB308" font-size="16" class="ui">v0.8.0 • SWITCH</text>
+    <text x="1216" y="60" text-anchor="end" fill="#CBD5E1" font-size="18" class="ui">Wi-Fi OK  •  20:30</text>
+  </g>
+  <g id="Home_Card_REGRAS">
+    <rect x="104" y="210" width="324" height="390" rx="16" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <rect x="118" y="224" width="296" height="240" rx="12" fill="#0F172A" stroke="#334155"/>
+    <text x="266" y="350" text-anchor="middle" fill="#64748B" font-size="15" class="ui">ARTE DE CENA (296x240)</text>
+    <text x="266" y="518" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">REGRAS</text>
+    <text x="266" y="552" text-anchor="middle" fill="#94A3B8" font-size="16" class="body">Manual & papéis</text>
+  </g>
+  <g id="Home_Card_NOVA_PARTIDA">
+    <rect x="478" y="194" width="324" height="412" rx="16" fill="#1B2330" stroke="#EAB308" stroke-width="4"/>
+    <rect x="492" y="208" width="296" height="240" rx="12" fill="#0F172A" stroke="#334155"/>
+    <text x="640" y="334" text-anchor="middle" fill="#64748B" font-size="15" class="ui">ARTE DE CENA (296x240)</text>
+    <text x="640" y="502" text-anchor="middle" fill="#EAB308" font-size="30" class="disp">NOVA PARTIDA</text>
+    <text x="640" y="536" text-anchor="middle" fill="#94A3B8" font-size="16" class="body">5 a 10 jogadores</text>
+  </g>
+  <g id="Home_Card_ATUALIZAR">
+    <rect x="852" y="210" width="324" height="390" rx="16" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <rect x="866" y="224" width="296" height="240" rx="12" fill="#0F172A" stroke="#334155"/>
+    <text x="1014" y="350" text-anchor="middle" fill="#64748B" font-size="15" class="ui">ARTE DE CENA (296x240)</text>
+    <text x="1014" y="518" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">ATUALIZAR</text>
+    <text x="1014" y="552" text-anchor="middle" fill="#94A3B8" font-size="16" class="body">Wi-Fi & Versão</text>
+  </g>
+  <g id="Rodape_Controles">
+    <rect x="0" y="662" width="1280" height="58" fill="#0B1017"/>
+    <line x1="0" y1="662" x2="1280" y2="662" stroke="#334155" stroke-width="2"/>
+    <rect x="56" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="83" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">D-Pad</text>
+    <text x="120" y="696" fill="#CBD5E1" font-size="15" class="ui">Escolher</text>
+    <rect x="230" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="257" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">A</text>
+    <text x="294" y="696" fill="#CBD5E1" font-size="15" class="ui">Abrir</text>
+    <rect x="377" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="404" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">X</text>
+    <text x="441" y="696" fill="#CBD5E1" font-size="15" class="ui">Tutorial 30s</text>
+    <rect x="587" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="614" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">-</text>
+    <text x="651" y="696" fill="#CBD5E1" font-size="15" class="ui">Controles</text>
+  </g>
+</svg>

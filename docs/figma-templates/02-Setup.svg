@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <title>02 - Setup</title>
+  <defs>
+    <style>
+      .disp { font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif; font-weight: 700; }
+      .ui { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-weight: 700; }
+      .body { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-weight: 400; }
+    </style>
+  </defs>
+  <g id="Plano_de_Fundo">
+    <rect x="0" y="0" width="1280" height="720" fill="#0F141B"/>
+    <rect x="24" y="24" width="1232" height="672" rx="16" fill="none" stroke="#1B2330" stroke-width="2" stroke-dasharray="10 8"/>
+    <text x="640" y="650" text-anchor="middle" fill="#334155" font-size="13" class="ui">PLANO DE FUNDO (1280x720)</text>
+  </g>
+  <g id="Topo_Setup">
+    <rect x="0" y="0" width="1280" height="96" fill="#0E131B"/>
+    <text x="64" y="58" fill="#F8FAFC" font-size="34" class="disp">CONFIGURAR PARTIDA</text>
+    <rect x="860" y="26" width="170" height="44" rx="10" fill="#1D9BF0"/>
+    <text x="945" y="54" text-anchor="middle" fill="#F8FAFC" font-size="16" class="ui">1. REGRAS</text>
+    <rect x="1044" y="26" width="170" height="44" rx="10" fill="#1B2330" stroke="#475569"/>
+    <text x="1129" y="54" text-anchor="middle" fill="#CBD5E1" font-size="16" class="ui">2. JOGADORES</text>
+  </g>
+  <g id="Coluna_Esquerda_Setup">
+    <rect x="56" y="118" width="590" height="524" rx="16" fill="#131924" stroke="#334155" stroke-width="2"/>
+    <text x="80" y="160" fill="#EAB308" font-size="22" class="disp">NÚMERO DE JOGADORES</text>
+    <rect x="80" y="204" width="80" height="72" rx="12" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <text x="120" y="250" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">5</text>
+    <rect x="172" y="204" width="80" height="72" rx="12" fill="#1D9BF0" stroke="#EAB308" stroke-width="3"/>
+    <text x="212" y="250" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">6</text>
+    <rect x="264" y="204" width="80" height="72" rx="12" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <text x="304" y="250" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">7</text>
+    <rect x="356" y="204" width="80" height="72" rx="12" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <text x="396" y="250" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">8</text>
+    <rect x="448" y="204" width="80" height="72" rx="12" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <text x="488" y="250" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">9</text>
+    <rect x="540" y="204" width="80" height="72" rx="12" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <text x="580" y="250" text-anchor="middle" fill="#F8FAFC" font-size="30" class="disp">10</text>
+    <rect x="80" y="294" width="542" height="52" rx="10" fill="#0E131B" stroke="#334155"/>
+    <text x="351" y="326" text-anchor="middle" fill="#CBD5E1" font-size="17" class="ui">4 RESISTÊNCIA  •  2 ESPIÕES  •  MISSÕES: 2-3-4-3-4</text>
+    <text x="80" y="384" fill="#EAB308" font-size="22" class="disp">MODO DE JOGO</text>
+    <rect x="80" y="400" width="262" height="106" rx="12" fill="#1B2330" stroke="#475569" stroke-width="2"/>
+    <text x="211" y="446" text-anchor="middle" fill="#F8FAFC" font-size="24" class="disp">CLÁSSICO</text>
+    <text x="211" y="476" text-anchor="middle" fill="#94A3B8" font-size="14" class="body">Blefe puro</text>
+    <rect x="360" y="400" width="262" height="106" rx="12" fill="#0E3456" stroke="#1D9BF0" stroke-width="3"/>
+    <text x="491" y="446" text-anchor="middle" fill="#F8FAFC" font-size="24" class="disp">COMPLETO</text>
+    <text x="491" y="476" text-anchor="middle" fill="#7DD3FC" font-size="14" class="body">Papéis especiais</text>
+    <rect x="80" y="528" width="542" height="90" rx="12" fill="#0E131B" stroke="#334155"/>
+    <text x="104" y="564" fill="#CBD5E1" font-size="16" class="ui">Votação: Na Mesa (1 Controle)   •   Debate: 2 min</text>
+    <text x="104" y="596" fill="#94A3B8" font-size="15" class="body">Fase da Noite: Desligada   •   Mediador: Ligado</text>
+  </g>
+  <g id="Coluna_Direita_Papeis">
+    <rect x="664" y="118" width="560" height="524" rx="16" fill="#131924" stroke="#334155" stroke-width="2"/>
+    <text x="684" y="160" fill="#EAB308" font-size="22" class="disp">PAPÉIS ESPECIAIS</text>
+    <rect x="684" y="204" width="516" height="58" rx="10" fill="#1B2330" stroke="#334155" stroke-width="1.5"/>
+    <text x="706" y="240" fill="#F8FAFC" font-size="20" class="disp">COMANDANTE</text>
+    <rect x="1050" y="216" width="134" height="34" rx="17" fill="#14532D" stroke="#22C55E" stroke-width="2"/>
+    <text x="1117" y="238" text-anchor="middle" fill="#DCFCE7" font-size="13" class="ui">LIGADO</text>
+    <rect x="684" y="272" width="516" height="58" rx="10" fill="#1B2330" stroke="#334155" stroke-width="1.5"/>
+    <text x="706" y="308" fill="#F8FAFC" font-size="20" class="disp">GUARDA-COSTAS</text>
+    <rect x="1050" y="284" width="134" height="34" rx="17" fill="#14532D" stroke="#22C55E" stroke-width="2"/>
+    <text x="1117" y="306" text-anchor="middle" fill="#DCFCE7" font-size="13" class="ui">LIGADO</text>
+    <rect x="684" y="340" width="516" height="58" rx="10" fill="#1B2330" stroke="#334155" stroke-width="1.5"/>
+    <text x="706" y="376" fill="#F8FAFC" font-size="20" class="disp">ASSASSINO</text>
+    <rect x="1050" y="352" width="134" height="34" rx="17" fill="#14532D" stroke="#22C55E" stroke-width="2"/>
+    <text x="1117" y="374" text-anchor="middle" fill="#DCFCE7" font-size="13" class="ui">LIGADO</text>
+    <rect x="684" y="408" width="516" height="58" rx="10" fill="#1B2330" stroke="#334155" stroke-width="1.5"/>
+    <text x="706" y="444" fill="#F8FAFC" font-size="20" class="disp">FALSO COMANDANTE</text>
+    <rect x="1050" y="420" width="134" height="34" rx="17" fill="#1E2530" stroke="#475569" stroke-width="2"/>
+    <text x="1117" y="442" text-anchor="middle" fill="#94A3B8" font-size="13" class="ui">DESLIG.</text>
+    <rect x="684" y="476" width="516" height="58" rx="10" fill="#1B2330" stroke="#334155" stroke-width="1.5"/>
+    <text x="706" y="512" fill="#F8FAFC" font-size="20" class="disp">INFILTRADO</text>
+    <rect x="1050" y="488" width="134" height="34" rx="17" fill="#1E2530" stroke="#475569" stroke-width="2"/>
+    <text x="1117" y="510" text-anchor="middle" fill="#94A3B8" font-size="13" class="ui">DESLIG.</text>
+    <rect x="684" y="544" width="516" height="58" rx="10" fill="#1B2330" stroke="#334155" stroke-width="1.5"/>
+    <text x="706" y="580" fill="#F8FAFC" font-size="20" class="disp">ESPIÃO CEGO</text>
+    <rect x="1050" y="556" width="134" height="34" rx="17" fill="#1E2530" stroke="#475569" stroke-width="2"/>
+    <text x="1117" y="578" text-anchor="middle" fill="#94A3B8" font-size="13" class="ui">DESLIG.</text>
+  </g>
+  <g id="Rodape_Controles">
+    <rect x="0" y="662" width="1280" height="58" fill="#0B1017"/>
+    <line x1="0" y1="662" x2="1280" y2="662" stroke="#334155" stroke-width="2"/>
+    <rect x="56" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="83" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">D-Pad</text>
+    <text x="120" y="696" fill="#CBD5E1" font-size="15" class="ui">Navegar</text>
+    <rect x="221" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="248" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">A</text>
+    <text x="285" y="696" fill="#CBD5E1" font-size="15" class="ui">Alternar</text>
+    <rect x="395" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="422" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">L/R</text>
+    <text x="459" y="696" fill="#CBD5E1" font-size="15" class="ui">Jogadores</text>
+    <rect x="578" y="676" width="54" height="30" rx="8" fill="#1E293B" stroke="#64748B" stroke-width="1.5"/>
+    <text x="605" y="696" text-anchor="middle" fill="#F8FAFC" font-size="14" class="ui">+</text>
+    <text x="642" y="696" fill="#CBD5E1" font-size="15" class="ui">Iniciar Partida</text>
+  </g>
+</svg>
