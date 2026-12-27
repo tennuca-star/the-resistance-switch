@@ -13,18 +13,18 @@ static int g_checks = 0, g_failures = 0;
   std::printf("FALHA %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
 
 int main() {
-    // Manifest REAL publicado da v0.3.4 (staging, 2026-12-26).
+    // Manifest do repositorio unificado publico (v0.9.5).
     const std::string real =
-        "{\"buildDate\": \"2026-12-26\", \"changelog\": \"Nativo v0.3.4\", "
+        "{\"buildDate\": \"2026-12-27\", \"changelog\": \"Nativo v0.9.5\", "
         "\"sha256\": \"4b2d846ad9400591b4fff21beef44ca423a375372dc14bcac28e16e4d87127b6\", "
         "\"sizeBytes\": 9642706, "
-        "\"url\": \"https://github.com/tennuca-star/the-resistance-switch-downloads/releases/download/nativo-v0.3.4/the-resistance-nativo.nro\", "
-        "\"version\": \"0.3.4\"}";
+        "\"url\": \"https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.5/the-resistance-nativo.nro\", "
+        "\"version\": \"0.9.5\"}";
     std::string v = jsonString(real, "version");
     std::string url = jsonString(real, "url");
     std::string sha = jsonString(real, "sha256");
     long long size = jsonNumber(real, "sizeBytes");
-    CHECK(v == "0.3.4");
+    CHECK(v == "0.9.5");
     CHECK(size == 9642706);
     CHECK(sha.size() == 64);
     CHECK(urlAllowed(url));                       // o bug: era false
@@ -32,10 +32,11 @@ int main() {
 
     // URLs invalidas devem rejeitar, com campo=url no motivo.
     const char* bad[] = {
-        "https://github.com/outro/the-resistance-switch-downloads/releases/download/nativo-v0.3.4/the-resistance-nativo.nro",
-        "http://github.com/tennuca-star/the-resistance-switch-downloads/releases/download/nativo-v0.3.4/the-resistance-nativo.nro",
-        "https://github.com/tennuca-star/the-resistance-switch-downloads/releases/download/nativo-v0.3.4/outro.nro",
-        "https://github.com/tennuca-star/the-resistance-switch-downloads/releases/download/../the-resistance-nativo.nro",
+        "https://github.com/outro/the-resistance-switch/releases/download/nativo-v0.9.5/the-resistance-nativo.nro",
+        "http://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.5/the-resistance-nativo.nro",
+        "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.5/outro.nro",
+        "https://github.com/tennuca-star/the-resistance-switch/releases/download/../the-resistance-nativo.nro",
+        "https://github.com/tennuca-star/the-resistance-switch-downloads/releases/download/nativo-v0.9.4/the-resistance-nativo.nro",
         "https://evil.example/the-resistance-nativo.nro",
         "",
     };

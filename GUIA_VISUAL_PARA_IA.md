@@ -1,6 +1,7 @@
 # Guia Visual e Arquitetura para IAs — The Resistance (Nintendo Switch OLED)
 
-> **Versão atual publicada:** `v0.9.4` (C++ nativo · `libnx` + `SDL2` · `1280×720` portátil OLED / `1920×1080` Dock Full HD)
+> **Versão atual publicada:** `v0.9.5` (C++ nativo · `libnx` + `SDL2` · `1280×720` portátil OLED / `1920×1080` Dock Full HD)
+> **Repositório único público:** `tennuca-star/the-resistance-switch` (código-fonte, docs, previews, `manifest-nativo.json` e Releases `nativo-vX.Y.Z` no mesmo lugar).
 > **Objetivo deste arquivo:** permitir que qualquer IA (Gemini, Claude, ChatGPT, etc.) entenda **100% do visual atual, das regras e da estrutura do código** para analisar telas, sugerir melhorias de UI/UX e manter consistência total com o jogo que roda no Nintendo Switch.
 
 ---

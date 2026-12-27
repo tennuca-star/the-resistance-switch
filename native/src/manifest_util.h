@@ -42,7 +42,7 @@ inline long long jsonNumber(const std::string& body, const char* key) {
 
 inline bool urlAllowed(const std::string& url) {
     static const char* kPrefix =
-        "https://github.com/tennuca-star/the-resistance-switch-downloads/releases/download/";
+        "https://github.com/tennuca-star/the-resistance-switch/releases/download/";
     static const char* kSuffix = "/the-resistance-nativo.nro";
     const size_t suffixLen = strlen(kSuffix); // 26, nunca numero magico
     return url.rfind(kPrefix, 0) == 0 &&

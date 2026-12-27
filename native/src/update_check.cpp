@@ -21,9 +21,9 @@
 #include "dns_util.h"
 #include "manifest_util.h"
 
-static const char* kLocalVersion = "0.9.1";
+static const char* kLocalVersion = "0.9.5";
 static const char* kManifestUrl =
-    "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch-downloads/main/manifest-nativo.json";
+    "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch/main/manifest-nativo.json";
 static const char* kDir = "sdmc:/switch/the-resistance";
 static const char* kPartPath = "sdmc:/switch/the-resistance/update.part";
 static const char* kBackupPath = "sdmc:/switch/the-resistance/backup-nativo.bak";
@@ -422,7 +422,7 @@ static void __attribute__((unused)) dnsProbe(const char* host, Diag& diag) {
 }
 static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.8.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.9.5");
     curl_easy_setopt(curl, CURLOPT_CAINFO, "romfs:/cacert.pem");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
@@ -634,7 +634,7 @@ static bool lanUrlAllowed(const std::string& url) {
 }
 static void curlCommonLan(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.8.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/0.9.5");
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTP);
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTP);
@@ -714,7 +714,7 @@ static std::string lanDiscover(Diag& diag, bool verbose = true) {
         diag += "rede: descoberta LAN SO_BROADCAST rc=" + std::to_string(soRc) +
                 " errno=" + std::to_string(soErr) + " bind rc=" + std::to_string(bindRc) +
                 " errno=" + std::to_string(bindErr) + "\n";
-    const char* msg = "RESISTANCE-DISCOVER 1 v0.8.0";
+    const char* msg = "RESISTANCE-DISCOVER 1 v0.9.5";
     std::vector<std::string> targets = {"255.255.255.255"};
     if (!g_broadcast.empty() && g_broadcast != "255.255.255.255" && g_broadcast != "0.0.0.0")
         targets.push_back(g_broadcast);
@@ -836,9 +836,9 @@ static bool fetchManifestGitHub(UpdateResult& r, Diag& diag) {
     // tentativa 2 usa raw.githubusercontent.com direto, tentativa 3 usa
     // github.com/raw com resolucao UDP/DoH se o DNS do sistema falhar.
     const char* urls[3] = {
-        "https://api.github.com/repos/tennuca-star/the-resistance-switch-downloads/contents/manifest-nativo.json",
+        "https://api.github.com/repos/tennuca-star/the-resistance-switch/contents/manifest-nativo.json",
         kManifestUrl,
-        "https://github.com/tennuca-star/the-resistance-switch-downloads/raw/main/manifest-nativo.json",
+        "https://github.com/tennuca-star/the-resistance-switch/raw/main/manifest-nativo.json",
     };
     for (int attempt = 1; attempt <= 3; attempt++) {
         curl_slist* resolve = nullptr;

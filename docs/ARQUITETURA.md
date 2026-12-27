@@ -4,14 +4,13 @@ Este documento mapeia toda a arquitetura da versão nativa em **C++ (`libnx` + `
 
 ---
 
-## 1. Visão Geral dos Repositórios
+## 1. Visão Geral do Repositório
 
 | Repositório | Visibilidade | Função |
 | :--- | :--- | :--- |
-| `tennuca-star/the-resistance-switch` | **Privado** | Código-fonte C++, testes, scripts de sprites/ícones e documentações `.md`. |
-| `tennuca-star/the-resistance-switch-downloads` | **Público** | Apenas Releases com o binário `the-resistance-nativo.nro` e `manifest-nativo.json`. **Nunca** colocar código-fonte, IPs locais ou nomes da família aqui. |
+| `tennuca-star/the-resistance-switch` | **Público** | Repositório único: código-fonte C++, testes, scripts, documentações `.md`, previews reais (`preview_real/`), `manifest-nativo.json`, GitHub Actions e Releases `nativo-vX.Y.Z` com `the-resistance-nativo.nro`. |
 
-> **Regra de ouro:** O arquivo `manifest.json` legado (`v1.1.8` nx.js) no repositório público fica congelado e intocado. O canal nativo usa exclusivamente `manifest-nativo.json` e Releases com tag `nativo-vX.Y.Z` **sem** marcar como `Latest`.
+> **Nota:** A partir da `v0.9.5`, tudo foi unificado em `tennuca-star/the-resistance-switch`. O antigo `the-resistance-switch-downloads` serve apenas como ponte única de migração Wi-Fi para quem ainda estava na `v0.9.1`/`v0.9.4`. O canal nativo usa `manifest-nativo.json` na `main` e Releases com tag `nativo-vX.Y.Z` marcadas como `Latest`.
 
 ---
 
@@ -99,12 +98,12 @@ docker run --rm -v "$PWD/native:/work" -w /work devkitpro/devkita64:latest bash 
 ```
 
 ### 5.4. Publicação Automática no GitHub
-O repositório público `tennuca-star/the-resistance-switch-downloads` contém `.github/workflows/publish-nativo.yml`. Basta enviar um commit órfão para a branch `release-staging` com:
+O repositório único público `tennuca-star/the-resistance-switch` contém `.github/workflows/publish-nativo.yml`. Basta enviar um commit órfão para a branch `release-staging` com:
 - `.github/workflows/publish-nativo.yml`
 - `the-resistance-nativo.nro`
 - `manifest-nativo.json` (com `version`, `url`, `sizeBytes`, `sha256`, `changelog`, `buildDate`)
 
-O GitHub Actions valida o cabeçalho `NRO0`, cria a Release `nativo-vX.Y.Z` (sem `Latest`), anexa o `.nro` e atualiza `manifest-nativo.json` na `main` em ~11 segundos.
+O GitHub Actions valida o cabeçalho `NRO0`, tamanho, SHA-256 e prefixo da URL, cria a Release `nativo-vX.Y.Z` marcada como `Latest`, anexa o `.nro` e atualiza `manifest-nativo.json` na `main` em ~11 segundos.
 
 ---
 

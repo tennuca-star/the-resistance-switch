@@ -35,7 +35,7 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "ui_convoke.h"
 #include "vibration.h"
 
-static const char* kVersion = "0.9.4";
+static const char* kVersion = "0.9.5";
 static SoundEngine g_sfx;
 static Vibration g_vib;
 
