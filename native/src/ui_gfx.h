@@ -188,19 +188,25 @@ static inline int textWidth(Font& font, const std::string& text, int px) {
     return width + 4;
 }
 
+static float g_fontScale = 1.0f; // 1.5f na Dock (1080p nativo na TV), 1.0f no Portátil (720p OLED)
+
+static inline void clearTextCache() {
+    for (auto& kv : g_textCache) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
+    g_textCache.clear();
+}
+
 static inline TextTex renderText(Font& font, const std::string& text, int px, Color col) {
     if (!font.ok || !g_ren || text.empty()) return {nullptr, 0, 0};
+    float fs = std::max(1.0f, std::min(2.0f, g_fontScale));
+    int rpx = std::max(8, int(round(px * fs)));
     char fbuf[32]; snprintf(fbuf, sizeof(fbuf), "%p", (const void*)&font);
-    std::string key = std::to_string(px) + "|" + std::string(fbuf)
+    std::string key = std::to_string(rpx) + "|" + std::string(fbuf)
         + "|" + std::to_string((col.r << 16) | (col.g << 8) | col.b) + "|" + text;
     auto it = g_textCache.find(key);
     if (it != g_textCache.end()) return it->second;
-    if (g_textCache.size() > 750) {
-        for (auto& kv : g_textCache) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
-        g_textCache.clear();
-    }
+    if (g_textCache.size() > 750) clearTextCache();
     auto cps = utf8Decode(text);
-    float scale = stbtt_ScaleForPixelHeight(&font.info, float(px));
+    float scale = stbtt_ScaleForPixelHeight(&font.info, float(rpx));
     int ascent = 0, descent = 0, lineGap = 0;
     stbtt_GetFontVMetrics(&font.info, &ascent, &descent, &lineGap);
     int baseline = int(ascent * scale);
@@ -245,7 +251,7 @@ static inline TextTex renderText(Font& font, const std::string& text, int px, Co
     SDL_Texture* tex = surf ? SDL_CreateTextureFromSurface(g_ren, surf) : nullptr;
     if (surf) SDL_FreeSurface(surf);
     if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-    TextTex tt{tex, width, height};
+    TextTex tt{tex, int(round(width / fs)), int(round(height / fs))};
     g_textCache[key] = tt;
     return tt;
 }

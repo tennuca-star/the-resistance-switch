@@ -32,7 +32,7 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "ui_home.h"
 #include "vibration.h"
 
-static const char* kVersion = "0.9.0";
+static const char* kVersion = "0.9.1";
 static SoundEngine g_sfx;
 static Vibration g_vib;
 
@@ -2246,17 +2246,24 @@ int main(int argc, char* argv[]) {
     g_sfx.init();
     g_sfx.setVolumeLevel(g_volumeLevel);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
-    SDL_Window* win = SDL_CreateWindow("The Resistance", 0, 0, W, H, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
+    AppletOperationMode opMode = appletGetOperationMode();
+    bool isDocked = (opMode == AppletOperationMode_Console);
+    int winW = isDocked ? 1920 : W;
+    int winH = isDocked ? 1080 : H;
+    g_fontScale = isDocked ? 1.5f : 1.0f;
+    SDL_Window* win = SDL_CreateWindow("The Resistance", 0, 0, winW, winH, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     if (!win) return 1;
     g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!g_ren) g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!g_ren) g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
     if (!g_ren) { logLine(std::string("renderer FALHOU: ") + SDL_GetError()); return 1; }
+    SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
     SDL_RenderSetLogicalSize(g_ren, W, H);
     SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_BLEND);
     drawBackdrop(); SDL_RenderPresent(g_ren);
     loadAllFonts();
-    snprintf(buf, sizeof(buf), "fontes saira800=%d barlow700=%d barlow500=%d",
+    snprintf(buf, sizeof(buf), "modo=%s (%dx%d) fontes saira800=%d barlow700=%d barlow500=%d",
+             isDocked ? "DOCK" : "PORTATIL", winW, winH,
              int(g_fontDisp800.ok), int(g_fontUi700.ok), int(g_fontUi500.ok));
     logLine(buf);
     { FILE* sf = fopen(kSavePath, "rb"); if (sf) { g_hasSave = true; fclose(sf); } }
@@ -2275,10 +2282,28 @@ int main(int argc, char* argv[]) {
     double lastHeartbeat = 0, fpsWindowStart = elapsedSec(); long fpsWindowFrames = 0; double fps = 0;
 
     while (appletMainLoop() && running) {
+        // Troca dinâmica instantânea entre Dock (1920x1080 Full HD) e Portátil OLED (1280x720)
+        AppletOperationMode curOp = appletGetOperationMode();
+        if (curOp != opMode) {
+            opMode = curOp;
+            isDocked = (opMode == AppletOperationMode_Console);
+            winW = isDocked ? 1920 : W;
+            winH = isDocked ? 1080 : H;
+            g_fontScale = isDocked ? 1.5f : 1.0f;
+            SDL_SetWindowSize(win, winW, winH);
+            SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
+            SDL_RenderSetLogicalSize(g_ren, W, H);
+            clearTextCache();
+            snprintf(buf, sizeof(buf), "troca modo=%s (%dx%d)", isDocked ? "DOCK" : "PORTATIL", winW, winH);
+            logLine(buf);
+        }
         u64 touchDown = 0;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
+            else if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+                SDL_RenderSetLogicalSize(g_ren, W, H);
+            }
             else if (ev.type == SDL_FINGERDOWN) {
                 int tx = int(ev.tfinger.x * W);
                 int ty = int(ev.tfinger.y * H);
