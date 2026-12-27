@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Resistance Switch — Preview Atual (v0.8.0) para Redesenho</title>
+<!--
+================================================================================
+GUIA PARA OUTRA IA REDESENHAR ESTE HTML E CONVERTER DE VOLTA PARA C++ (SDL2):
+1. Mantenha o palco fixo em 1280x720 px (#stage) — é a resolução nativa do Switch.
+2. Mantenha todas as 9 telas (screen-home, screen-setup, screen-convoke,
+   screen-vote, screen-mission, screen-role, screen-sniper, screen-gameover,
+   screen-pause) para que o código C++ possa portar 100% do jogo.
+3. Legibilidade de TV a 3m+: fontes >= 16px para corpo, >= 22px para nomes,
+   >= 30px para banners. Use Google Fonts gratuitas com acentos PT-BR.
+4. Compatibilidade SDL2 (para 99% de fidelidade no Switch):
+   - Pode usar cores sólidas, transparência rgba(), bordas arredondadas,
+     cantoneiras, gradientes lineares simples, elevação de cards (translateY),
+     ícones em SVG limpo (serão exportados como PNG HD no RomFS) e sombras suaves.
+   - Evite depender de backdrop-filter: blur() pesado (no Switch usamos vidro
+     escuro translúcido ou fundo pré-desfocado).
+5. Regra crítica de gameplay (Execução Secreta):
+   - As cartas SUCESSO (A) e SABOTAR (B) aparecem sempre iguais para todos.
+   - Se um jogador da Resistência apertar (B), grava SUCESSO silenciosamente.
+================================================================================
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0F141B;
+    --panel: #161E2B;
+    --card: #1B2330;
+    --card-focus: #232E40;
+    --border: #334155;
+    --res: #1D9BF0;
+    --res-deep: #0E2A47;
+    --spy: #DC2626;
+    --spy-deep: #3B1116;
+    --focus: #EAB308;
+    --green: #22C55E;
+    --text: #F8FAFC;
+    --text2: #CBD5E1;
+    --muted: #64748B;
+    --font-display: 'Barlow Condensed', sans-serif;
+    --font-ui: 'Inter', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #070A0F;
+    color: var(--text);
+    font-family: var(--font-ui);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    gap: 10px;
+  }
+  /* Barra de navegação do preview (fora do Switch) */
+  #preview-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    max-width: 1280px;
+  }
+  #preview-nav button {
+    background: #161E2B;
+    color: #CBD5E1;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  #preview-nav button:hover { border-color: var(--res); color: #fff; }
+  #preview-nav button.active { background: var(--res); color: #070A0F; border-color: #7DD3FC; }
+
+  /* Palco exato 1280x720 do Nintendo Switch (responsivo na visualização) */
+  #stage-wrap {
+    width: 100%;
+    max-width: 1280px;
+    aspect-ratio: 16 / 9;
+    position: relative;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 2px solid #1E293B;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.75);
+  }
+  #stage {
+    width: 1280px;
+    height: 720px;
+    transform-origin: top left;
+    position: relative;
+    background: radial-gradient(circle at 50% 45%, #1A2433 0%, #0F141B 68%, #090D12 100%);
+    overflow: hidden;
+    user-select: none;
+  }
+  .screen { display: none; width: 1280px; height: 720px; position: absolute; inset: 0; }
+  .screen.active { display: block; }
+
+  /* Grade tática de fundo (simula bg_tactical.png) */
+  .bg-grid {
+    position: absolute; inset: 0; opacity: 0.18; pointer-events: none;
+    background-image:
+      linear-gradient(to right, #334155 1px, transparent 1px),
+      linear-gradient(to bottom, #334155 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .bg-warroom { background: radial-gradient(circle at 50% 35%, #132C4A 0%, #0A1524 72%, #060B13 100%); }
+  .bg-redalert { background: radial-gradient(circle at 50% 35%, #4A1017 0%, #20080C 72%, #100406 100%); }
+
+  /* HUD Superior (y=0..114) */
+  .hud-top {
+    position: absolute; top: 0; left: 0; width: 1280px; height: 114px;
+    background: rgba(14, 19, 27, 0.94);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .hud-wing-blue {
+    width: 340px; height: 108px; background: rgba(14, 52, 86, 0.72);
+    border-bottom: 3px solid var(--res); padding: 18px 28px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  .hud-wing-red {
+    width: 340px; height: 108px; background: rgba(78, 16, 22, 0.72);
+    border-bottom: 3px solid var(--spy); padding: 18px 28px;
+    display: flex; align-items: center; justify-content: flex-end; gap: 16px; position: relative;
+  }
+  .hud-emblem {
+    width: 60px; height: 60px; border-radius: 14px; display: grid; place-items: center;
+    font-family: var(--font-display); font-size: 26px; font-weight: 800;
+  }
+  .hud-emblem.blue { background: rgba(29,155,240,0.2); border: 2px solid var(--res); color: #7DD3FC; }
+  .hud-emblem.red { background: rgba(220,38,38,0.2); border: 2px solid var(--spy); color: #FCA5A5; }
+  .hud-label { font-size: 15px; font-weight: 800; letter-spacing: 0.08em; }
+  .hud-score { font-family: var(--font-display); font-size: 40px; font-weight: 800; line-height: 1; }
+  .hud-center {
+    width: 580px; height: 102px; background: #161D28; border: 2px solid var(--border);
+    border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  }
+  .medals { display: flex; align-items: center; gap: 46px; position: relative; }
+  .medals::before {
+    content: ""; position: absolute; left: 20px; right: 20px; top: 50%; height: 4px;
+    background: var(--border); z-index: 0;
+  }
+  .medal {
+    width: 44px; height: 44px; border-radius: 50%; position: relative; z-index: 1;
+    display: grid; place-items: center; font-family: var(--font-display); font-size: 19px; font-weight: 800;
+    background: #1E2633; border: 3px solid var(--border); color: var(--text2);
+  }
+  .medal.done-blue { background: var(--res); border-color: #BAE6FD; color: #090D12; }
+  .medal.cur { border-color: var(--focus); color: var(--focus); box-shadow: 0 0 14px rgba(234,179,8,0.65); }
+  .defcon { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 800; color: #94A3B8; }
+  .defcon-dot { width: 14px; height: 14px; border-radius: 50%; background: #1E293B; border: 1.5px solid #475569; }
+  .defcon-dot.on { background: var(--spy); border-color: #FCA5A5; }
+  .clock-top { position: absolute; top: 8px; right: 20px; font-size: 14px; font-weight: 700; color: var(--text2); }
+
+  /* Banner de impacto (y=118..180) */
+  .impact-banner {
+    position: absolute; top: 118px; left: 150px; width: 980px; height: 62px;
+    border-radius: 14px; border: 3px solid var(--focus); background: rgba(22, 30, 43, 0.96);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+  }
+  .impact-banner h2 { font-family: var(--font-display); font-size: 32px; letter-spacing: 0.04em; line-height: 1; }
+  .impact-banner p { font-size: 14px; font-weight: 700; color: var(--text2); margin-top: 2px; }
+  .impact-banner.green { background: rgba(11, 45, 27, 0.96); border-color: var(--green); }
+  .impact-banner.red { background: rgba(59, 17, 22, 0.96); border-color: var(--spy); }
+  .impact-banner.blue { background: rgba(14, 42, 71, 0.96); border-color: var(--res); }
+
+  /* Barra de ação simples (Convocação) */
+  .action-ribbon {
+    position: absolute; top: 122px; left: 56px; width: 1168px; height: 44px;
+    background: rgba(22, 30, 43, 0.94); border: 2px solid var(--focus); border-radius: 10px;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 18px;
+  }
+  .action-ribbon .txt { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+  .action-ribbon .pill {
+    background: #0E131B; border: 2px solid var(--focus); color: var(--focus);
+    padding: 4px 14px; border-radius: 8px; font-size: 14px; font-weight: 800;
+  }
+
+  /* Grade de jogadores (Fotos 2, 4, 7) */
+  .player-grid {
+    position: absolute; top: 196px; left: 266px; width: 748px;
+    display: grid; grid-template-columns: repeat(3, 232px); gap: 18px 24px;
+  }
+  .p-card {
+    height: 216px; border-radius: 12px; background: var(--card); border: 2.5px solid var(--border);
+    position: relative; overflow: hidden; box-shadow: 0 8px 20px rgba(0,0,0,0.55);
+  }
+  /* Foco atual v0.8.0 (a barra/borda amarela que o Thiago quer melhorar!) */
+  .p-card.focused-v08 { border: 4px solid var(--focus); box-shadow: 0 0 22px rgba(234,179,8,0.65); transform: translateY(-6px); }
+  .p-card.team-on { border-color: var(--res); transform: translateY(-6px); }
+  .p-card.approved { border-color: var(--green); background: #0B2D1B; }
+  .p-card.rejected { border-color: var(--spy); background: var(--spy-deep); }
+  .p-card.sniper-on { border: 4px solid var(--spy); box-shadow: 0 0 24px rgba(220,38,38,0.75); }
+  .p-portrait {
+    position: absolute; inset: 4px 4px 56px 4px; border-radius: 8px;
+    background: linear-gradient(160deg, #273449 0%, #111827 100%);
+    display: grid; place-items: center; color: #64748B; font-size: 13px; font-weight: 800;
+  }
+  .dogtag {
+    position: absolute; top: 8px; left: 8px; width: 32px; height: 40px; border-radius: 7px;
+    background: #475569; border: 1.5px solid #94A3B8; display: grid; place-items: center;
+    font-size: 12px; font-weight: 800; color: #fff;
+  }
+  .dogtag.gold { background: #85641A; border-color: var(--focus); color: #FEF08A; }
+  .p-badge {
+    position: absolute; top: 8px; right: 8px; padding: 3px 9px; border-radius: 6px;
+    font-size: 11px; font-weight: 800; background: var(--res); color: #090D12;
+  }
+  .p-badge.leader { background: var(--focus); }
+  .p-badge.red { background: var(--spy); color: #fff; }
+  .p-bot {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 54px; background: rgba(10, 14, 20, 0.94);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .p-name { font-family: var(--font-display); font-size: 25px; font-weight: 800; line-height: 1; }
+  .p-stat { font-size: 12px; font-weight: 800; margin-top: 2px; color: var(--text2); }
+
+  /* Rodapé Switch (y=662..720) */
+  .footer {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 58px;
+    background: rgba(11, 16, 23, 0.96); border-top: 2px solid var(--border);
+    display: flex; align-items: center; gap: 26px; padding: 0 48px;
+  }
+  .f-item { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--text2); }
+  .f-btn {
+    padding: 4px 11px; border-radius: 8px; background: #1E293B; border: 1.5px solid #64748B;
+    color: #fff; font-size: 13px; font-weight: 800;
+  }
+  .f-btn.hi { background: var(--focus); color: #090D12; border-color: #FEF08A; }
+
+  /* Home cards */
+  .home-top {
+    position: absolute; top: 0; left: 0; right: 0; height: 104px;
+    background: rgba(14, 19, 27, 0.94); border-bottom: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 56px;
+  }
+  .home-cards {
+    position: absolute; top: 186px; left: 104px; right: 104px;
+    display: flex; justify-content: center; gap: 46px; align-items: center;
+  }
+  .h-card {
+    width: 324px; height: 400px; border-radius: 16px; background: var(--card); border: 2px solid var(--border);
+    padding: 14px; display: flex; flex-direction: column; align-items: center;
+  }
+  .h-card.active {
+    height: 422px; border: 4px solid var(--focus); box-shadow: 0 0 28px rgba(234,179,8,0.45);
+  }
+  .h-art {
+    width: 100%; height: 244px; border-radius: 12px; background: linear-gradient(145deg, #1E293B, #0B111C);
+    border: 1px solid #334155; display: grid; place-items: center; color: #64748B; font-weight: 800; font-size: 14px;
+  }
+  .h-card h3 { font-family: var(--font-display); font-size: 32px; margin-top: 22px; }
+  .h-card p { font-size: 15px; color: var(--text2); margin-top: 4px; }
+
+  /* Setup 2 colunas */
+  .setup-cols {
+    position: absolute; top: 118px; left: 56px; right: 56px; height: 524px;
+    display: grid; grid-template-columns: 590px 1fr; gap: 18px;
+  }
+  .panel-box {
+    background: rgba(19, 25, 36, 0.95); border: 2px solid var(--border); border-radius: 16px; padding: 20px;
+  }
+  .sec-title { font-family: var(--font-display); font-size: 22px; color: var(--focus); margin-bottom: 12px; }
+  .num-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 14px; }
+  .num-btn {
+    height: 68px; border-radius: 12px; background: var(--card); border: 2px solid #475569;
+    font-family: var(--font-display); font-size: 30px; font-weight: 800; display: grid; place-items: center;
+  }
+  .num-btn.sel { background: var(--res); border: 3px solid var(--focus); }
+  .role-row {
+    height: 58px; border-radius: 10px; background: var(--card); border: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; margin-bottom: 10px;
+  }
+  .sw {
+    width: 124px; height: 32px; border-radius: 16px; background: #1E2530; border: 2px solid #475569;
+    display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #94A3B8;
+  }
+  .sw.on { background: #14532D; border-color: var(--green); color: #DCFCE7; }
+
+  /* Execução Secreta */
+  .exec-row {
+    position: absolute; top: 192px; left: 0; right: 0; display: flex; justify-content: center; gap: 24px;
+  }
+  .exec-actions {
+    position: absolute; top: 416px; left: 0; right: 0; display: flex; justify-content: center; gap: 56px;
+  }
+  .act-card {
+    width: 396px; height: 228px; border-radius: 16px; padding: 24px;
+    display: flex; align-items: center; gap: 24px; box-shadow: 0 12px 28px rgba(0,0,0,0.55);
+  }
+  .act-card.suc { background: var(--res-deep); border: 3px solid var(--res); }
+  .act-card.sab { background: var(--spy-deep); border: 3px solid var(--spy); }
+  .sealed-stamp {
+    position: absolute; top: 56px; left: 16px; right: 16px; height: 38px; border-radius: 8px;
+    background: rgba(20, 83, 45, 0.94); border: 2px solid var(--green); color: #DCFCE7;
+    display: grid; place-items: center; font-family: var(--font-display); font-size: 19px; font-weight: 800;
+  }
+
+  /* Pause atual vs novo */
+  .pause-modal {
+    position: absolute; top: 112px; left: 370px; width: 540px; padding: 26px;
+    background: rgba(15, 20, 27, 0.97); border: 3px solid var(--focus); border-radius: 18px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .pause-item {
+    height: 54px; border-radius: 12px; background: var(--card); border: 2px solid var(--border);
+    display: flex; align-items: center; padding: 0 20px; font-family: var(--font-display); font-size: 23px;
+  }
+  .pause-item.sel { border-color: var(--focus); background: var(--card-focus); color: var(--focus); }
+</style>
+</head>
+<body>
+
+<div id="preview-nav">
+  <button class="active" onclick="showScreen('screen-home', this)">1. Home</button>
+  <button onclick="showScreen('screen-setup', this)">2. Setup</button>
+  <button onclick="showScreen('screen-convoke', this)">3. Convocação</button>
+  <button onclick="showScreen('screen-vote', this)">4. Votação Revelada</button>
+  <button onclick="showScreen('screen-mission', this)">5. Execução Secreta</button>
+  <button onclick="showScreen('screen-role', this)">6. Revelação de Papel</button>
+  <button onclick="showScreen('screen-sniper', this)">7. Tiro Final</button>
+  <button onclick="showScreen('screen-gameover', this)">8. Fim de Jogo</button>
+  <button onclick="showScreen('screen-pause', this)">9. Menu de Pausa</button>
+</div>
+
+<div id="stage-wrap">
+  <div id="stage">
+
+    <!-- 1. HOME -->
+    <section id="screen-home" class="screen active">
+      <div class="bg-grid"></div>
+      <div class="home-top">
+        <div>
+          <span style="font-family:var(--font-display);font-size:40px;font-weight:800;letter-spacing:0.05em;">THE RESISTANCE</span>
+          <span style="margin-left:14px;color:var(--focus);font-weight:800;font-size:15px;">v0.8.0 • SWITCH</span>
+        </div>
+        <div style="font-weight:700;color:var(--text2);font-size:17px;">Wi-Fi Conectado &nbsp;•&nbsp; 20:30</div>
+      </div>
+      <div class="home-cards">
+        <div class="h-card">
+          <div class="h-art">ARTE: REGRAS (home_rules.png)</div>
+          <h3>REGRAS</h3>
+          <p>Manual rápido &amp; papéis</p>
+        </div>
+        <div class="h-card active">
+          <div class="h-art">ARTE: NOVA PARTIDA (home_play.png)</div>
+          <h3 style="color:var(--focus);">NOVA PARTIDA</h3>
+          <p>5 a 10 jogadores na TV</p>
+        </div>
+        <div class="h-card">
+          <div class="h-art">ARTE: ATUALIZAR (home_updates.png)</div>
+          <h3>ATUALIZAR</h3>
+          <p>Wi-Fi &amp; Versão atual</p>
+        </div>
+      </div>
+      <div class="footer">
+        <div class="f-item"><span class="f-btn">D-Pad</span> Escolher</div>
+        <div class="f-item"><span class="f-btn hi">A</span> Abrir</div>
+        <div class="f-item"><span class="f-btn">X</span> Tutorial 30s</div>
+        <div class="f-item"><span class="f-btn">-</span> Teste de Controles</div>
+      </div>
+    </section>
+
+    <!-- 2. SETUP -->
+    <section id="screen-setup" class="screen">
+      <div class="bg-grid"></div>
+      <div class="home-top" style="height:94px;">
+        <span style="font-family:var(--font-display);font-size:34px;font-weight:800;">CONFIGURAR PARTIDA</span>
+        <div style="display:flex;gap:12px;">
+          <div style="padding:10px 24px;border-radius:10px;background:var(--res);font-weight:800;font-size:15px;">1. REGRAS</div>
+          <div style="padding:10px 24px;border-radius:10px;background:var(--card);border:1.5px solid var(--border);font-weight:700;font-size:15px;color:var(--text2);">2. JOGADORES</div>
+        </div>
+      </div>
+      <div class="setup-cols">
+        <div class="panel-box">
+          <div class="sec-title">NÚMERO DE JOGADORES</div>
+          <div class="num-row">
+            <div class="num-btn">5</div>
+            <div class="num-btn sel">6</div>
+            <div class="num-btn">7</div>
+            <div class="num-btn">8</div>
+            <div class="num-btn">9</div>
+            <div class="num-btn">10</div>
+          </div>
+          <div style="background:#0E131B;border:1.5px solid var(--border);border-radius:10px;padding:12px;text-align:center;font-weight:700;color:var(--text2);margin-bottom:18px;">
+            4 RESISTÊNCIA &nbsp;•&nbsp; 2 ESPIÕES &nbsp;•&nbsp; MISSÕES: 2 - 3 - 4 - 3 - 4
+          </div>
+          <div class="sec-title">MODO DE JOGO</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+            <div style="height:98px;border-radius:12px;background:var(--card);border:2px solid var(--border);display:grid;place-items:center;text-align:center;">
+              <div><div style="font-family:var(--font-display);font-size:26px;font-weight:800;">CLÁSSICO</div><div style="font-size:13px;color:var(--text2);">Blefe puro</div></div>
+            </div>
+            <div style="height:98px;border-radius:12px;background:var(--res-deep);border:3px solid var(--res);display:grid;place-items:center;text-align:center;">
+              <div><div style="font-family:var(--font-display);font-size:26px;font-weight:800;">COMPLETO</div><div style="font-size:13px;color:#7DD3FC;">Papéis especiais</div></div>
+            </div>
+          </div>
+          <div style="background:#0E131B;border:1.5px solid var(--border);border-radius:10px;padding:14px;font-size:14px;line-height:1.7;color:var(--text2);">
+            <b>Votação:</b> Na Mesa (1 Controle) &nbsp;•&nbsp; <b>Debate:</b> 2 min<br>
+            <b>Fase da Noite:</b> Desligada &nbsp;•&nbsp; <b>Mediador:</b> Ligado
+          </div>
+        </div>
+        <div class="panel-box">
+          <div class="sec-title">PAPÉIS ESPECIAIS</div>
+          <div class="role-row"><b style="font-family:var(--font-display);font-size:21px;">COMANDANTE</b><span class="sw on">LIGADO</span></div>
+          <div class="role-row"><b style="font-family:var(--font-display);font-size:21px;">GUARDA-COSTAS</b><span class="sw on">LIGADO</span></div>
+          <div class="role-row"><b style="font-family:var(--font-display);font-size:21px;">ASSASSINO</b><span class="sw on">LIGADO</span></div>
+          <div class="role-row"><b style="font-family:var(--font-display);font-size:21px;">FALSO COMANDANTE</b><span class="sw">DESLIG.</span></div>
+          <div class="role-row"><b style="font-family:var(--font-display);font-size:21px;">INFILTRADO</b><span class="sw">DESLIG.</span></div>
+          <div class="role-row"><b style="font-family:var(--font-display);font-size:21px;">ESPIÃO CEGO</b><span class="sw">DESLIG.</span></div>
+        </div>
+      </div>
+      <div class="footer">
+        <div class="f-item"><span class="f-btn">D-Pad</span> Navegar</div>
+        <div class="f-item"><span class="f-btn">A</span> Alternar</div>
+        <div class="f-item"><span class="f-btn">L/R</span> Jogadores</div>
+        <div class="f-item"><span class="f-btn hi">+</span> Iniciar Partida</div>
+      </div>
+    </section>
+
+    <!-- 3. CONVOCAÇÃO -->
+    <section id="screen-convoke" class="screen">
+      <div class="bg-grid"></div>
+      <div class="hud-top">
+        <div class="hud-wing-blue"><div class="hud-emblem blue">R</div><div><div class="hud-label" style="color:#7DD3FC;">RESISTÊNCIA</div><div class="hud-score">1 / 3</div></div></div>
+        <div class="hud-center">
+          <div class="medals"><div class="medal done-blue">OK</div><div class="medal cur">M2</div><div class="medal">M3</div><div class="medal">M4</div><div class="medal">M5</div></div>
+          <div class="defcon">DEFCON <span class="defcon-dot on"></span><span class="defcon-dot"></span><span class="defcon-dot"></span><span class="defcon-dot"></span><span class="defcon-dot"></span></div>
+        </div>
+        <div class="hud-wing-red"><div class="clock-top">20:30</div><div style="text-align:right;"><div class="hud-label" style="color:#FCA5A5;">ESPIÕES</div><div class="hud-score">0 / 3</div></div><div class="hud-emblem red">E</div></div>
+      </div>
+      <div class="action-ribbon">
+        <span class="txt">LÍDER ALEX: convoque 3 agentes para a Operação 2</span>
+        <span class="pill">SELECIONADOS: 2 / 3</span>
+      </div>
+      <div class="player-grid">
+        <div class="p-card team-on"><div class="p-portrait">RETRATO P1</div><div class="dogtag gold">P1</div><div class="p-badge leader">LÍDER</div><div class="p-bot"><div class="p-name">ALEX</div><div class="p-stat" style="color:var(--res);">NA EQUIPE</div></div></div>
+        <div class="p-card"><div class="p-portrait">RETRATO P2</div><div class="dogtag">P2</div><div class="p-bot"><div class="p-name">BIA</div><div class="p-stat">DISPONÍVEL</div></div></div>
+        <div class="p-card focused-v08"><div class="p-portrait">RETRATO P3</div><div class="dogtag">P3</div><div class="p-badge">NA EQUIPE</div><div class="p-bot"><div class="p-name" style="color:var(--focus);">CAIO</div><div class="p-stat" style="color:var(--focus);">EM FOCO (v0.8)</div></div></div>
+        <div class="p-card"><div class="p-portrait">RETRATO P4</div><div class="dogtag">P4</div><div class="p-bot"><div class="p-name">DANI</div><div class="p-stat">DISPONÍVEL</div></div></div>
+        <div class="p-card"><div class="p-portrait">RETRATO P5</div><div class="dogtag">P5</div><div class="p-bot"><div class="p-name">EDU</div><div class="p-stat">DISPONÍVEL</div></div></div>
+        <div class="p-card"><div class="p-portrait">RETRATO P6</div><div class="dogtag">P6</div><div class="p-bot"><div class="p-name">FABI</div><div class="p-stat">DISPONÍVEL</div></div></div>
+      </div>
+      <div class="footer">
+        <div class="f-item"><span class="f-btn">D-Pad</span> Escolher</div>
+        <div class="f-item"><span class="f-btn hi">A</span> Convocar</div>
+        <div class="f-item"><span class="f-btn">+</span> Confirmar equipe</div>
+        <div class="f-item"><span class="f-btn">Y</span> Dossiê</div>
+        <div class="f-item"><span class="f-btn">-</span> Pausar</div>
+      </div>
+    </section>
+
+    <!-- 4. VOTAÇÃO REVELADA -->
+    <section id="screen-vote" class="screen">
+      <div class="bg-grid"></div>
+      <div class="hud-top">
+        <div class="hud-wing-blue"><div class="hud-emblem blue">R</div><div><div class="hud-label" style="color:#7DD3FC;">RESISTÊNCIA</div><div class="hud-score">1 / 3</div></div></div>
+        <div class="hud-center">
+          <div class="medals"><div class="medal done-blue">OK</div><div class="medal cur">M2</div><div class="medal">M3</div><div class="medal">M4</div><div class="medal">M5</div></div>
+          <div class="defcon">DEFCON <span class="defcon-dot on"></span><span class="defcon-dot"></span><span class="defcon-dot"></span><span class="defcon-dot"></span><span class="defcon-dot"></span></div>
+        </div>
+        <div class="hud-wing-red"><div class="clock-top">20:30</div><div style="text-align:right;"><div class="hud-label" style="color:#FCA5A5;">ESPIÕES</div><div class="hud-score">0 / 3</div></div><div class="hud-emblem red">E</div></div>
+      </div>
+      <div class="impact-banner green">
+        <h2 style="color:var(--green);">EQUIPE APROVADA!</h2>
+        <p>4 APROVARAM &nbsp;×&nbsp; 2 REJEITARAM &nbsp;•&nbsp; EQUIPE LIBERADA PARA A MISSÃO</p>
+      </div>
+      <div class="player-grid">
+        <div class="p-card approved"><div class="p-portrait">RETRATO P1</div><div class="dogtag gold">P1</div><div class="p-badge">NA EQUIPE</div><div class="p-bot"><div class="p-name">ALEX</div><div class="p-stat" style="color:var(--green);">APROVOU</div></div></div>
+        <div class="p-card approved"><div class="p-portrait">RETRATO P2</div><div class="dogtag">P2</div><div class="p-bot"><div class="p-name">BIA</div><div class="p-stat" style="color:var(--green);">APROVOU</div></div></div>
+        <div class="p-card rejected"><div class="p-portrait">RETRATO P3</div><div class="dogtag">P3</div><div class="p-badge">NA EQUIPE</div><div class="p-bot"><div class="p-name">CAIO</div><div class="p-stat" style="color:var(--spy);">REJEITOU</div></div></div>
+        <div class="p-card approved"><div class="p-portrait">RETRATO P4</div><div class="dogtag">P4</div><div class="p-bot"><div class="p-name">DANI</div><div class="p-stat" style="color:var(--green);">APROVOU</div></div></div>
+        <div class="p-card rejected"><div class="p-portrait">RETRATO P5</div><div class="dogtag">P5</div><div class="p-badge">NA EQUIPE</div><div class="p-bot"><div class="p-name">EDU</div><div class="p-stat" style="color:var(--spy);">REJEITOU</div></div></div>
+        <div class="p-card approved"><div class="p-portrait">RETRATO P6</div><div class="dogtag">P6</div><div class="p-bot"><div class="p-name">FABI</div><div class="p-stat" style="color:var(--green);">APROVOU</div></div></div>
+      </div>
+      <div class="footer">
+        <div class="f-item"><span class="f-btn hi">A</span> Ir à missão</div>
+        <div class="f-item"><span class="f-btn">Y</span> Dossiê</div>
+        <div class="f-item"><span class="f-btn">-</span> Pausar</div>
+      </div>
+    </section>
+
+    <!-- 5. EXECUÇÃO SECRETA -->
+    <section id="screen-mission" class="screen bg-warroom">
+      <div class="hud-top">
+        <div class="hud-wing-blue"><div class="hud-emblem blue">R</div><div><div class="hud-label" style="color:#7DD3FC;">RESISTÊNCIA</div><div class="hud-score">1 / 3</div></div></div>
+        <div class="hud-center">
+          <div class="medals"><div class="medal done-blue">OK</div><div class="medal cur">M2</div><div class="medal">M3</div><div class="medal">M4</div><div class="medal">M5</div></div>
+          <div class="defcon">DEFCON <span class="defcon-dot"></span><span class="defcon-dot"></span><span class="defcon-dot"></span><span class="defcon-dot"></span><span class="defcon-dot"></span></div>
+        </div>
+        <div class="hud-wing-red"><div class="clock-top">20:30</div><div style="text-align:right;"><div class="hud-label" style="color:#FCA5A5;">ESPIÕES</div><div class="hud-score">0 / 3</div></div><div class="hud-emblem red">E</div></div>
+      </div>
+      <div class="impact-banner">
+        <h2>EXECUÇÃO SECRETA DA MISSÃO</h2>
+        <p>VEZ DE CAIO — jogue sua carta em segredo (sem cursor na tela!)</p>
+      </div>
+      <div class="exec-row">
+        <div class="p-card approved" style="width:216px;height:204px;">
+          <div class="p-portrait">RETRATO P1</div>
+          <div class="sealed-stamp">CARTA SELADA</div>
+          <div class="p-bot"><div class="p-name">ALEX</div><div class="p-stat" style="color:var(--green);">CONFIRMADO</div></div>
+        </div>
+        <div class="p-card focused-v08" style="width:216px;height:204px;">
+          <div class="p-portrait">RETRATO P3</div>
+          <div class="p-badge leader" style="left:24px;right:24px;text-align:center;">SUA VEZ!</div>
+          <div class="p-bot"><div class="p-name" style="color:var(--focus);">CAIO</div><div class="p-stat" style="color:var(--focus);">ESCOLHENDO...</div></div>
+        </div>
+        <div class="p-card" style="width:216px;height:204px;">
+          <div class="p-portrait">RETRATO P5</div>
+          <div class="p-bot"><div class="p-name">EDU</div><div class="p-stat">AGUARDANDO</div></div>
+        </div>
+      </div>
+      <div class="exec-actions">
+        <div class="act-card suc">
+          <div class="hud-emblem blue" style="width:120px;height:120px;font-size:38px;">✓</div>
+          <div>
+            <div style="font-family:var(--font-display);font-size:38px;font-weight:800;color:#7DD3FC;">SUCESSO</div>
+            <div style="font-weight:700;font-size:15px;">APOIAR A MISSÃO</div>
+            <div style="color:var(--text2);font-size:14px;margin-top:8px;">APERTE (A)</div>
+          </div>
+        </div>
+        <div class="act-card sab">
+          <div class="hud-emblem red" style="width:120px;height:120px;font-size:38px;">✕</div>
+          <div>
+            <div style="font-family:var(--font-display);font-size:38px;font-weight:800;color:var(--spy);">SABOTAR</div>
+            <div style="font-weight:700;font-size:15px;color:#FCA5A5;">FRACASSAR A MISSÃO</div>
+            <div style="color:var(--text2);font-size:14px;margin-top:8px;">APERTE (B)</div>
+          </div>
+        </div>
+      </div>
+      <div class="footer">
+        <div class="f-item"><span class="f-btn">A</span> Enviar SUCESSO (secreto)</div>
+        <div class="f-item"><span class="f-btn">B</span> Enviar SABOTAR (secreto)</div>
+        <div class="f-item"><span class="f-btn">-</span> Pausar</div>
+      </div>
+    </section>
+
+    <!-- 6. REVELAÇÃO DE PAPEL -->
+    <section id="screen-role" class="screen">
+      <div class="bg-grid"></div>
+      <div class="hud-top">
+        <div class="hud-wing-blue"><div class="hud-emblem blue">R</div><div><div class="hud-label" style="color:#7DD3FC;">RESISTÊNCIA</div><div class="hud-score">0 / 3</div></div></div>
+        <div class="hud-center"><div class="medals"><div class="medal cur">M1</div><div class="medal">M2</div><div class="medal">M3</div><div class="medal">M4</div><div class="medal">M5</div></div></div>
+        <div class="hud-wing-red"><div class="clock-top">20:30</div><div style="text-align:right;"><div class="hud-label" style="color:#FCA5A5;">ESPIÕES</div><div class="hud-score">0 / 3</div></div><div class="hud-emblem red">E</div></div>
+      </div>
+      <div class="impact-banner red">
+        <h2>TIME VERMELHO — ESPIÃO</h2>
+        <p>DOSSIÊ CONFIDENCIAL &nbsp;•&nbsp; APENAS PARA SEUS OLHOS</p>
+      </div>
+      <div style="position:absolute;top:198px;left:128px;width:592px;height:404px;border-radius:18px;background:var(--spy-deep);border:4px solid var(--spy);padding:28px;text-align:center;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;">
+          <div style="width:140px;height:150px;border-radius:12px;background:#0F172A;border:2px solid var(--spy);display:grid;place-items:center;color:#94A3B8;font-size:13px;font-weight:800;">RETRATO</div>
+          <div class="hud-emblem red" style="width:120px;height:120px;font-size:32px;">MIRA</div>
+        </div>
+        <div style="font-size:16px;font-weight:700;color:var(--text2);">CAIO, SEU PAPEL:</div>
+        <div style="font-family:var(--font-display);font-size:44px;font-weight:800;color:var(--spy);margin:4px 0;">ASSASSINO</div>
+        <div style="font-size:17px;color:var(--text);line-height:1.4;">Sabote missões e descubra quem é o Comandante para o tiro final se a Resistência fizer 3 pontos.</div>
+      </div>
+      <div style="position:absolute;top:198px;left:744px;width:408px;height:404px;border-radius:16px;background:rgba(19,25,36,0.96);border:3px solid var(--spy);padding:16px;">
+        <div style="background:var(--spy-deep);border:2px solid var(--spy);border-radius:10px;padding:10px;text-align:center;font-family:var(--font-display);font-size:20px;color:var(--focus);margin-bottom:14px;">ESPIÕES CONHECIDOS</div>
+        <div style="height:78px;border-radius:10px;background:var(--card);border:2px solid var(--spy);display:flex;align-items:center;gap:14px;padding:0 14px;">
+          <div style="width:58px;height:58px;border-radius:8px;background:#0F172A;"></div>
+          <div style="flex:1;"><div style="font-family:var(--font-display);font-size:24px;font-weight:800;">BIA</div><div style="font-size:13px;font-weight:800;color:var(--spy);">ESPIÃ ALIADA</div></div>
+          <div style="width:28px;height:28px;border-radius:50%;background:var(--spy);color:#090D12;display:grid;place-items:center;font-weight:900;">!</div>
+        </div>
+      </div>
+      <div style="position:absolute;top:614px;left:128px;width:1024px;height:36px;border-radius:10px;background:#451A03;border:2px solid #F59E0B;display:grid;place-items:center;color:#FEF08A;font-weight:700;font-size:16px;">
+        ATENÇÃO: Todos os outros jogadores desviem o olhar da TV!
+      </div>
+      <div class="footer"><div class="f-item"><span class="f-btn hi">A</span> Memorizei, esconder</div><div class="f-item"><span class="f-btn">-</span> Pausar</div></div>
+    </section>
+
+    <!-- 7. TIRO FINAL -->
+    <section id="screen-sniper" class="screen bg-redalert">
+      <div class="hud-top">
+        <div class="hud-wing-blue"><div class="hud-emblem blue">R</div><div><div class="hud-label" style="color:#7DD3FC;">RESISTÊNCIA</div><div class="hud-score">3 / 3</div></div></div>
+        <div class="hud-center"><div class="medals"><div class="medal done-blue">OK</div><div class="medal done-blue">OK</div><div class="medal" style="background:var(--spy);color:#fff;border-color:#FCA5A5;">X</div><div class="medal done-blue">OK</div><div class="medal">M5</div></div></div>
+        <div class="hud-wing-red"><div class="clock-top">20:30</div><div style="text-align:right;"><div class="hud-label" style="color:#FCA5A5;">ESPIÕES</div><div class="hud-score">1 / 3</div></div><div class="hud-emblem red">E</div></div>
+      </div>
+      <div class="impact-banner red">
+        <h2>TIRO FINAL DO ASSASSINO — 1 ÚNICA CHANCE</h2>
+        <p>CAIO, mire no Comandante com o D-Pad e aperte (A) para atirar!</p>
+      </div>
+      <div class="player-grid">
+        <div class="p-card"><div class="p-portrait">RETRATO P1</div><div class="dogtag">P1</div><div class="p-bot"><div class="p-name">ALEX</div><div class="p-stat">SUSPEITO</div></div></div>
+        <div class="p-card sniper-on"><div class="p-portrait" style="color:#FCA5A5;">⊕ MIRA SNIPER</div><div class="dogtag">P2</div><div class="p-badge red">COMANDANTE?</div><div class="p-bot"><div class="p-name" style="color:var(--spy);">BIA</div><div class="p-stat" style="color:var(--spy);">ALVO MARCADO</div></div></div>
+        <div class="p-card" style="opacity:0.4;"><div class="p-portrait">ASSASSINO</div><div class="dogtag">P3</div><div class="p-bot"><div class="p-name">CAIO</div><div class="p-stat">ATIRADOR</div></div></div>
+        <div class="p-card"><div class="p-portrait">RETRATO P4</div><div class="dogtag">P4</div><div class="p-bot"><div class="p-name">DANI</div><div class="p-stat">SUSPEITO</div></div></div>
+        <div class="p-card"><div class="p-portrait">RETRATO P5</div><div class="dogtag">P5</div><div class="p-bot"><div class="p-name">EDU</div><div class="p-stat">SUSPEITO</div></div></div>
+        <div class="p-card"><div class="p-portrait">RETRATO P6</div><div class="dogtag">P6</div><div class="p-bot"><div class="p-name">FABI</div><div class="p-stat">SUSPEITO</div></div></div>
+      </div>
+      <div class="footer"><div class="f-item"><span class="f-btn">D-Pad</span> Mirar alvo</div><div class="f-item"><span class="f-btn hi">A</span> Atirar</div><div class="f-item"><span class="f-btn">Y</span> Dossiê</div></div>
+    </section>
+
+    <!-- 8. FIM DE JOGO -->
+    <section id="screen-gameover" class="screen bg-warroom">
+      <div class="hud-top">
+        <div class="hud-wing-blue"><div class="hud-emblem blue">R</div><div><div class="hud-label" style="color:#7DD3FC;">RESISTÊNCIA</div><div class="hud-score">3 / 3</div></div></div>
+        <div class="hud-center"><div class="medals"><div class="medal done-blue">OK</div><div class="medal done-blue">OK</div><div class="medal" style="background:var(--spy);color:#fff;">X</div><div class="medal done-blue">OK</div><div class="medal">M5</div></div></div>
+        <div class="hud-wing-red"><div class="clock-top">20:30</div><div style="text-align:right;"><div class="hud-label" style="color:#FCA5A5;">ESPIÕES</div><div class="hud-score">1 / 3</div></div><div class="hud-emblem red">E</div></div>
+      </div>
+      <div class="impact-banner blue" style="height:70px;">
+        <h2 style="color:#7DD3FC;">A RESISTÊNCIA VENCEU!</h2>
+        <p>O Assassino errou o tiro final!</p>
+      </div>
+      <div style="position:absolute;top:204px;left:64px;right:64px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px;">
+        <div style="height:108px;border-radius:14px;background:var(--panel);border:2px solid var(--focus);padding:14px;display:flex;gap:14px;align-items:center;">
+          <div style="width:74px;height:78px;border-radius:8px;background:#0F172A;"></div>
+          <div><div style="font-size:12px;font-weight:800;color:var(--focus);">MAIS CONVOCADO</div><div style="font-family:var(--font-display);font-size:28px;font-weight:800;">ALEX</div><div style="font-size:14px;color:var(--text2);">4 missões</div></div>
+        </div>
+        <div style="height:108px;border-radius:14px;background:var(--panel);border:2px solid var(--spy);padding:14px;display:flex;gap:14px;align-items:center;">
+          <div style="width:74px;height:78px;border-radius:8px;background:#0F172A;"></div>
+          <div><div style="font-size:12px;font-weight:800;color:var(--spy);">MAIS DESCONFIADO</div><div style="font-family:var(--font-display);font-size:28px;font-weight:800;">CAIO</div><div style="font-size:14px;color:var(--text2);">5 rejeições</div></div>
+        </div>
+        <div style="height:108px;border-radius:14px;background:var(--panel);border:2px solid var(--green);padding:14px;display:flex;gap:14px;align-items:center;">
+          <div style="width:74px;height:78px;border-radius:8px;background:#0F172A;"></div>
+          <div><div style="font-size:12px;font-weight:800;color:var(--green);">MAIS CONFIANTE</div><div style="font-family:var(--font-display);font-size:28px;font-weight:800;">DANI</div><div style="font-size:14px;color:var(--text2);">6 aprovações</div></div>
+        </div>
+      </div>
+      <div style="position:absolute;top:338px;left:64px;right:64px;display:grid;grid-template-columns:repeat(6,1fr);gap:14px;">
+        <div class="p-card" style="height:282px;border-color:var(--res);"><div class="p-portrait">P1</div><div class="dogtag gold">P1</div><div class="p-bot"><div class="p-name">ALEX</div><div class="p-stat" style="color:var(--res);">COMANDANTE</div></div></div>
+        <div class="p-card" style="height:282px;border-color:var(--spy);"><div class="p-portrait">P2</div><div class="dogtag">P2</div><div class="p-bot"><div class="p-name">BIA</div><div class="p-stat" style="color:var(--spy);">ESPIÃ</div></div></div>
+        <div class="p-card" style="height:282px;border-color:var(--spy);"><div class="p-portrait">P3</div><div class="dogtag">P3</div><div class="p-bot"><div class="p-name">CAIO</div><div class="p-stat" style="color:var(--spy);">ASSASSINO</div></div></div>
+        <div class="p-card" style="height:282px;border-color:#38BDF8;"><div class="p-portrait">P4</div><div class="dogtag">P4</div><div class="p-bot"><div class="p-name">DANI</div><div class="p-stat" style="color:#38BDF8;">GUARDA-COSTAS</div></div></div>
+        <div class="p-card" style="height:282px;border-color:var(--res);"><div class="p-portrait">P5</div><div class="dogtag">P5</div><div class="p-bot"><div class="p-name">EDU</div><div class="p-stat" style="color:var(--res);">RESISTÊNCIA</div></div></div>
+        <div class="p-card" style="height:282px;border-color:var(--res);"><div class="p-portrait">P6</div><div class="dogtag">P6</div><div class="p-bot"><div class="p-name">FABI</div><div class="p-stat" style="color:var(--res);">RESISTÊNCIA</div></div></div>
+      </div>
+      <div class="footer"><div class="f-item"><span class="f-btn hi">A</span> Revanche</div><div class="f-item"><span class="f-btn">Y</span> Dossiê</div><div class="f-item"><span class="f-btn">B</span> Voltar ao menu</div></div>
+    </section>
+
+    <!-- 9. MENU DE PAUSA (atual v0.8.0 para você comparar e melhorar!) -->
+    <section id="screen-pause" class="screen">
+      <div class="bg-grid"></div>
+      <div style="position:absolute;inset:0;background:rgba(4,7,11,0.82);"></div>
+      <div class="pause-modal">
+        <div style="font-family:var(--font-display);font-size:32px;font-weight:800;color:var(--focus);text-align:center;margin-bottom:6px;">JOGO PAUSADO (MODELO ATUAL v0.8.0)</div>
+        <div class="pause-item sel">▸ &nbsp;Continuar Partida</div>
+        <div class="pause-item">Esqueci meu Papel</div>
+        <div class="pause-item">Dossiê / Histórico</div>
+        <div class="pause-item">Áudio: Normal &nbsp;•&nbsp; Vibração: Ligada</div>
+        <div class="pause-item">Modo Mediador: Ligado</div>
+        <div class="pause-item" style="border-color:var(--spy);color:#FCA5A5;">Encerrar Partida</div>
+      </div>
+      <div class="footer"><div class="f-item"><span class="f-btn">D-Pad</span> Escolher</div><div class="f-item"><span class="f-btn hi">A</span> Confirmar</div><div class="f-item"><span class="f-btn">B</span> Voltar ao jogo</div></div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+  function showScreen(id, btn) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    document.querySelectorAll('#preview-nav button').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+  }
+  function fitStage() {
+    const wrap = document.getElementById('stage-wrap');
+    const stage = document.getElementById('stage');
+    const scale = wrap.clientWidth / 1280;
+    stage.style.transform = `scale(${scale})`;
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+</script>
+</body>
+</html>
