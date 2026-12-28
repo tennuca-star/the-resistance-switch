@@ -4,21 +4,23 @@
 #pragma once
 
 static inline void drawButtonCross(int cx, int cy, char letter, int r = 15, Color accent = C_FOCUS) {
-    fillCircle(cx, cy, r + 2, C_DARK);
-    fillCircle(cx, cy, r, accent);
-    drawText(g_fontBodyBold, std::string(1, letter), r + 5, C_DARK, cx, cy + 1, 1);
+    (void)accent;
+    std::string name = "btn_"; name += char(letter - 'A' + 'a');
+    int size = (r + 7) * 2;
+    drawSprite(name, cx - size / 2, cy - size / 2, size);
 }
 
 static inline void drawShoulderIcon(int cx, int cy, const std::string& label, Color accent = C_CMD) {
-    int w = label.size() > 1 ? 56 : 40;
-    roundedRect(cx - w / 2, cy - 16, w, 32, 9, accent, C_DARK, 1);
-    drawText(g_fontBodyBold, label, 17, C_DARK, cx, cy + 1, 1);
+    (void)accent;
+    if (label == "L/R") { drawSprite("btn_l", cx - 42, cy - 28, 56); drawSprite("btn_r", cx - 14, cy - 28, 56); return; }
+    std::string name = "btn_";
+    for (char c : label) name += char(c - 'A' + 'a');
+    drawSprite(name, cx - 28, cy - 28, 56);
 }
 
 static inline void drawDpadIcon(int cx, int cy, Color accent = C_TEXT) {
-    roundedRect(cx - 7, cy - 18, 14, 36, 4, accent, accent, 0);
-    roundedRect(cx - 18, cy - 7, 36, 14, 4, accent, accent, 0);
-    fillCircle(cx, cy, 4, C_DARK);
+    (void)accent;
+    drawSprite("btn_dpad", cx - 22, cy - 22, 44);
 }
 
 // Mede sem alocar: trabalha em fatias [begin,end) da string original
@@ -33,11 +35,11 @@ static inline int measureGlyphRange(const std::string& tok, size_t begin, size_t
         return measureGlyphRange(tok, begin, plusPos) + 10 +
                measureGlyphRange(tok, plusPos + 1, end);
     }
-    if (eq("D-Pad")) return 36;
+    if (eq("D-Pad")) return 44;
     if (eq("A") || eq("B") || eq("X") || eq("Y")) return 44; // caixa da cruz ABXY
-    if (eq("+") || eq("-") || eq("−")) return 32;            // círculo Ø32
+    if (eq("+") || eq("-") || eq("−")) return 40;
     if (eq("Segurar A")) return 112;                          // cruz + "segure"
-    if (eq("L") || eq("R")) return 44;                        // ombro h32
+    if (eq("L") || eq("R")) return 56;
     if (eq("ZL") || eq("ZR") || eq("L/R") || eq("SL") || eq("SR")) return 56;
     return std::max(48, textWidth(g_fontUi800, tok.substr(begin, end - begin), 17) + 22);
 }
@@ -84,48 +86,26 @@ static inline void drawGlyph(int x, int cy, const std::string& tok, bool cross =
         drawGlyph(x + wa + 10, cy, b, cross);
         return;
     }
-    if (tok == "D-Pad") {
-        // v0.13.0: cruz desenhada em vetor (arredondada), nao sprite pixelado.
-        int cx = x + 18;
-        fillCircle(cx, cy + 2, 19, {0, 0, 0, 130});
-        roundedRect(cx - 7, cy - 18, 14, 36, 6, hex(UiTheme::HEX_AZUL_ESCURO_1A2638),
-                    hex(UiTheme::HEX_AZUL_MEDIO_5B718C), 1);
-        roundedRect(cx - 18, cy - 7, 36, 14, 6, hex(UiTheme::HEX_AZUL_ESCURO_1A2638),
-                    hex(UiTheme::HEX_AZUL_MEDIO_5B718C), 1);
-        fillCircle(cx, cy, 4, C_FOCUS);
-        return;
-    }
+    if (tok == "D-Pad") { drawSprite("btn_dpad", x, cy - 22, 44); return; }
     if (tok == "A" || tok == "B" || tok == "X" || tok == "Y") {
-        if (cross) { drawAbxyCross(x, cy, tok[0]); return; }
-        bool prim = (tok == "A" || tok == "Y");
-        fillCircle(x + 13, cy + 1, 13, {0, 0, 0, 140});
-        fillCircle(x + 13, cy, 13, prim ? hex(UiTheme::HEX_CINZA_GELO_FFFFFF) : hex(UiTheme::HEX_AZUL_MEDIO_5B718C));
-        fillCircle(x + 13, cy, 12, prim ? C_FOCUS : hex(UiTheme::HEX_AZUL_ESCURO_1A2638));
-        drawText(g_fontUi800, tok, 15, prim ? C_DARK : C_TEXT, x + 13, cy + 1, 1);
+        std::string name = "btn_"; name += char(tok[0] - 'A' + 'a');
+        drawSprite(name, x, cy - 22, 44);
         return;
     }
-    if (tok == "+" || tok == "-" || tok == "−") {
-        fillCircle(x + 16, cy + 1, 16, {0, 0, 0, 140});
-        fillCircle(x + 16, cy, 16, hex(UiTheme::HEX_AZUL_MEDIO_5B718C));
-        fillCircle(x + 16, cy, 15, hex(UiTheme::HEX_AZUL_ESCURO_1A2638));
-        drawText(g_fontUi800, tok == "−" ? "-" : tok, 18, C_TEXT, x + 16, cy + 1, 1);
-        return;
-    }
+    if (tok == "+" || tok == "-" || tok == "−") { drawSprite(tok == "+" ? "btn_plus" : "btn_minus", x, cy - 20, 40); return; }
     if (tok == "Segurar A") {
         if (cross) drawAbxyCross(x, cy, 'A');
         else drawGlyph(x, cy, "A");
         drawText(g_fontUi700, "segure", 20, C_FOCUS, x + (cross ? 50 : 32), cy + 1);
         return;
     }
-    if (tok == "L" || tok == "R" || tok == "ZL" || tok == "ZR" || tok == "L/R" ||
-        tok == "SL" || tok == "SR") {
-        int w = measureGlyph(tok);
-        roundedRect(x, cy - 15, w, 32, 10, {0, 0, 0, 130}, {0, 0, 0, 0}, 0);
-        roundedRect(x, cy - 16, w, 32, 10, hex(UiTheme::HEX_AZUL_ESCURO_1A2638),
-                    hex(UiTheme::HEX_AZUL_MEDIO_5B718C), 1);
-        drawText(g_fontUi800, tok, 17, C_TEXT, x + w / 2, cy + 1, 1);
+    if (tok == "L" || tok == "R" || tok == "ZL" || tok == "ZR" || tok == "SL" || tok == "SR") {
+        std::string name = "btn_";
+        for (char c : tok) name += char(c - 'A' + 'a');
+        drawSprite(name, x, cy - 28, 56);
         return;
     }
+    if (tok == "L/R") { drawSprite("btn_l", x - 14, cy - 28, 56); drawSprite("btn_r", x + 14, cy - 28, 56); return; }
     int w = measureGlyph(tok);
     roundedRect(x, cy - 15, w, 32, 12, {0, 0, 0, 130}, {0, 0, 0, 0}, 0);
     roundedRect(x, cy - 16, w, 32, 12, hex(UiTheme::HEX_AZUL_ESCURO_1A2638), hex(UiTheme::HEX_AZUL_MEDIO_5B718C), 1);

@@ -594,12 +594,30 @@ static inline void drawMetalRivets(int x, int y, int w, int h) {
 // Switch LIGADO / DESLIGADO estilo Foto5
 
 // ---------- sprites e fundos reais (cache sob demanda + fallback seguro) ----------
+#include "ui_btn_assets.h"
+static inline unsigned char* loadBtnAsset(const std::string& name, int* w, int* h) {
+    const char* b64 = btnAssetBase64(name);
+    if (!b64) return nullptr;
+    static const char* tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string data;
+    int val = 0, bits = -8;
+    for (const char* p = b64; *p; p++) {
+        const char* q = strchr(tbl, *p);
+        if (!q) continue;
+        val = (val << 6) | int(q - tbl); bits += 6;
+        if (bits >= 0) { data += char((val >> bits) & 0xFF); bits -= 8; }
+    }
+    int comp = 0;
+    return stbi_load_from_memory(reinterpret_cast<const unsigned char*>(data.data()),
+                                 int(data.size()), w, h, &comp, 4);
+}
 static inline SpriteTex spriteEntry(const std::string& name) {
     auto it = g_sprites.find(std::string_view(name));
     if (it != g_sprites.end()) return it->second;
     std::string path = g_romfsPrefix + "sprites/" + name + ".png";
     int w = 0, h = 0, comp = 0;
     unsigned char* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
+    if (!px) px = loadBtnAsset(name, &w, &h);
     SDL_Texture* tex = nullptr;
     if (px && w > 0 && h > 0 && w <= 1024 && h <= 1024) {
         SDL_Surface* surf = SDL_CreateRGBSurfaceFrom(px, w, h, 32, w * 4,

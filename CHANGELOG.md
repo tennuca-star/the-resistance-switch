@@ -1,3 +1,7 @@
+## v0.14.8 — Botões do rodapé profissionais
+
+Ícones de botões de todas as telas trocados pelo pack flat-gamepad-icons (RobTheFiveNine, CC-BY-SA 4.0): A/B/X/Y, ZL/ZR/L/R, +/−, direcional e SL/SR em PNG 256px, nítidos em Full HD. Atribuição e licença em docs/ASSETS.md e docs/LICENSE-flat-gamepad-icons.md.
+
 ## v0.14.7 — Home redesenhada
 
 Home fiel à referência aprovada pelo Thiago: título solto no topo, card principal com ícone grande ciano sobre grade sutil, secundários com ícone grande à esquerda, selo de versão em cápsula e rodapé Escolher/Abrir/Sair/ZL+ZR Atualizar. Comportamento igual: foco no principal, ZL+ZR atualiza, B sai, X tutorial.

@@ -148,3 +148,8 @@ gerados do jeito que você imagina, e menos desenho feito em código.
 | `native/romfs/fonts/SairaCondensed-SemiBold.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
 
 O arquivo `native/romfs/cacert.pem` não é visual: é o certificado que o jogo usa para baixar atualizações com segurança. Não mexa nele.
+
+
+## Botões do controle (btn_*.png)
+
+Ícones `btn_a/b/x/y`, `btn_zl/zr/l/r`, `btn_plus/minus` e `btn_dpad` (256×256) vêm do pack [flat-gamepad-icons](https://github.com/RobTheFiveNine/flat-gamepad-icons) de RobTheFiveNine, licença Creative Commons Attribution-ShareAlike 4.0 (CC-BY-SA 4.0) — texto completo em `docs/LICENSE-flat-gamepad-icons.md`. `btn_sl/btn_sr` foram gerados no mesmo estilo.

@@ -1,4 +1,4 @@
-<div align="center"> · v0.14.7
+<div align="center"> · v0.14.8
 
 # 🕵️ The Resistance
 
@@ -6,7 +6,7 @@
 
 **5 a 10 jogadores · na TV ou no portátil · em português · um controle já basta**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.7-blue?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.8-blue?style=for-the-badge)
 ![Plataforma](https://img.shields.io/badge/plataforma-Nintendo%20Switch-e60012?style=for-the-badge)
 ![Jogadores](https://img.shields.io/badge/jogadores-5%20a%2010-green?style=for-the-badge)
 ![Idioma](https://img.shields.io/badge/idioma-portugu%C3%AAs--BR-yellow?style=for-the-badge)
@@ -228,3 +228,6 @@ Leia nesta ordem: `AGENTS.md` → `MAPA_DOS_ARQUIVOS.md` → `docs/DESIGN.md`.
 | `docs/` | Guias atuais; `docs/historico/` guarda versões antigas (não é verdade atual) |
 | `assets/` | Catálogo dos assets (`catalogo.json`) |
 | `preview_real/` | Fotos reais das telas |
+
+
+Ícones de botões do controle: [flat-gamepad-icons](https://github.com/RobTheFiveNine/flat-gamepad-icons) (CC-BY-SA 4.0).
