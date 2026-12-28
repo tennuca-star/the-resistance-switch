@@ -1,8 +1,8 @@
 {
-  "version": "0.11.0",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.11.0/the-resistance-nativo.nro",
+  "version": "0.12.0",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.12.0/the-resistance-nativo.nro",
   "sizeBytes": 15703342,
-  "sha256": "848dff9fd5f6425b6e31723aad306906b447db7764a6ef58952be225b3a1c7a4",
+  "sha256": "fb0f52ec8dfadbb7e8d36e6acd5fabea89b29c92b4a5755d2916adbdb852f2ac",
   "changelog": "v0.11.0: botoes pela posicao estilo Nintendo, votacao com cards verticais e nome gigante, brasoes suaves, placar mais claro, tres modos de controle com Joy-Con deitado por posicao, sair a qualquer hora e correcoes de seguranca do save e da atualizacao. ",
-  "buildDate": "2026-12-27"
+  "buildDate": "2026-12-28"
 }
