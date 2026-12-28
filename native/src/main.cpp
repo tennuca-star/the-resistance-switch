@@ -120,6 +120,7 @@ static int g_shuffleLastSound = -1;
 static int g_roomVoteCountBeep = -1;
 static bool g_roomVoteReady = false;
 static bool g_updateModal = false, g_updateAnswered = false;
+static bool g_checkingModal = false, g_upToDateModal = false, g_checkFailedModal = false;
 static std::string g_remoteVersion, g_toast, g_argv0;
 static UpdateResult g_updateInfo;
 static bool g_downloading = false, g_updateDone = false;
@@ -559,9 +560,21 @@ int main(int argc, char* argv[]) {
                 if (g_installTimedOut && !g_installDone) { g_pendingModal = false; g_installTimedOut = false; }
                 else { updateRelaunchInstalled(); running = false; }
             }
+        } else if (g_checkingModal) {
+            if (down & HidNpadButton_B) g_checkingModal = false;
+        } else if (g_upToDateModal) {
+            if (down & (HidNpadButton_A | HidNpadButton_B)) g_upToDateModal = false;
+        } else if (g_checkFailedModal) {
+            if (down & HidNpadButton_A) {
+                g_checkFailedModal = false; g_updateAnswered = false;
+                g_checkingModal = true; updateCheckForce();
+            } else if (down & HidNpadButton_B) g_checkFailedModal = false;
         } else if (g_updateFailed) {
-            if (down & HidNpadButton_A) { updateSendInstallLog(); toast("Log enviado. Obrigado!", 4); g_updateFailed = false; }
-            else if (down & HidNpadButton_B) g_updateFailed = false;
+            if (down & HidNpadButton_A) {
+                g_updateFailed = false;
+                if (updateDownloadStart(g_updateInfo, g_argv0)) { g_downloading = true; g_updateDone = false; }
+                else { g_checkingModal = true; g_updateAnswered = false; updateCheckForce(); }
+            } else if (down & HidNpadButton_B) g_updateFailed = false;
         } else if (g_downloading) {
             if (g_updateDone) { if (down & HidNpadButton_A) { updateRelaunchInstalled(); running = false; } }
             else if (down & HidNpadButton_B) updateDownloadCancel();
@@ -673,8 +686,8 @@ int main(int argc, char* argv[]) {
                 case HomeCommand::ForceUpdate:
                     clickFeedback(Sfx::Confirm);
                     g_updateAnswered = false;
+                    g_checkingModal = true;
                     updateCheckForce();
-                    setScreen(SCR_NET);
                     break;
                 case HomeCommand::OpenTutorial:
                     clickFeedback(Sfx::Confirm); g_tutorialOpen = true; g_tutorialStep = 0;
@@ -855,7 +868,10 @@ int main(int argc, char* argv[]) {
                 }
             }
         } else if (g_screen == SCR_NET) {
-            if (down & HidNpadButton_B) { clickFeedback(Sfx::Back); setScreen(SCR_TITLE); }
+            if (down & HidNpadButton_A) {
+                clickFeedback(Sfx::Confirm);
+                g_updateAnswered = false; g_checkingModal = true; updateCheckForce();
+            } else if (down & HidNpadButton_B) { clickFeedback(Sfx::Back); setScreen(SCR_TITLE); }
         } else if (g_screen == SCR_GAME) {
             if (g_preMatchSummary) {
                 if (down & HidNpadButton_A) { clickFeedback(Sfx::Confirm); g_preMatchSummary = false; g_revealHold = 0.0; g_revealHoldLocked = true; }
@@ -1130,7 +1146,10 @@ int main(int argc, char* argv[]) {
         if (g_installing) drawInstalling(t);
         else if (g_pendingModal) drawPendingModal();
         else if (g_updateFailed) drawUpdateFailedModal();
-        else if (g_downloading) drawDownloadModal();
+        else if (g_downloading) drawDownloadModal(t);
+        else if (g_checkingModal) drawCheckingModal(t);
+        else if (g_upToDateModal) drawUpToDateModal();
+        else if (g_checkFailedModal) drawCheckFailedModal();
         else if (g_updateModal) drawUpdateModal();
         drawScreenFade(t - g_screenChangeAt);
         if (!g_toast.empty() && t < g_toastUntil) {
@@ -1156,7 +1175,12 @@ int main(int argc, char* argv[]) {
         if (updateCheckPoll(ur)) {
             logLine(std::string("atualizacao: resultado ") + (ur.hasUpdate ? "(OFERECER)" : "(sem oferta)"));
             if (ur.hasUpdate && !g_updateAnswered && g_screen == SCR_TITLE) {
+                g_checkingModal = false;
                 g_remoteVersion = ur.remoteVersion; g_updateInfo = ur; g_updateModal = true;
+            } else if (g_checkingModal) {
+                g_checkingModal = false;
+                if (ur.manifestOk) g_upToDateModal = true;
+                else g_checkFailedModal = true;
             }
         }
         if (g_downloading && !g_updateDone) {

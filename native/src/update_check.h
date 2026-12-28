@@ -15,6 +15,7 @@
 struct UpdateResult {
     bool checked = false;
     bool hasUpdate = false;
+    bool manifestOk = false; // manifest lido: sem update = ja e a mais nova
     std::string remoteVersion;
     std::string url;
     long long sizeBytes = 0;

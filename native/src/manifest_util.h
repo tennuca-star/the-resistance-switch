@@ -40,6 +40,22 @@ inline long long jsonNumber(const std::string& body, const char* key) {
     return strtoll(body.c_str() + colon + 1, nullptr, 10);
 }
 
+// Comparacao numerica estrita X.Y.Z. Igual ou menor NUNCA e atualizacao
+// (bug v0.9.4: kLocalVersion travado em 0.9.1 oferecia a propria 0.9.4).
+// Malformada em qualquer lado = false (nao oferece nada).
+inline bool parseVersion(const std::string& v, int out[3]) {
+    char tail = 0;
+    if (sscanf(v.c_str(), "%d.%d.%d%c", &out[0], &out[1], &out[2], &tail) != 3)
+        return false;
+    return out[0] >= 0 && out[1] >= 0 && out[2] >= 0;
+}
+inline bool versionGreater(const std::string& a, const std::string& b) {
+    int av[3], bv[3];
+    if (!parseVersion(a, av) || !parseVersion(b, bv)) return false;
+    for (int i = 0; i < 3; i++) if (av[i] != bv[i]) return av[i] > bv[i];
+    return false;
+}
+
 inline bool urlAllowed(const std::string& url) {
     static const char* kPrefix =
         "https://github.com/tennuca-star/the-resistance-switch/releases/download/";

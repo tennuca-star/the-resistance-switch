@@ -153,13 +153,7 @@ static size_t writeStringCb(char* ptr, size_t size, size_t nmemb, void* userdata
     if (out->size() < 65536) out->append(ptr, size * nmemb);
     return size * nmemb;
 }
-static bool versionGreater(const std::string& a, const std::string& b) {
-    int av[3] = {0,0,0}, bv[3] = {0,0,0};
-    sscanf(a.c_str(), "%d.%d.%d", &av[0], &av[1], &av[2]);
-    sscanf(b.c_str(), "%d.%d.%d", &bv[0], &bv[1], &bv[2]);
-    for (int i = 0; i < 3; i++) if (av[i] != bv[i]) return av[i] > bv[i];
-    return false;
-}
+// versionGreater: fonte unica em manifest_util.h (testada no host).
 // v0.3.5: parser/sanitizacao em manifest_util.h (testavel no host).
 // Bug corrigido: urlAllowed comparava sufixo de 25 chars; o sufixo
 // real tem 26 -> toda URL valida rejeitada na 0.3.3 instalada, que
@@ -167,6 +161,7 @@ static bool versionGreater(const std::string& a, const std::string& b) {
 using manifestutil::jsonString;
 using manifestutil::jsonNumber;
 using manifestutil::urlAllowed;
+using manifestutil::versionGreater;
 static std::string manifestRejectReason(const UpdateResult& r, bool githubUrl) {
     return manifestutil::manifestRejectReason(r.remoteVersion, r.sizeBytes,
                                               r.sha256, r.url, githubUrl);
@@ -985,6 +980,7 @@ setStatus(g_probeOk ? "GitHub sem responder" : "Sem rede", g_probeOk ? 2 : 3);
                 setStatus("Nova versão v" + r.remoteVersion, 1);
             else
                 setStatus("Conectado · atualizado", 1);
+            r.manifestOk = true;
             r.detail = diag.str() + r.detail;
             g_result = r; g_consumed = false; g_done = true; // pop-up JA
             published = true;

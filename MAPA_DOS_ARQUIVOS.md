@@ -45,7 +45,7 @@ você (e quem você convidar) pode **alterar**.
 | **Dossiê** | `ui_dossier.h` + ponte em `ui_wrappers.h` |
 | **Regras / Papéis / Controles / Configurações** | `ui_rules.h` |
 | **Intro / Tutorial / Teste de controles** | `ui_intro.h` |
-| **Rede / Atualização** (telas e modais) | `ui_net.h` + `ui_update.h` (lógica em `update_check.cpp`) |
+| **Rede / Atualização** (telas e modais) | `ui_net.h` + `ui_update.h` (lógica em `update_check.cpp`; guia em `docs/ATUALIZADOR.md`) |
 
 ## O que ainda fica no `main.cpp` (de propósito)
 

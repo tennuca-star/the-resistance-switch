@@ -1,6 +1,7 @@
-// ui_update.h — Modais de atualização/instalação
-// Tela desfragmentada (v0.9.8): desenho desta tela mora aqui; componentes
-// compartilhados vêm de ui_gfx.h/ui_theme.h. Incluído pelo main.cpp.
+// ui_update.h — Atualização simples (v0.9.9): uma barrinha e pronto.
+// Sem log na tela: diagnostico continua gravado em arquivo, em silencio.
+// Fluxo: procurando -> nova versao / ja e a mais nova / erro simples ->
+// baixando (barra + %) -> instalando -> reabre sozinho na versao nova.
 #pragma once
 
 static void drawModalShell(Color accent) {
@@ -21,66 +22,76 @@ static void drawModalButton(int x, int y, int w, const std::string& label, bool 
     addHit(x, y, w, 60, letter == 'B' ? HIT_MODAL_B : HIT_MODAL_A, 0);
 }
 
-static void drawInstalling(double t) {
-    drawModalShell(C_FOCUS);
-    drawText(g_fontDisplay, "INSTALANDO ATUALIZAÇÃO", 32, C_TEXT, W / 2, 282, 1);
-    drawText(g_fontBody, "Trocando o arquivo do jogo. Não feche o Switch.", 18, C_TEXT2, W / 2, 332, 1);
-    int dots = int(t * 2) % 4; std::string d = "Aguarde";
-    for (int i = 0; i < dots; i++) d += ".";
-    drawText(g_fontBody, d, 17, C_FOCUS, W / 2, 386, 1);
-    roundedRect(420, 424, 440, 10, 5, C_CARD, C_CARD, 0);
-    int px = 420 + int((sin(t * 2.2) * 0.5 + 0.5) * 320);
-    roundedRect(px, 424, 120, 10, 5, C_FOCUS, C_FOCUS, 0);
+// A barrinha unica: frac 0..1, ou -1 = indeterminada (procurando).
+static void drawProgressBar(double t, double frac) {
+    roundedRect(360, 352, 560, 28, 14, C_CARD, C_LINE, 1);
+    if (frac < 0) {
+        int px = 364 + int((sin(t * 2.2) * 0.5 + 0.5) * 412);
+        roundedRect(px, 356, 140, 20, 10, C_FOCUS, C_FOCUS, 0);
+    } else {
+        if (frac > 1) frac = 1;
+        if (frac > 0) roundedRect(364, 356, int(552 * frac), 20, 10, C_GREEN, C_GREEN, 0);
+        drawText(g_fontBodyBold, std::to_string(int(frac * 100)) + "%", 20, C_TEXT, W / 2, 412, 1);
+    }
 }
 
-static void drawDownloadModal() {
+static void drawCheckingModal(double t) {
+    drawModalShell(C_FOCUS);
+    drawText(g_fontDisplay, "Procurando atualização...", 32, C_TEXT, W / 2, 300, 1);
+    drawProgressBar(t, -1);
+}
+
+static void drawUpToDateModal() {
+    drawModalShell(C_GREEN);
+    drawText(g_fontDisplay, "Você já está na versão mais nova", 32, C_GREEN, W / 2, 300, 1);
+    drawText(g_fontBody, std::string("Versão atual: v") + kVersion, 19, C_TEXT, W / 2, 348, 1);
+    drawModalButton(500, 412, 280, "(A) ENTENDI", true);
+}
+
+static void drawCheckFailedModal() {
+    drawModalShell(hex(UiTheme::HEX_VERMELHO_CLARO_EF4444));
+    drawText(g_fontDisplay, "Não consegui verificar agora", 32, C_TEXT, W / 2, 300, 1);
+    drawText(g_fontBody, "Confira a internet do Switch e tente de novo.", 19, C_TEXT2, W / 2, 348, 1);
+    drawModalButton(330, 412, 300, "(A) TENTAR DE NOVO", true);
+    drawModalButton(660, 412, 240, "(B) FECHAR", false);
+}
+
+static void drawInstalling(double t) {
+    drawModalShell(C_FOCUS);
+    drawText(g_fontDisplay, "Instalando atualização...", 32, C_TEXT, W / 2, 300, 1);
+    drawProgressBar(t, -1);
+    drawText(g_fontBody, "Não feche o Switch.", 17, C_TEXT2, W / 2, 452, 1);
+}
+
+static void drawDownloadModal(double t) {
     drawModalShell(C_FOCUS);
     if (g_updateDone) {
-        drawText(g_fontDisplay, "Atualização instalada!", 34, C_GREEN, W / 2, 282, 1);
-        drawText(g_fontBody, "Versão v" + g_remoteVersion + " instalada no arquivo do jogo.", 19, C_TEXT, W / 2, 336, 1);
-        int resta = std::max(0, 3 - int(elapsedSec() - g_updateDoneAt));
-        drawText(g_fontBody, "O jogo reabre sozinho em " + std::to_string(resta) + "s, já na versão nova.", 17, C_TEXT2, W / 2, 372, 1);
+        drawText(g_fontDisplay, "Atualização instalada!", 34, C_GREEN, W / 2, 300, 1);
+        drawText(g_fontBody, "O jogo reabre sozinho já na versão nova.", 19, C_TEXT, W / 2, 348, 1);
         drawModalButton(500, 412, 280, "(A) REABRIR AGORA", true);
         return;
     }
     const char* phase = g_dlStatus.state == DownloadState::Verifying ? "Conferindo o arquivo..."
-        : g_dlStatus.state == DownloadState::Installing ? "Instalando a versão nova..." : "Baixando atualização...";
-    drawText(g_fontDisplay, phase, 32, C_TEXT, W / 2, 262, 1);
-    if (!g_dlStatus.step.empty())
-        drawText(g_fontBodyBold, g_dlStatus.step, 19, C_FOCUS, W / 2, 302, 1);
-    double frac = g_dlStatus.total > 0 ? double(g_dlStatus.downloaded) / double(g_dlStatus.total) : 0;
-    if (frac > 1) frac = 1;
-    roundedRect(360, 330, 560, 28, 14, C_CARD, C_LINE, 1);
-    if (frac > 0) roundedRect(364, 334, int(552 * frac), 20, 10, C_GREEN, C_GREEN, 0);
-    char buf[128];
-    snprintf(buf, sizeof(buf), "%.1f de %.1f MB  (%d%%)", g_dlStatus.downloaded / 1048576.0,
-             g_dlStatus.total / 1048576.0, int(frac * 100));
-    drawText(g_fontBody, buf, 18, C_TEXT2, W / 2, 392, 1);
-    drawText(g_fontBody, "Não feche o jogo. O botão de baixo (B) cancela.", 15, C_MUTED, W / 2, 452, 1);
+        : g_dlStatus.state == DownloadState::Installing ? "Instalando atualização..." : "Baixando atualização...";
+    drawText(g_fontDisplay, phase, 32, C_TEXT, W / 2, 300, 1);
+    double frac = g_dlStatus.total > 0 ? double(g_dlStatus.downloaded) / double(g_dlStatus.total) : -1;
+    if (g_dlStatus.state != DownloadState::Downloading) frac = -1;
+    drawProgressBar(t, frac);
+    drawText(g_fontBody, "Não feche o jogo. (B) cancela.", 15, C_MUTED, W / 2, 452, 1);
 }
 
 static void drawUpdateFailedModal() {
     drawModalShell(hex(UiTheme::HEX_VERMELHO_CLARO_EF4444));
-    drawText(g_fontDisplay, "A atualização não deu certo", 32, C_TEXT, W / 2, 262, 1);
-    drawText(g_fontBodyBold, g_updateFailStep, 19, C_FOCUS, W / 2, 306, 1);
-    // ultima linha util do detalhe (passo/erro exatos), cortada p/ caber
-    std::string last = g_updateFailDetail;
-    size_t nl = last.find_last_not_of("\n");
-    if (nl != std::string::npos) last = last.substr(0, nl + 1);
-    size_t p = last.rfind('\n');
-    if (p != std::string::npos) last = last.substr(p + 1);
-    if (last.size() > 88) last = last.substr(0, 88);
-    drawText(g_fontBody, last, 15, C_TEXT2, W / 2, 344, 1);
-    drawText(g_fontBody, "Seu jogo atual continua intacto. O log já foi enviado sozinho.", 16, C_TEXT, W / 2, 382, 1);
-    drawModalButton(330, 412, 300, "(A) ENVIAR LOG DE NOVO", true);
+    drawText(g_fontDisplay, "A atualização não deu certo", 32, C_TEXT, W / 2, 300, 1);
+    drawText(g_fontBody, "Seu jogo atual continua intacto.", 19, C_TEXT2, W / 2, 348, 1);
+    drawModalButton(330, 412, 300, "(A) TENTAR DE NOVO", true);
     drawModalButton(660, 412, 240, "(B) FECHAR", false);
 }
 
 static void drawUpdateModal() {
     drawModalShell(C_FOCUS);
-    drawText(g_fontDisplay, "Nova versão disponível", 34, C_TEXT, W / 2, 282, 1);
-    drawText(g_fontBody, "A v" + g_remoteVersion + " chegou. Baixar agora?", 20, C_TEXT, W / 2, 336, 1);
-    drawText(g_fontBody, "Baixa, instala e reabre sozinho na versão nova.", 16, C_TEXT2, W / 2, 370, 1);
+    drawText(g_fontDisplay, "Nova versão disponível", 34, C_TEXT, W / 2, 290, 1);
+    drawText(g_fontBody, "A v" + g_remoteVersion + " chegou. Baixar e instalar agora?", 20, C_TEXT, W / 2, 340, 1);
     drawModalButton(370, 412, 240, "(A) SIM", true);
     drawModalButton(670, 412, 240, "(B) AGORA NÃO", false);
 }
@@ -88,14 +99,12 @@ static void drawUpdateModal() {
 static void drawPendingModal() {
     drawModalShell(C_GREEN);
     if (g_installTimedOut && !g_installDone) {
-        drawText(g_fontDisplay, "A instalação demorou demais", 32, C_FOCUS, W / 2, 282, 1);
-        drawText(g_fontBody, "Seu jogo atual continua intacto.", 19, C_TEXT, W / 2, 336, 1);
-        drawText(g_fontBody, "Veja Rede — diagnóstico ou tente abrir de novo.", 16, C_TEXT2, W / 2, 370, 1);
+        drawText(g_fontDisplay, "A instalação demorou demais", 32, C_FOCUS, W / 2, 300, 1);
+        drawText(g_fontBody, "Seu jogo atual continua intacto.", 19, C_TEXT, W / 2, 348, 1);
         drawModalButton(500, 412, 280, "(A) IR AO MENU", true);
         return;
     }
-    drawText(g_fontDisplay, "Atualizado para v" + g_pendingVersion + "!", 34, C_GREEN, W / 2, 282, 1);
-    drawText(g_fontBody, "Instalado no arquivo do seu atalho.", 19, C_TEXT, W / 2, 336, 1);
-    drawText(g_fontBody, "O jogo reabre sozinho já na versão nova.", 17, C_TEXT2, W / 2, 370, 1);
+    drawText(g_fontDisplay, "Atualizado para v" + g_pendingVersion + "!", 34, C_GREEN, W / 2, 300, 1);
+    drawText(g_fontBody, "O jogo reabre sozinho já na versão nova.", 19, C_TEXT, W / 2, 348, 1);
     drawModalButton(500, 412, 280, "(A) REABRIR AGORA", true);
 }

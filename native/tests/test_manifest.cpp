@@ -65,6 +65,19 @@ int main() {
     CHECK(!validRuntimeArgv0("sdmc:/switch/outro.txt"));
     CHECK(!validRuntimeArgv0("https://evil.example/the-resistance-nativo.nro"));
 
+    // Comparacao de versao: igual/menor/malformada NUNCA oferece update.
+    CHECK(!versionGreater("0.9.4", "0.9.4"));   // o bug relatado
+    CHECK(!versionGreater("0.9.3", "0.9.4"));
+    CHECK(versionGreater("0.9.5", "0.9.4"));
+    CHECK(versionGreater("0.9.9", "0.9.4"));    // salto de versao antiga
+    CHECK(versionGreater("1.0.0", "0.9.9"));
+    CHECK(!versionGreater("0.9.10", "0.10.0")); // numerico, nao texto
+    CHECK(versionGreater("0.10.0", "0.9.10"));
+    CHECK(!versionGreater("x", "0.9.4"));
+    CHECK(!versionGreater("0.9.4", ""));
+    CHECK(!versionGreater("0.9", "0.9.4"));
+    CHECK(!versionGreater("0.9.4.1", "0.9.4"));
+
     std::printf("test_manifest: %d verificacoes, %d falhas\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }
