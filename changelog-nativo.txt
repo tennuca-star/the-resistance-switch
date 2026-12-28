@@ -1,1 +1,1 @@
-v0.14.2: auditoria homebrew completa (Sphaira/App Store) - TLS verificado explicito, saida protegida, teste automatico contra a trava voltar.
+v0.14.3: Home inteligente - acao principal grande (Continuar com resumo ou Nova Partida), Regras quieta a direita, foco ja na acao principal, rodape minimo.

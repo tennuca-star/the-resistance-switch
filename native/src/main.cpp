@@ -115,7 +115,7 @@ static int g_confirmAction = 0; // 1 = Encerrar partida, 2 = Apagar save, 3 = Sa
 static std::string g_confirmTitle, g_confirmSub;
 static double g_exitHold = 0.0; // segurar (+)+(−) 1,2s abre a confirmação de saída
 
-static int g_titleFocus = 1;
+static int g_titleFocus = 0; // v0.14.3: foco inteligente = ação principal
 static int g_rulesTab = 0;            // 0 regras, 1 papéis, 2 controles, 3 config
 static int g_setupTab = 0;            // 0 modo & papéis, 1 primos, 2 sala & config
 static int g_configFocus = 0;
@@ -473,7 +473,8 @@ static bool wasInLastFailedMission(int playerId) {
 // Aqui só ficam os atalhos que leem o estado global e chamam ui_home.h.
 static std::string homeSaveDesc() {
     return ::homeSaveDesc(g_hasGame, g_game.missionIndex,
-                          g_game.resistanceScore, g_game.spyScore);
+                          g_game.resistanceScore, g_game.spyScore,
+                          int(g_game.players.size()));
 }
 static const std::vector<HomeCardSpec>& homeItems() {
     static std::vector<HomeCardSpec> cache;
@@ -493,8 +494,10 @@ static const std::vector<HomeCardSpec>& homeItems() {
 
 
 static void drawTitle(double t) {
+    std::string novaDesc = std::to_string(selectedCount()) + " jogadores · 5 a 10 na TV";
     renderHomeV16(t, g_titleFocus, g_hasSave, homeSaveDesc(), kVersion,
-                  [](int bx, int by, int cw, int ch, int i) { addHit(bx, by, cw, ch, HIT_TITLE_ITEM, i); });
+                  [](int bx, int by, int cw, int ch, int i) { addHit(bx, by, cw, ch, HIT_TITLE_ITEM, i); },
+                  false, novaDesc);
 }
 
 #include "ui_rules.h"
@@ -897,7 +900,7 @@ int main(int argc, char* argv[]) {
                 clickFeedback(Sfx::Confirm);
                 if (g_confirmAction == 1) {
                     clearSave(); g_hasGame = false; g_paused = false; g_preMatchSummary = false; clearSecretLock();
-                    setScreen(SCR_TITLE); g_titleFocus = 1; toast("Partida encerrada.");
+                    setScreen(SCR_TITLE); g_titleFocus = 0; toast("Partida encerrada.");
                 } else if (g_confirmAction == 2) {
                     clearSave(); toast("Partida salva apagada.");
                 } else if (g_confirmAction == 3) {
@@ -969,7 +972,7 @@ int main(int argc, char* argv[]) {
                 if (g_pauseFocus == 0) g_paused = false;
                 else if (g_pauseFocus == 1) { g_peekStage = 1; g_peekTarget = 0; }
                 else if (g_pauseFocus == 2) { g_paused = false; g_historyOpen = true; g_historyPage = std::min(4, g_game.missionIndex); g_historyOpenedAt = nowSec; }
-                else if (g_pauseFocus == 3) { autoSave(); g_paused = false; setScreen(SCR_TITLE); g_titleFocus = 1; }
+                else if (g_pauseFocus == 3) { autoSave(); g_paused = false; setScreen(SCR_TITLE); g_titleFocus = 0; }
                 else {
                     g_confirmOpen = true; g_confirmAction = 1;
                     g_confirmTitle = "ENCERRAR PARTIDA?";

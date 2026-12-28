@@ -17,26 +17,35 @@ struct HomeCardSpec {
     int action; // 1 = Regras, 0 = Nova Partida, 5 = Continuar (sem card Atualizar: ZL+ZR)
 };
 
-static inline std::vector<HomeCardSpec> buildHomeCards(bool hasSave, const std::string& saveDesc) {
+// v0.14.3 — Home inteligente: a ação principal vem PRIMEIRO e maior.
+// Com save: CONTINUAR manda; sem save: NOVA PARTIDA manda. REGRAS é
+// secundária e quieta. Foco inicial = índice 0 (a ação principal).
+static inline std::vector<HomeCardSpec> buildHomeCards(bool hasSave, const std::string& saveDesc,
+                                                        const std::string& novaDesc = "") {
     using namespace UiTheme;
     std::vector<HomeCardSpec> cards;
-    // Ordem do HTML v1.6: REGRAS, NOVA PARTIDA, CONTINUAR (só com save).
-    // Atualizar NÃO é card: comando discreto ZL+ZR no rodapé da Home.
+    const std::string novaD = novaDesc.empty() ? g_content.homeNovaDesc : novaDesc;
+    if (hasSave) {
+        cards.push_back({"v16_history", g_content.homeContinuarTitulo,
+                         saveDesc.empty() ? g_content.homeContinuarDesc : saveDesc,
+                         g_content.homeContinuarTag, hex(HEX_ART_PURP_TOP), hex(HEX_ART_PURP_BOT),
+                         hex(HEX_ART_PURP_ICO), 5});
+        cards.push_back({"v16_shield", g_content.homeNovaTitulo, novaD, "",
+                         hex(HEX_ART_BLUE_TOP), hex(HEX_ART_BLUE_BOT), hex(HEX_ACCENT), 0});
+    } else {
+        cards.push_back({"v16_shield", g_content.homeNovaTitulo, novaD, "",
+                         hex(HEX_ART_BLUE_TOP), hex(HEX_ART_BLUE_BOT), hex(HEX_ACCENT), 0});
+    }
     cards.push_back({"v16_book", g_content.homeRegrasTitulo, g_content.homeRegrasDesc, "",
                      hex(HEX_ART_BOOK_TOP), hex(HEX_ART_BOOK_BOT), hex(HEX_CMD), 1});
-    cards.push_back({"v16_shield", g_content.homeNovaTitulo, g_content.homeNovaDesc, "",
-                     hex(HEX_ART_BLUE_TOP), hex(HEX_ART_BLUE_BOT), hex(HEX_ACCENT), 0});
-    if (hasSave) {
-        cards.push_back({"v16_history", g_content.homeContinuarTitulo, saveDesc.empty() ? g_content.homeContinuarDesc : saveDesc,
-                         g_content.homeContinuarTag, hex(HEX_ART_PURP_TOP), hex(HEX_ART_PURP_BOT), hex(HEX_ART_PURP_ICO), 5});
-    }
     return cards;
 }
 
 // Renderiza a Tela 1 (HOME) com foco em legibilidade 3m+ na TV
 template <typename HitFn>
 static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std::string& saveDesc,
-                                 const char* versionStr, HitFn onHit, bool instant = false) {
+                                 const char* versionStr, HitFn onHit, bool instant = false,
+                                 const std::string& novaDesc = "") {
     using namespace UiTheme;
     // 1. Cabeçalho limpo e bem legível
     setColor(hex(HEX_HEADER, 245));
@@ -55,7 +64,7 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
 
     // Versão em pílula no canto superior direito
     {
-        std::string ver = std::string("v") + versionStr;
+        std::string ver = std::string("v") + versionStr + " · Conteúdo v" + std::to_string(g_content.versao);
         int verW = textWidth(g_fontUi800, ver, FONT_HOME_VERSION) + 30;
         int verX = W - MARGIN_X - verW;
         roundedRect(verX, 31, verW, 34, 17, hex(HEX_PANEL), C_BORDER, 1);
@@ -69,23 +78,29 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
     static bool cardsCacheHasSave = false;
     static std::string cardsCacheDesc;
     static int cardsCacheContent = -1;
-    if (cardsCache.empty() || cardsCacheHasSave != hasSave || cardsCacheDesc != saveDesc || cardsCacheContent != g_content.versao) {
-        cardsCache = buildHomeCards(hasSave, saveDesc);
+    static std::string cardsCacheNova;
+    if (cardsCache.empty() || cardsCacheHasSave != hasSave || cardsCacheDesc != saveDesc || cardsCacheContent != g_content.versao || cardsCacheNova != novaDesc) {
+        cardsCache = buildHomeCards(hasSave, saveDesc, novaDesc);
         cardsCacheHasSave = hasSave;
         cardsCacheDesc = saveDesc;
         cardsCacheContent = g_content.versao;
+        cardsCacheNova = novaDesc;
     }
     const std::vector<HomeCardSpec>& cards = cardsCache;
     int count = int(cards.size());
+    // Layout v0.14.3: principal grande à esquerda; secundários à direita
+    // (um alto sem save; dois empilhados com save). Palco 1280x720.
     const int gap = 24;
-    const int cw = std::min(440, (W - 2 * MARGIN_X - (count - 1) * gap) / count);
-    const int ch = HOME_CARD_H;
-    const int baseY = HOME_CARD_Y;
-    const int artH = HOME_ART_H;
-    const int icoSz = HOME_ICON_SZ;
-    const int titleSz = FONT_HOME_CARD_TITLE;
-    const int descSz  = FONT_HOME_CARD_DESC;
-    int startX = (W - (count * cw + (count - 1) * gap)) / 2;
+    const int baseY = 120;
+    const int totalH = 512;
+    const int primW = 700;
+    const int secX = MARGIN_X + primW + gap;
+    const int secW = W - MARGIN_X - secX;
+    auto cardRect = [&](int i, int& bx, int& by, int& cw, int& ch) {
+        if (i == 0) { bx = MARGIN_X; by = baseY; cw = primW; ch = totalH; }
+        else if (count == 2) { bx = secX; by = baseY; cw = secW; ch = totalH; }
+        else { int sh = (totalH - gap) / 2; bx = secX; cw = secW; ch = sh; by = baseY + (i - 1) * (sh + gap); }
+    };
 
     static double lift[4] = {};
     for (int i = 0; i < count; i++) {
@@ -94,45 +109,53 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
         if (instant) lift[i] = targetLift;
         else lift[i] += (targetLift - lift[i]) * 0.25;
 
-        int bx = startX + i * (cw + gap);
-        int by = baseY + int(round(lift[i]));
-        Uint8 alpha = f ? 255 : 204;
+        int bx, by0, cw, ch;
+        cardRect(i, bx, by0, cw, ch);
+        int by = by0 + int(round(lift[i]));
+        const bool primary = (i == 0);
+        const bool stacked = (count == 3 && i > 0);
+        Uint8 alpha = f ? 255 : (primary ? 230 : 190);
 
-        if (f) {
-            focusGlow(bx, by, cw, ch, RADIUS_HOME_CARD, C_FOCUS, t);
-        } else {
-            drawCardShadow(bx, by, cw, ch, RADIUS_HOME_CARD, 120, 10);
-        }
-
+        if (f) focusGlow(bx, by, cw, ch, RADIUS_HOME_CARD, C_FOCUS, t);
+        else drawCardShadow(bx, by, cw, ch, RADIUS_HOME_CARD, 110, 10);
         roundedRectGrad(bx, by, cw, ch, RADIUS_HOME_CARD, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT),
                         f ? C_FOCUS : C_BORDER, f ? 3 : 2, alpha);
 
-        int ax = bx + 14, ay = by + 14, aw = cw - 28;
-        roundedRectGrad(ax, ay, aw, artH, RADIUS_PLAYER_CARD - 4, cards[i].artTop, cards[i].artBot, C_BORDER, 1, alpha);
-        drawSceneGrid(ax + 4, ay + 4, aw - 8, artH - 8, 32, hex(UiTheme::HEX_AZUL_MEDIO_3A506E, Uint8((56 * int(alpha)) / 255)));
-
-        drawSpriteTinted(cards[i].iconName, ax + (aw - icoSz) / 2, ay + (artH - icoSz) / 2,
-                         icoSz, icoSz, cards[i].iconColor, alpha);
-
         Color tCol = C_TEXT; tCol.a = alpha;
         Color dCol = C_TEXT2; dCol.a = alpha;
-        int titleY = by + 14 + artH + 44;
-        drawTextFit(g_fontDisp800, cards[i].title, titleSz, tCol, bx + cw / 2, titleY, cw - 24, 1, 34);
-        drawTextFit(g_fontUi700, cards[i].desc, descSz, dCol, bx + cw / 2, titleY + 44, cw - 24, 1, 18);
-
-        if (!cards[i].saveTag.empty()) {
-            SealSpec chip = sealTone(SealTone::SaveChip, cards[i].saveTag, "v16_check");
-            chip.h = 34; chip.radius = 14; chip.fontPx = FONT_HOME_SAVE_CHIP; chip.minPx = FONT_HOME_SAVE_CHIP;
-            chip.iconSz = 20; chip.iconDx = 10; chip.textDx = 38;
-            chip.widthPad = 52; chip.fitSlack = 52; chip.alpha = alpha;
-            int chipW = measureSealFit(chip);
-            drawSealFit(bx + (cw - chipW) / 2, titleY + 68, chipW, chip);
+        if (stacked) {
+            // Secundário empilhado: ícone à esquerda, texto à direita.
+            int ax = bx + 14, ay = by + 14, aw = 168, ah = ch - 28;
+            roundedRectGrad(ax, ay, aw, ah, RADIUS_PLAYER_CARD - 4, cards[i].artTop, cards[i].artBot, C_BORDER, 1, alpha);
+            drawSceneGrid(ax + 4, ay + 4, aw - 8, ah - 8, 28, hex(UiTheme::HEX_AZUL_MEDIO_3A506E, Uint8((48 * int(alpha)) / 255)));
+            drawSpriteTinted(cards[i].iconName, ax + (aw - 104) / 2, ay + (ah - 104) / 2, 104, 104, cards[i].iconColor, alpha);
+            int tx = bx + 202;
+            drawTextFit(g_fontDisp800, cards[i].title, 42, tCol, tx, by + ch / 2 - 26, cw - 218, 0, 30);
+            drawTextFit(g_fontUi700, cards[i].desc, 20, dCol, tx, by + ch / 2 + 22, cw - 218, 0, 17);
+        } else {
+            int artH = primary ? 296 : 300;
+            int icoSz = primary ? 196 : 164;
+            int ax = bx + 14, ay = by + 14, aw = cw - 28;
+            roundedRectGrad(ax, ay, aw, artH, RADIUS_PLAYER_CARD - 4, cards[i].artTop, cards[i].artBot, C_BORDER, 1, alpha);
+            drawSceneGrid(ax + 4, ay + 4, aw - 8, artH - 8, 32, hex(UiTheme::HEX_AZUL_MEDIO_3A506E, Uint8((56 * int(alpha)) / 255)));
+            drawSpriteTinted(cards[i].iconName, ax + (aw - icoSz) / 2, ay + (artH - icoSz) / 2, icoSz, icoSz, cards[i].iconColor, alpha);
+            int titleY = by + 14 + artH + (primary ? 58 : 52);
+            drawTextFit(g_fontDisp800, cards[i].title, primary ? 68 : 50, tCol, bx + cw / 2, titleY, cw - 24, 1, 36);
+            drawTextFit(g_fontUi700, cards[i].desc, primary ? 27 : 22, dCol, bx + cw / 2, titleY + (primary ? 52 : 46), cw - 24, 1, 18);
+            if (!cards[i].saveTag.empty()) {
+                SealSpec chip = sealTone(SealTone::SaveChip, cards[i].saveTag, "v16_check");
+                chip.h = 36; chip.radius = 15; chip.fontPx = FONT_HOME_SAVE_CHIP; chip.minPx = FONT_HOME_SAVE_CHIP;
+                chip.iconSz = 20; chip.iconDx = 10; chip.textDx = 38;
+                chip.widthPad = 52; chip.fitSlack = 52; chip.alpha = alpha;
+                int chipW = measureSealFit(chip);
+                drawSealFit(bx + (cw - chipW) / 2, titleY + 82, chipW, chip);
+            }
         }
 
         onHit(bx, by, cw, ch, i);
     }
 
-    drawFooter({{"D-Pad", g_content.rodapeEscolher}, {"A", g_content.rodapeAbrir}, {"X", g_content.rodapeTutorial},
+    drawFooter({{"D-Pad", g_content.rodapeEscolher}, {"A", g_content.rodapeAbrir},
                 {"B", g_content.rodapeSair}, {"ZL+ZR", g_content.rodapeAtualizar}}, 1, t);
 }
 
@@ -148,10 +171,13 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
 
 // Descrição do card CONTINUAR a partir do estado da partida salva.
 static inline std::string homeSaveDesc(bool hasGame, int missionIndex,
-                                       int resistanceScore, int spyScore) {
+                                       int resistanceScore, int spyScore, int playerCount = 0) {
     if (!hasGame) return "Retomar partida salva";
-    return "Rodada " + std::to_string(missionIndex + 1) + " · Resistência " +
-           std::to_string(resistanceScore) + " × " + std::to_string(spyScore);
+    std::string d;
+    if (playerCount >= 5 && playerCount <= 10) d += std::to_string(playerCount) + " jogadores · ";
+    d += "Rodada " + std::to_string(missionIndex + 1) + " · Resistência " +
+         std::to_string(resistanceScore) + " × " + std::to_string(spyScore) + " Espiões";
+    return d;
 }
 
 // Cards atuais da Home (2 sem save / 3 com save).

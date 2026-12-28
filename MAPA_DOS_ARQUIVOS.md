@@ -84,7 +84,7 @@ componente. **Nunca redesenhar o mesmo objeto dentro de uma tela.**
 
 | Tela | Arquivo |
 |---|---|
-| **Home** | `ui_home.h` — cards, desenho, foco, comandos (incl. ZL+ZR atualizar) |
+| **Home** | `ui_home.h` — Home inteligente v0.14.3: card principal grande + secundários, foco, comandos (incl. ZL+ZR atualizar) |
 | **Setup** (Como Jogar / Regras / Jogadores) | `ui_setup.h` (desenho) + pontes em `ui_wrappers.h` |
 | **Papel** (olhos fechados → cortina → revelado) | `ui_role.h` + `ui_role_screen.h` |
 | **Resumo da sala / Narração da noite** | `ui_prematch.h` / `ui_night.h` |

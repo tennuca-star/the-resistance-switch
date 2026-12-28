@@ -1,5 +1,14 @@
 # O que mudou em cada versão — The Resistance (Switch)
 
+## v0.14.3 — Home inteligente
+
+- A ação principal manda na Home: com partida salva, CONTINUAR grande à
+  esquerda com resumo (jogadores, rodada e placar); sem save, NOVA
+  PARTIDA grande com a quantidade de jogadores lembrada.
+- REGRAS E AJUSTES vira secundária e quieta à direita; foco já abre na
+  ação principal; rodapé mínimo (Escolher, Abrir, Sair, ZL+ZR Atualizar).
+- Versão e versão de conteúdo juntas no canto, discretas.
+
 ## v0.14.2 — homebrew auditado contra Sphaira e App Store
 
 - Pesquisa no código público de Sphaira, Homebrew App Store, Awoo e

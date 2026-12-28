@@ -218,8 +218,8 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
     drawBackdrop(0.0, redMood ? 2 : 0, false);
 
     if (id == "home_com_save" || id == "home_sem_save") {
-        renderHomeV16(0.0, 1, id == "home_com_save", "Rodada 2 · Resistência 1 × 0", APP_VERSION_STR,
-                      [](int, int, int, int, int) {}, true);
+        renderHomeV16(0.0, 0, id == "home_com_save", "8 jogadores · Rodada 2 · Resistência 1 × 0 Espiões", APP_VERSION_STR,
+                      [](int, int, int, int, int) {}, true, "8 jogadores · 5 a 10 na TV");
         return;
     }
 

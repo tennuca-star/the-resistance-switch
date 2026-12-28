@@ -157,3 +157,7 @@ Palco 1280×720, escala lida da saída real: 1,0 portátil, 1,5 TV Full HD
 6. Push único → CI compila, publica Release e atualiza o manifest.
 7. Documentos históricos levam aviso "HISTÓRICO" no topo e não são
    fonte da verdade (lista em MAPA_DOS_ARQUIVOS.md).
+
+## Home inteligente (v0.14.3)
+
+Ação principal grande à esquerda (CONTINUAR com resumo do save, ou NOVA PARTIDA com jogadores lembrados); secundárias quietas à direita; foco inicial na principal; rodapé mínimo Escolher/Abrir/Sair/ZL+ZR Atualizar; versão + conteúdo no canto.
