@@ -4,3 +4,5 @@
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
 #define APP_VERSION_STR "0.11.0"
+
+// v0.11.0
