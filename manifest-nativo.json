@@ -1,8 +1,8 @@
 {
-  "version": "0.9.8",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.8/the-resistance-nativo.nro",
+  "version": "0.9.9",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.9/the-resistance-nativo.nro",
   "sizeBytes": 15691054,
-  "sha256": "b23b723200158471defb321e99df477233dd66acf24dd25a003adbc8b5f3d153",
-  "changelog": "v0.9.8: desfragmentacao geral sem mudar o jogo: cada tela em arquivo proprio e objetos compartilhados unicos (banner, placar, card, rodape, animacoes e todas as cores em tokens), igual selecao inteligente: mudar uma cor ou componente uma vez muda no jogo inteiro. Visual e regras iguais aos da v0.9.7. ",
+  "sha256": "e56136beee23e96f9b3598ebffc0cf6c1550ede7ea8b03a09626ebd87a880098",
+  "changelog": "v0.9.9: atualizacao simples: uma barrinha de progresso e pronto, sem log na tela. Corrigido o aviso de atualizar para a mesma versao. De qualquer versao antiga o jogo baixa direto a mais nova, instala sozinho e reabre atualizado. v0.9.8: desfragmentacao geral sem mudar o jogo: cada tela em arquivo proprio e objetos compartilhados unicos (banner, placar, card, rodape, animacoes e todas as cores em tokens), igual selecao inteligente: mudar uma cor ou componente uma vez muda no jogo inteiro. Visual",
   "buildDate": "2026-12-27"
 }
