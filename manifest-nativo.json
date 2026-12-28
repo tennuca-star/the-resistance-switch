@@ -1,8 +1,8 @@
 {
-  "version": "0.14.7",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.7/the-resistance-nativo.nro",
-  "sizeBytes": 15715630,
-  "sha256": "b57797602fa11c21eeafa6eef8489bf402462526ed8c5f0feeb7f22e0dd2e3b7",
-  "changelog": "v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal, secundarios com icone grande, selo de versao em capsula. v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retratos cinza), docs consolidados em docs/historico, raiz limpa para IA. ",
+  "version": "0.14.8",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.8/the-resistance-nativo.nro",
+  "sizeBytes": 15863086,
+  "sha256": "1c8bdb3fda9bd6e330b1ec8497114ef07b6e0a4526127f29aee2c8121fd6c207",
+  "changelog": "v0.14.8: Botoes do rodape profissionais (pack flat-gamepad-icons, CC-BY-SA) em todas as telas, nitidos em Full HD. v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal, secundarios com icone grande, selo de versao em capsula. v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retratos cinza), docs consolidados em docs/historico, raiz limpa para IA.  ",
   "buildDate": "2026-12-28"
 }
