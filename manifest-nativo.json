@@ -1,8 +1,8 @@
 {
-  "version": "0.14.4",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.4/the-resistance-nativo.nro",
+  "version": "0.14.5",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.5/the-resistance-nativo.nro",
   "sizeBytes": 15715630,
-  "sha256": "343a1a1b6687c4723372d87fe171d2b2f7b1ed57a4b3f35ed30c97e632ee393d",
-  "changelog": "v0.14.4: Tela de revisao nova (Confira a Mesa) - badges com icone, selo de jogadores, foto preenchendo o card com foco no rosto, nome gigante, rodape em capsula. ",
+  "sha256": "34f9a9182be0144477ec7ac4b94763b1d3471050b94805a6c6685dcc36bda682",
+  "changelog": "v0.14.5: Assets organizados no GitHub - guia docs/ASSETS.md com catalogo dos 79 assets, como baixar (Code > Download ZIP), substituir e pedir asset novo para outra IA. Sem mudanca visual. v0.14.4: Tela de revisao nova (Confira a Mesa) - badges com icone, selo de jogadores, foto preenchendo o card com foco no rosto, nome gigante, rodape em capsula. ",
   "buildDate": "2026-12-28"
 }
