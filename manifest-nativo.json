@@ -1,8 +1,8 @@
 {
-  "version": "0.13.0",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.13.0/the-resistance-nativo.nro",
-  "sizeBytes": 15707438,
-  "sha256": "d925a0f06a6ff00f9025b86553c006d7c81b5958b8022523d06605c3a18078aa",
-  "changelog": "v0.13.0: jogo mais imersivo na TV - quem vai pra batalha fica verde no card (sem carimbo), menos texto na tela, respiro animado antes de votar e da missao, placar limpo e botoes do rodape desenhados nitidos. ",
+  "version": "0.14.0",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.0/the-resistance-nativo.nro",
+  "sizeBytes": 15715630,
+  "sha256": "fdf391d74ed4eec83ba51e4990e6f075bc3ff569de6a5e86a95243f6ac6536a9",
+  "changelog": "v0.14.0: agora textos, cores e tempos mudam sem recompilar o jogo - edicao pontual em 1 minuto pelo conteudo.json, baixado no ZL+ZR. Visual igual ao da v0.13.0. ",
   "buildDate": "2026-12-28"
 }
