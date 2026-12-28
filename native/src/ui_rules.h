@@ -79,11 +79,11 @@ static void drawRules() {
         }
         int ry = by + 6 * 62 + 8;
         roundedRect(bx, ry, bw, 98, 14, hex(UiTheme::HEX_VERMELHO_FUNDO_2B1115), C_SPY, 2);
-        drawText(g_fontDisplay, "Vibração inequívoca por facção (individual por controle!)", 25, C_FOCUS, bx + 28, ry + 30);
-        drawText(g_fontBodyBold, "1 pulso curto = Resistência (Azul)  •  2 pulsos = Especial Azul  •  3 pulsos fortes = ESPIÃO!",
+        drawText(g_fontDisplay, "Vibração neutra: igual para todo mundo", 25, C_FOCUS, bx + 28, ry + 30);
+        drawText(g_fontBodyBold, "Nenhum pulso entrega seu time: aprovar, rejeitar e papel vibram igual.",
                  20, C_TEXT, bx + 28, ry + 68);
     } else {
-        const char* ctrl[3] = {"1 controle (passa e joga)", "Multi-controle (até 8)", "Duplas (2 por controle)"};
+        const char* ctrl[3] = {"1 controle (passa e joga)", "Multi-controle (até 8)", "Duplas (Joy-Con deitado)"};
         std::string labels[9] = {"Vibração", "Volume do som", "Controles", "Votação da equipe", "Tema visual",
                                  "Cronômetro", "Modo Mediador (Guia)", "Teste e Mapa de Controles", "Apagar partida salva"};
         std::string values[9] = {
@@ -109,6 +109,6 @@ static void drawRules() {
             addHit(bx + 36, ry, bw - 72, 44, HIT_CONFIG_ITEM, i);
         }
     }
-    addHit(0, 662, W, 58, HIT_BACK, 0);
+    addHit(0, 656, W, 64, HIT_BACK, 0);
     drawFooter({{"L/R", "Trocar aba"}, {"D-Pad", "Navegar"}, {"A", "Selecionar"}, {"B", "Voltar"}}, -1, elapsedSec());
 }

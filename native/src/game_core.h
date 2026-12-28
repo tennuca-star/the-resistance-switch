@@ -239,6 +239,18 @@ inline void shuffleInPlace(std::vector<T>& list, std::mt19937& rng) {
   }
 }
 
+// Semeia o mt19937 com entropia EXTERNA (quem chama fornece; no Switch,
+// randomGet() da libnx no main.cpp -- o nucleo nao conhece a plataforma).
+// seed_seq com varias palavras: tick de boot sozinho e previsivel o
+// bastante p/ adivinhar sorteio de papeis; 8+ palavras de CSPRNG nao.
+// Sem palavras (nullptr/0), mantem o estado atual do rng.
+inline void seedRngFromEntropy(std::mt19937& rng, const uint32_t* words,
+                               size_t count) {
+  if (!words || count == 0) return;
+  std::seed_seq seq(words, words + count);
+  rng.seed(seq);
+}
+
 // ------------------------------------------------------- papéis / deck
 struct ReconcileResult {
   RoleOptions options;
@@ -347,6 +359,65 @@ inline bool buildRoleDeck(int playerCount, Mode mode, RoleOptions rawOptions,
 }
 
 // -------------------------------------------------------------- jogadores
+// Limite unico de nome (bytes UTF-8) p/ save, perfis e teclado do Switch.
+// Antes: deserialize aceitava 64, perfis nao tinham teto e o nome editado
+// no swkbd entrava cru (controle/quebra de linha corrompia o arquivo).
+inline const size_t kMaxPlayerNameBytes = 64;
+
+// UTF-8 bem-formado, sem controles (incl. \n/\r/\t e DEL), nao vazio,
+// dentro do teto. Espaco nas pontas e recusado (nome " fantasma").
+inline bool validPlayerName(const std::string& name) {
+  if (name.empty() || name.size() > kMaxPlayerNameBytes) return false;
+  if (name.front() == ' ' || name.back() == ' ') return false;
+  for (size_t i = 0; i < name.size();) {
+    unsigned char c = static_cast<unsigned char>(name[i]);
+    if (c < 0x20 || c == 0x7f) return false;
+    if (c < 0x80) { i += 1; continue; }
+    size_t extra = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2
+                   : (c & 0xF8) == 0xF0 ? 3 : 0;
+    if (extra == 0 || i + extra >= name.size()) return false;
+    uint32_t cp = c & (extra == 1 ? 0x1F : extra == 2 ? 0x0F : 0x07);
+    for (size_t k = 1; k <= extra; ++k) {
+      unsigned char cc = static_cast<unsigned char>(name[i + k]);
+      if ((cc & 0xC0) != 0x80) return false;
+      cp = (cp << 6) | (cc & 0x3F);
+    }
+    // Overlong, surrogates e acima de U+10FFFF nao sao nome de ninguem.
+    uint32_t minCp = extra == 1 ? 0x80 : extra == 2 ? 0x800 : 0x10000;
+    if (cp < minCp || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))
+      return false;
+    i += extra + 1;
+  }
+  return true;
+}
+
+// Limpa nome vindo de teclado/arquivo: tira controles, apara pontas e
+// corta no teto SEM partir um caractere UTF-8 no meio. Retorna "" se
+// nao sobrar nada utilizavel (chamador mantem o nome anterior).
+inline std::string sanitizePlayerName(const std::string& raw,
+                                      size_t maxBytes = kMaxPlayerNameBytes) {
+  std::string out;
+  for (size_t i = 0; i < raw.size();) {
+    unsigned char c = static_cast<unsigned char>(raw[i]);
+    if (c < 0x20 || c == 0x7f) { i += 1; continue; }
+    size_t len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2
+                 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+    if (len == 0 || i + len > raw.size()) break; // sequencia quebrada: para
+    bool contOk = true;
+    for (size_t k = 1; k < len; ++k)
+      if ((static_cast<unsigned char>(raw[i + k]) & 0xC0) != 0x80) contOk = false;
+    if (!contOk) break;
+    if (out.size() + len > maxBytes) break;
+    out.append(raw, i, len);
+    i += len;
+  }
+  size_t begin = out.find_first_not_of(' ');
+  if (begin == std::string::npos) return "";
+  size_t end = out.find_last_not_of(' ');
+  out = out.substr(begin, end - begin + 1);
+  return validPlayerName(out) ? out : std::string("");
+}
+
 struct Player {
   int id = 0;         // assento 0..n-1 (== índice em players)
   int familyId = 0;   // índice em kFamilyRoster
@@ -1392,7 +1463,9 @@ inline std::string serialize(const GameState& state) {
 }
 
 inline bool deserialize(const std::string& text, GameState& out) {
-  // Coleta chave=valor (última ocorrência vence; linhas ruins rejeitam).
+  if (text.size() > 256 * 1024) return false;  // save real tem poucos KB
+  // Coleta chave=valor; chave duplicada ou linha ruim rejeita (antes a
+  // ultima ocorrencia vencia em silencio).
   std::vector<std::pair<std::string, std::string>> entries;
   size_t start = 0;
   bool firstLine = true;
@@ -1407,6 +1480,8 @@ inline bool deserialize(const std::string& text, GameState& out) {
     } else if (!raw.empty()) {
       size_t eq = raw.find('=');
       if (eq == std::string::npos || eq == 0) return false;
+      for (const std::pair<std::string, std::string>& e : entries)
+        if (e.first == raw.substr(0, eq)) return false;
       entries.push_back({raw.substr(0, eq), raw.substr(eq + 1)});
     }
     if (newline == std::string::npos) break;
@@ -1461,6 +1536,7 @@ inline bool deserialize(const std::string& text, GameState& out) {
   // Jogadores + deck coerente com modo/opções (fora de Title/Setup os
   // papéis já foram sorteados; em Title/Setup o deck também é aceito).
   std::vector<int> roleCounts(8, 0);
+  bool familySeen[kFamilyRosterSize] = {false};
   for (int i = 0; i < n; ++i) {
     std::string raw;
     if (!get("p" + std::to_string(i), raw)) return false;
@@ -1476,7 +1552,8 @@ inline bool deserialize(const std::string& text, GameState& out) {
     parts.push_back(raw.substr(s));
     int familyId = 0, role = 0, isBot = 0, hasSeen = 0, lastVote = 0;
     if (!detail::parseInt(parts[0], familyId) || familyId < 0 ||
-        familyId >= kFamilyRosterSize) return false;
+        familyId >= kFamilyRosterSize || familySeen[familyId]) return false;
+    familySeen[familyId] = true;  // mesmo primo 2x na mesa: save invalido
     if (!detail::parseInt(parts[1], role) || role < 0 || role > 7) return false;
     if (!detail::parseInt(parts[2], isBot) || (isBot != 0 && isBot != 1)) return false;
     if (!detail::parseInt(parts[3], hasSeen) || (hasSeen != 0 && hasSeen != 1)) return false;
@@ -1484,8 +1561,8 @@ inline bool deserialize(const std::string& text, GameState& out) {
     Player p;
     p.id = i;
     p.familyId = familyId;
-    if (!detail::unescapeName(parts[5], p.name) || p.name.empty() ||
-        p.name.size() > 64) return false;
+    if (!detail::unescapeName(parts[5], p.name) || !validPlayerName(p.name))
+      return false;
     p.role = static_cast<Role>(role);
     p.faction = factionOf(p.role);
     p.isBot = isBot == 1;
@@ -1494,7 +1571,7 @@ inline bool deserialize(const std::string& text, GameState& out) {
     roleCounts[static_cast<size_t>(role)] += 1;
     state.players.push_back(p);
   }
-  if (state.phase != Phase::Title && state.phase != Phase::Setup) {
+  {
     std::vector<Role> deck;
     if (!buildRoleDeck(n, state.mode, state.roleOptions, deck)) return false;
     std::vector<int> expected(8, 0);
@@ -1555,6 +1632,11 @@ inline bool deserialize(const std::string& text, GameState& out) {
     if (!detail::splitInts(parts[3], v.rejecterIds) ||
         !detail::validIdList(v.rejecterIds, n, true)) return false;
     if (static_cast<int>(v.approverIds.size() + v.rejecterIds.size()) != n) return false;
+    for (int id : v.approverIds)
+      if (idInList(v.rejecterIds, id)) return false;  // particao, nao sobreposicao
+    MissionConfig voteCfg;
+    if (!missionConfig(n, v.missionNumber - 1, voteCfg) ||
+        static_cast<int>(v.teamIds.size()) != voteCfg.teamSize) return false;
     v.approvals = static_cast<int>(v.approverIds.size());
     v.rejections = static_cast<int>(v.rejecterIds.size());
     if (v.approved != (v.approvals > v.rejections)) return false;
@@ -1665,8 +1747,235 @@ inline bool deserialize(const std::string& text, GameState& out) {
     if (!detail::splitInts(parts[3], h.rejecterIds) ||
         !detail::validIdList(h.rejecterIds, n, true)) return false;
     if (static_cast<int>(h.approverIds.size() + h.rejecterIds.size()) != n) return false;
+    for (int id : h.approverIds)
+      if (idInList(h.rejecterIds, id)) return false;
+    MissionConfig histCfg;
+    if (!missionConfig(n, h.missionNumber - 1, histCfg) ||
+        static_cast<int>(h.teamIds.size()) != histCfg.teamSize) return false;
+    if (h.hasMissionOutcome) {
+      if (h.sabotageCount < 0 || h.sabotageCount > histCfg.teamSize) return false;
+      Faction expected = h.sabotageCount >= histCfg.failsRequired
+                             ? Faction::Spy : Faction::Resistance;
+      if (h.missionOutcome != expected) return false;
+    } else if (h.sabotageCount != -1) return false;
     if (h.approved != (h.approverIds.size() > h.rejecterIds.size())) return false;
     state.history.push_back(h);
+  }
+
+  // ---- coerencia de fase (save adulterado/corrompido nao entra no jogo) ----
+  // Invariantes do fluxo real (startMatch..assassinate). Campos "velhos"
+  // que o fluxo nao limpa (mreveal/mqueue apos a missao) so sao cobrados
+  // na fase em que sao o estado vivo.
+  {
+    const Phase ph = state.phase;
+    if (ph == Phase::Title || ph == Phase::Setup) return false;
+
+    // Revelacao: fila = humanos em ordem de assento, cursor dentro dela.
+    std::vector<int> humans;
+    for (const Player& pl : state.players)
+      if (!pl.isBot) humans.push_back(pl.id);
+    if (state.revealQueue != humans) return false;
+    if (ph == Phase::RoleReveal) {
+      if (humans.empty() ||
+          state.revealCursor >= static_cast<int>(humans.size())) return false;
+      for (int i = 0; i < static_cast<int>(humans.size()); ++i) {
+        bool seen = state.players[static_cast<size_t>(humans[static_cast<size_t>(i)])].hasSeenRole;
+        if (seen != (i < state.revealCursor)) return false;
+      }
+      for (const Player& pl : state.players)
+        if (pl.isBot && !pl.hasSeenRole) return false;
+      if (!state.proposedTeam.empty() || !state.votes.empty() ||
+          state.hasLastVoteResult || state.voteBannerActive ||
+          !state.missionQueue.empty() || !state.history.empty() ||
+          state.missionIndex != 0 || state.resistanceScore != 0 ||
+          state.spyScore != 0 || state.consecutiveRejections != 0)
+        return false;
+    } else {
+      if (state.revealCursor != static_cast<int>(humans.size())) return false;
+      for (const Player& pl : state.players)
+        if (!pl.hasSeenRole) return false;
+    }
+
+    // Resultados contiguos desde a missao 1; placar ja conferido acima.
+    int completed = 0;
+    while (completed < 5 &&
+           state.missionResults[static_cast<size_t>(completed)].completed)
+      completed += 1;
+    for (int i = completed; i < 5; ++i)
+      if (state.missionResults[static_cast<size_t>(i)].completed) return false;
+    // missionIndex aponta a missao viva; so no fim (Assassination/GameOver
+    // por 3 pontos) o ultimo resultado ja entrou sem avancar o indice.
+    bool terminalScore = state.resistanceScore >= 3 || state.spyScore >= 3;
+    if (completed == state.missionIndex + 1) {
+      if (!terminalScore ||
+          (ph != Phase::Assassination && ph != Phase::GameOver)) return false;
+    } else if (completed != state.missionIndex) return false;
+    if (terminalScore && ph != Phase::Assassination && ph != Phase::GameOver)
+      return false;
+    if (state.resistanceScore >= 3 && state.spyScore >= 3) return false;
+
+    // Banner so existe com resultado de voto, na fase de votacao.
+    if (state.voteBannerActive &&
+        (ph != Phase::TeamVote || !state.hasLastVoteResult)) return false;
+
+    // Equipe proposta: cheia da votacao em diante; parcial so propondo.
+    if (ph == Phase::TeamVote || ph == Phase::MissionExecution ||
+        ph == Phase::MissionReveal || ph == Phase::Assassination ||
+        ph == Phase::GameOver) {
+      if (static_cast<int>(state.proposedTeam.size()) != cfg.teamSize)
+        return false;
+    }
+
+    // Votos: tamanho da mesa quando existem; na votacao, sempre existem.
+    if (ph == Phase::TeamVote &&
+        static_cast<int>(state.votes.size()) != n) return false;
+    if (ph == Phase::TeamVote && !state.voteBannerActive &&
+        state.hasLastVoteResult) return false;  // confirmTeam limpa
+    if (state.hasLastVoteResult) {
+      const VoteResult& v = state.lastVoteResult;
+      if (state.history.empty()) return false;
+      const HistoryEntry& last = state.history.back();
+      if (v.missionNumber != last.missionNumber || v.leaderId != last.leaderId ||
+          v.teamIds != last.teamIds || v.approverIds != last.approverIds ||
+          v.rejecterIds != last.rejecterIds || v.approved != last.approved)
+        return false;
+      // Votos gravados batem com a particao aprovou/rejeitou.
+      if (static_cast<int>(state.votes.size()) != n) return false;
+      for (int id : v.approverIds)
+        if (state.votes[static_cast<size_t>(id)] != 1) return false;
+      for (int id : v.rejecterIds)
+        if (state.votes[static_cast<size_t>(id)] != 0) return false;
+      if (ph == Phase::TeamVote || ph == Phase::MissionExecution ||
+          ph == Phase::MissionReveal) {
+        if (v.missionNumber != state.missionIndex + 1 ||
+            v.leaderId != state.leaderIndex ||
+            v.teamIds != state.proposedTeam) return false;
+      }
+      if ((ph == Phase::MissionExecution || ph == Phase::MissionReveal ||
+           ph == Phase::Assassination) && !v.approved) return false;
+    }
+    // lastVote de cada jogador = ultimo voto do historico (ou -1 sem ele).
+    for (const Player& pl : state.players) {
+      int expected = -1;
+      if (!state.history.empty())
+        expected = idInList(state.history.back().approverIds, pl.id) ? 1 : 0;
+      if (pl.lastVote != expected) return false;
+    }
+
+    // Historico: missoes em sequencia, desfechos casam com os resultados,
+    // no maximo 1 aprovada aguardando missao (e ela e a ultima).
+    int outcomeIdx = 0, pendingApproved = 0;
+    for (size_t i = 0; i < state.history.size(); ++i) {
+      const HistoryEntry& h = state.history[i];
+      if (i == 0 && h.missionNumber != 1) return false;
+      if (i > 0) {
+        const HistoryEntry& prev = state.history[i - 1];
+        int expectedMission = prev.missionNumber +
+            ((prev.approved && prev.hasMissionOutcome) ? 1 : 0);
+        if (h.missionNumber != expectedMission) return false;
+      }
+      if (h.approved && h.hasMissionOutcome) {
+        if (outcomeIdx >= completed) return false;
+        const MissionResult& r =
+            state.missionResults[static_cast<size_t>(outcomeIdx)];
+        if (h.missionNumber != outcomeIdx + 1 || h.teamIds != r.teamIds ||
+            h.sabotageCount != r.sabotageCount ||
+            h.missionOutcome != r.outcome) return false;
+        outcomeIdx += 1;
+      } else if (h.approved) {
+        pendingApproved += 1;
+        if (i + 1 != state.history.size()) return false;
+        if (ph != Phase::MissionExecution && ph != Phase::MissionReveal &&
+            !(ph == Phase::TeamVote && state.voteBannerActive)) return false;
+        if (h.missionNumber != state.missionIndex + 1 ||
+            h.teamIds != state.proposedTeam) return false;
+      }
+    }
+    if (outcomeIdx != completed || pendingApproved > 1) return false;
+    // Rejeicoes seguidas = rabo de rejeitadas do historico.
+    int trailingRejected = 0;
+    for (int i = static_cast<int>(state.history.size()) - 1; i >= 0; --i) {
+      if (state.history[static_cast<size_t>(i)].approved) break;
+      trailingRejected += 1;
+    }
+    if (trailingRejected != state.consecutiveRejections) return false;
+    if (state.consecutiveRejections >= 5 && ph != Phase::GameOver) return false;
+
+    // Missao viva: fila == equipe proposta (mesma ordem), tamanho da missao.
+    if (ph == Phase::MissionExecution || ph == Phase::MissionReveal) {
+      if (state.missionQueue != state.proposedTeam ||
+          static_cast<int>(state.missionQueue.size()) != cfg.teamSize)
+        return false;
+    }
+    if (ph == Phase::MissionReveal) {
+      if (!allMissionCardsIn(state)) return false;
+      if (static_cast<int>(state.missionRevealCards.size()) != cfg.teamSize)
+        return false;
+      std::vector<int> a = state.missionCards, b = state.missionRevealCards;
+      std::sort(a.begin(), a.end());
+      std::sort(b.begin(), b.end());
+      if (a != b) return false;  // revelacao e as cartas, embaralhadas
+      int sabotages = 0;
+      for (int card : state.missionRevealCards)
+        if (card == 0) sabotages += 1;
+      if (state.missionRevealSabotages != sabotages ||
+          state.missionRevealFailsRequired != cfg.failsRequired) return false;
+      Faction expected = sabotages >= cfg.failsRequired ? Faction::Spy
+                                                         : Faction::Resistance;
+      if (state.missionRevealOutcome != expected) return false;
+    }
+
+    // Assassinato / fim de jogo.
+    int assassinRoleId = -1;
+    for (const Player& pl : state.players)
+      if (pl.role == Role::Assassin) assassinRoleId = pl.id;
+    if (ph == Phase::Assassination) {
+      if (state.mode != Mode::Complete || state.resistanceScore != 3 ||
+          state.spyScore >= 3 || state.assassinId != assassinRoleId ||
+          assassinRoleId < 0 || state.assassinationTargetId != -1 ||
+          state.assassinationHitCommander != -1 || state.hasWinner)
+        return false;
+    } else if (ph == Phase::GameOver) {
+      switch (state.winReason) {
+        case WinReason::FiveRejections:
+          if (state.winner != Faction::Spy ||
+              state.consecutiveRejections < 5 || terminalScore) return false;
+          break;
+        case WinReason::ThreeSabotagedMissions:
+          if (state.winner != Faction::Spy || state.spyScore != 3) return false;
+          break;
+        case WinReason::ThreeSuccessfulMissions:
+          if (state.winner != Faction::Resistance ||
+              state.resistanceScore != 3 || state.mode != Mode::Classic)
+            return false;
+          break;
+        case WinReason::CommanderAssassinated:
+        case WinReason::AssassinationMissed: {
+          if (state.mode != Mode::Complete || state.resistanceScore != 3 ||
+              state.assassinId != assassinRoleId || assassinRoleId < 0)
+            return false;
+          const Player* target = findPlayer(state, state.assassinationTargetId);
+          if (!target || target->faction != Faction::Resistance) return false;
+          bool hit = target->role == Role::Commander;
+          if (state.assassinationHitCommander != (hit ? 1 : 0)) return false;
+          if (hit != (state.winReason == WinReason::CommanderAssassinated))
+            return false;
+          if (state.winner != (hit ? Faction::Spy : Faction::Resistance))
+            return false;
+          break;
+        }
+        default: return false;
+      }
+      if (state.winReason != WinReason::CommanderAssassinated &&
+          state.winReason != WinReason::AssassinationMissed &&
+          (state.assassinationTargetId != -1 ||
+           state.assassinationHitCommander != -1 || state.assassinId != -1))
+        return false;
+    } else {
+      if (state.assassinId != -1 || state.assassinationTargetId != -1 ||
+          state.assassinationHitCommander != -1 || state.hasWinner ||
+          state.winReason != WinReason::None) return false;
+    }
   }
 
   out = state;

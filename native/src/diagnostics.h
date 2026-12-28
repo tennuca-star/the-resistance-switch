@@ -25,6 +25,7 @@
 #pragma once
 #include <cstdio>
 #include <cstring>
+#include <unistd.h>
 #include <string>
 
 namespace diag {
@@ -286,7 +287,14 @@ struct Diag {
         if (FILE* f = std::fopen(path, "rb")) {
             char buf[8192];
             size_t n;
-            while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0 && old.size() <= kMaxFileBytes)
+            // Teto duro de leitura: arquivo adulterado gigante nao entra
+            // inteiro na memoria (so o que a rotacao manteria).
+            while (old.size() < kMaxFileBytes &&
+                   (n = std::fread(buf, 1,
+                                   sizeof(buf) < kMaxFileBytes - old.size()
+                                       ? sizeof(buf)
+                                       : kMaxFileBytes - old.size(),
+                                   f)) > 0)
                 old.append(buf, n);
             std::fclose(f);
         }
@@ -312,9 +320,11 @@ struct Diag {
         if (!f) return false;
         bool ok = std::fwrite(content.data(), 1, content.size(), f) == content.size();
         if (std::fflush(f) != 0) ok = false;
+        if (ok && fsync(fileno(f)) != 0) ok = false;
         if (std::fclose(f) != 0) ok = false;
         if (!ok) { std::remove(tmp.c_str()); return false; }
-        std::remove(path);
+        if (std::rename(tmp.c_str(), path) == 0) return true;
+        std::remove(path);  // FAT pode recusar rename sobre destino existente
         return std::rename(tmp.c_str(), path) == 0;
     }
 };

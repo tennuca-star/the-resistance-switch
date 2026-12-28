@@ -1,15 +1,21 @@
 // vibration.h — Motor de HD Rumble (libnx hid) para até 8 controles + Handheld.
-// Suporta Joy-Con, Pro Controller e controles Xbox (via MissionControl).
-// Padrão inequívoco v0.7.0:
-//   - Click: micro-pulso tátil (32ms) em todo movimento/confirmação.
-//   - Short: 1 pulso curto suave = Resistência (Azul comum).
-//   - Double: 2 pulsos médios = Papel Especial Azul (Comandante / Guarda-Costas).
-//   - TripleSpy: 3 pulsos fortes = Espião (Vermelho — impossível confundir na mão!).
-//   - LongStrong: pulso longo forte = Sabotagem / Alerta / Impacto.
+// Suporta Joy-Con (par, deitado sozinho ou no portátil), Pro Controller e
+// controles Xbox (via MissionControl). Cada slot Npad é uma pessoa nos
+// modos 2 (duplas deitadas) e 3 (multi); ver docs/CONTROLES.md.
+//   - Click: micro-pulso tátil (32ms) em movimento/confirmação do anfitrião.
+//   - Neutral: 1 pulso curto IGUAL para todo mundo. É o retorno de revelar/
+//     rever papel e de votar/enviar carta em segredo (aprovar e rejeitar,
+//     sucesso e sabotar: mesmo som, mesma vibração — anti-entrega).
+//     NUNCA codificar facção/papel na vibração.
+//   - Short: 1 pulso curto (avisos públicos).
+//   - Double: 2 pulsos médios (avisos públicos, ex.: convocados da missão).
+//   - TripleSpy: 3 pulsos fortes — só em evento público já revelado
+//     (ex.: fim de jogo), nunca ao mostrar um papel secreto.
+//   - LongStrong: pulso longo forte = sabotagem revelada / alerta público.
 #pragma once
 #include <switch.h>
 
-enum class VibPattern { Click, Short, Double, TripleSpy, LongStrong, DemoAll };
+enum class VibPattern { Click, Neutral, Short, Double, TripleSpy, LongStrong, DemoAll };
 
 struct Vibration {
     bool enabled = true;
@@ -120,6 +126,7 @@ private:
             case VibPattern::Click:
                 add(0, 32, 0.22f);
                 break;
+            case VibPattern::Neutral:
             case VibPattern::Short:
                 add(0, 115, 0.42f);
                 break;
@@ -136,7 +143,7 @@ private:
                 add(0, 440, 0.92f);
                 break;
             case VibPattern::DemoAll:
-                // 1 pulso (Azul) -> pausa -> 2 pulsos (Especial Azul) -> pausa -> 3 pulsos fortes (Espiao)
+                // Demonstração pública dos padrões (1 -> 2 -> 3 pulsos); não usar com segredo.
                 add(0, 115, 0.42f);
                 add(560, 95, 0.62f);
                 add(760, 95, 0.62f);

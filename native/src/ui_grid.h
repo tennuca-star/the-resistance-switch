@@ -1,7 +1,8 @@
 // ui_grid.h — Grade de jogadores compartilhada jogo/preview (v0.9.6):
-// votação secreta/aberta/resultado em cards HORIZONTAIS (foto colorida
-// preenchendo o banner, nome gigante, selo NA BATALHA visível em 5–10,
-// pílulas ovais R1–R5) e tiro final com anel de segurar (A) por 1,2 s.
+// votação SECRETA em cards VERTICAIS numa fileira só (foto cheia, nome gigante
+// na base, selo de estado no topo, faixa NA BATALHA acima do nome, SEM pílulas
+// R1–R5); votação aberta/resultado em cards HORIZONTAIS com pílulas R1–R5;
+// tiro final com anel de segurar (A) por 1,2 s.
 // Foto nunca é tingida por cor de time/resultado: só borda + selo + ✓/✗.
 #pragma once
 #include "game_core.h"
@@ -30,8 +31,9 @@ static inline void drawGridPills(const game::GameState& g, int seat, bool isMark
     for (int m = 0; m < 5; m++) {
         const auto& mr = g.missionResults[m];
         if (mr.completed) {
-            if (gridContains(mr.teamIds, seat))
-                states[m] = (mr.outcome == game::Faction::Resistance) ? 1 : 2;
+            // 5 = rodada passada e não foi ("R1 —"), diferente de futura (0).
+            states[m] = gridContains(mr.teamIds, seat)
+                            ? ((mr.outcome == game::Faction::Resistance) ? 1 : 2) : 5;
         } else if (m == g.missionIndex) states[m] = isMarked ? 3 : 4;
     }
     drawRoundPillsBar(x, y, w, h, states, 40, 37, 33, 10, (w < 250) ? 4 : 6);
@@ -104,9 +106,75 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
         return;
     }
 
-    // ---------- Votação (secreta, aberta e resultado): cards horizontais ----------
-    bool secret = (o.mode == 1);
-    int h = secret ? 150 : 204;
+    // ---------- Votação SECRETA: cards VERTICAIS, fileira única ----------
+    // Geometria do contrato: topY=178, h=302, gap=12, largura por nº de
+    // jogadores (5:227 6:187 7:158 8:137 9:120 10:107). Sem pílulas R1–R5:
+    // aqui só importa quem já votou / de quem é a vez / quem está na batalha.
+    // SIGILO: VOTOU é selo branco neutro com ✓ — nunca entrega a escolha.
+    if (o.mode == 1) {
+        const int topY = VOTE_GRID_Y, h = VOTE_CARD_H, gap = VOTE_CARD_GAP;
+        int w = (SCREEN_W - 2 * MARGIN_X - (n - 1) * gap) / n;
+        int startX = (SCREEN_W - (n * w + (n - 1) * gap)) / 2;
+        // Nome protagonista (>> avatar): base gigante por nº de jogadores,
+        // encolhendo só para caber numa linha — nunca cortado nem sobreposto.
+        int nameBase = (n <= 5) ? 56 : (n == 6 ? 50 : (n == 7 ? 46 : (n == 8 ? 42 : (n == 9 ? 38 : 36))));
+        for (int i = 0; i < n; i++) {
+            const auto& p = g.players[i];
+            bool isMarked = gridContains(o.marked, i);
+            bool isTurn = (i == o.activeSeat);
+            bool voted = (i < int(g.votes.size()) && g.votes[i] >= 0);
+            int x = startX + i * (w + gap);
+            int y = topY + (isTurn ? -4 : 0); // SUA VEZ sobe (lift)
+            Uint8 alpha = (isTurn || voted) ? 255 : 205; // AGUARDANDO apagado
+
+            PlayerBannerSpec banner;
+            banner.kind = PlayerBannerKind::Vertical;
+            banner.name = p.name;
+            banner.avatarIdx = avOf(i);
+            banner.alpha = alpha;
+            banner.border = isTurn ? C_AMBER : (voted ? C_FOCUS : C_BORDER);
+            banner.borderW = (isTurn || voted) ? 3 : 2;
+            banner.radius = 18;
+            banner.focused = false; // cantoneiras próprias abaixo (perto do card)
+            banner.t = o.t;
+            banner.shadowAlpha = 125;
+            banner.pad = 3;
+            banner.showName = false; // nome depois da faixa NA BATALHA
+            banner.gradientH = 156;
+            drawPlayerBanner(x, y, w, h, banner);
+            if (isTurn) drawTacticalCorners(x - 4, y - 4, w + 8, h + 8, 20, C_AMBER, 3);
+
+            // Selo de estado no topo (estrutura idêntica p/ aprovar/rejeitar).
+            SealSpec seal;
+            if (voted) seal = sealTone(SealTone::NeutralWhite, "VOTOU", "v16_check");
+            else if (isTurn) seal = sealTone(SealTone::AmberSolid, "SUA VEZ!", "v16_clock");
+            else seal = sealTone(SealTone::Muted, "AGUARDANDO", "v16_clock");
+            seal.h = 32; seal.fontPx = 15; seal.minPx = 12;
+            seal.centerText = true; seal.centerTextDx = 10; seal.fitSlack = 40;
+            seal.alpha = alpha;
+            drawSealBox(x + 10, y + 10, w - 20, seal);
+
+            // Faixa NA BATALHA logo acima do nome (só quem está na equipe).
+            if (isMarked) {
+                SealSpec battle = sealTone(SealTone::Battle, "NA BATALHA", "v16_swords");
+                battle.h = 28; battle.fontPx = 14; battle.minPx = 11;
+                battle.centerText = true; battle.centerTextDx = 9; battle.fitSlack = 36;
+                battle.alpha = alpha;
+                drawSealBox(x + 10, y + h - 104, w - 20, battle);
+            }
+
+            // Nome gigante na base, uma linha, encolhe sem cortar.
+            Color nameCol = C_TEXT; nameCol.a = alpha;
+            drawTextFit(g_fontDisp800, p.name, nameBase, nameCol,
+                        x + w / 2, y + h - 38, w - 16, 1, 14);
+            onHit(x, y, w, h, i);
+        }
+        return;
+    }
+
+    // ---------- Votação aberta/resultado: cards horizontais (como antes) ----------
+    bool secret = false;
+    int h = 204;
     PlayerGridLayout grid = horizontalPlayerGrid(n, o.topY, h);
     int cols = grid.cols;
     int w = grid.cardW;

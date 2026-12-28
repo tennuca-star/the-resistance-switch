@@ -22,7 +22,7 @@ static inline std::vector<HomeCardSpec> buildHomeCards(bool hasSave, const std::
     std::vector<HomeCardSpec> cards;
     // Ordem do HTML v1.6: REGRAS, NOVA PARTIDA, CONTINUAR (só com save).
     // Atualizar NÃO é card: comando discreto ZL+ZR no rodapé da Home.
-    cards.push_back({"v16_book", "REGRAS", "Como jogar e papéis", "",
+    cards.push_back({"v16_book", "REGRAS E AJUSTES", "Como jogar, papéis e configurações", "",
                      hex(HEX_ART_BOOK_TOP), hex(HEX_ART_BOOK_BOT), hex(HEX_CMD), 1});
     cards.push_back({"v16_shield", "NOVA PARTIDA", "5 a 10 jogadores na TV", "",
                      hex(HEX_ART_BLUE_TOP), hex(HEX_ART_BLUE_BOT), hex(HEX_ACCENT), 0});
@@ -53,8 +53,14 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
     drawText(g_fontDisp800, "THE ", logoSz, C_TEXT, titleX, 48, 0);
     drawText(g_fontDisp800, "RESISTANCE", logoSz, C_ACCENT, titleX + wThe, 48, 0);
 
-    // Versão no canto superior direito
-    drawText(g_fontUi800, std::string("v") + versionStr, FONT_HOME_VERSION, C_TEXT2, W - MARGIN_X, 48, 2);
+    // Versão em pílula no canto superior direito
+    {
+        std::string ver = std::string("v") + versionStr;
+        int verW = textWidth(g_fontUi800, ver, FONT_HOME_VERSION) + 30;
+        int verX = W - MARGIN_X - verW;
+        roundedRect(verX, 31, verW, 34, 17, hex(HEX_PANEL), C_BORDER, 1);
+        drawText(g_fontUi800, ver, FONT_HOME_VERSION, C_TEXT2, verX + verW / 2, 48, 1);
+    }
 
     // 2. Cards (2 sem save / 3 com save) — A7: menos vazio, textos maiores
     // Cards em cache: so reconstrui quando o save/descricao muda (antes:
@@ -124,7 +130,8 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
         onHit(bx, by, cw, ch, i);
     }
 
-    drawFooter({{"D-Pad", "Escolher"}, {"A", "Abrir"}, {"ZL+ZR", "Atualizar o jogo"}}, 1, t);
+    drawFooter({{"D-Pad", "Escolher"}, {"A", "Abrir"}, {"X", "Tutorial"},
+                {"B", "Sair"}, {"ZL+ZR", "Atualizar"}}, 1, t);
 }
 
 // ============================================================================

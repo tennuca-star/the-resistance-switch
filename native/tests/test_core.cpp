@@ -750,6 +750,184 @@ static void testSerializeRoundTrip() {
   CHECK(!deserialize(tampered, out));
 }
 
+// ------------------------------------------------- validacao do save
+static bool saveAccepts(const GameState& state) {
+  GameState restored;
+  return deserialize(serialize(state), restored);
+}
+template <typename Mutate>
+static bool saveRejects(GameState state, Mutate mutate) {
+  mutate(state);
+  GameState restored;
+  return !deserialize(serialize(state), restored);
+}
+
+static void testSaveValidation() {
+  std::mt19937 rng(97);
+  // Revelacao de papel (1 humano + bots).
+  {
+    GameState state;
+    state.mode = Mode::Complete;
+    state.players = makePlayers({0, 1, 2, 3, 4},
+                                {false, true, true, true, true});
+    CHECK(startMatch(state, rng));
+    CHECK(state.phase == Phase::RoleReveal);
+    CHECK(saveAccepts(state));
+    CHECK(saveRejects(state, [](GameState& s) { s.revealCursor = 5; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.revealQueue.push_back(0); }));
+    CHECK(saveRejects(state, [](GameState& s) { s.revealQueue = {1}; }));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.players[0].hasSeenRole = true; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.voteBannerActive = true; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.players[1].familyId = 0; }));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.players[0].name = "A\nB"; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.phase = Phase::Setup; }));
+  }
+  // Proposta -> votacao -> banner -> execucao -> revelacao da missao.
+  {
+    GameState state = makeState(5, Mode::Classic, RoleOptions(), 101);
+    setRoles(state, {Role::Resistance, Role::Resistance, Role::Resistance,
+                     Role::Spy, Role::Spy});
+    CHECK(saveAccepts(state));  // TeamProposal
+    CHECK(toggleTeamMember(state, 0));
+    CHECK(toggleTeamMember(state, 3));
+    CHECK(confirmTeam(state));
+    CHECK(castVote(state, 0, true));
+    CHECK(saveAccepts(state));  // votando
+    CHECK(saveRejects(state, [](GameState& s) { s.votes.pop_back(); }));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.hasLastVoteResult = true; }));
+    for (int i = 1; i < 5; ++i) CHECK(castVote(state, i, i < 3));
+    CHECK(resolveVote(state));  // 3 aprovam, 2 rejeitam
+    CHECK(state.voteBannerActive);
+    CHECK(saveAccepts(state));  // banner
+    CHECK(saveRejects(state, [](GameState& s) {
+      s.lastVoteResult.rejecterIds.push_back(s.lastVoteResult.approverIds[0]);
+    }));
+    CHECK(saveRejects(state, [](GameState& s) { s.votes[0] = 0; }));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.hasLastVoteResult = false; }));
+    CHECK(finishVoteBanner(state));
+    CHECK(state.phase == Phase::MissionExecution);
+    CHECK(submitMissionCard(state, 0, true));
+    CHECK(saveAccepts(state));  // execucao parcial
+    CHECK(saveRejects(state, [](GameState& s) { s.missionQueue = {3, 0}; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.missionQueue = {0, 1}; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.missionCards.pop_back(); }));
+    CHECK(submitMissionCard(state, 3, false));
+    CHECK(resolveMission(state, rng));
+    CHECK(state.phase == Phase::MissionReveal);
+    CHECK(saveAccepts(state));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.missionRevealSabotages += 1; }));
+    CHECK(saveRejects(state, [](GameState& s) {
+      s.missionRevealCards[0] = s.missionRevealCards[0] ? 0 : 1;
+    }));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.missionRevealFailsRequired = 2; }));
+    CHECK(finishMissionReveal(state));
+    CHECK(saveAccepts(state));  // proxima proposta, campos velhos coerentes
+    // Resultado nao contiguo (missao 2 sem a 1) e rejeicoes incoerentes.
+    CHECK(saveRejects(state, [](GameState& s) {
+      s.missionResults[1] = s.missionResults[0];
+      s.missionResults[0] = MissionResult();
+    }));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.consecutiveRejections = 2; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.history.clear(); }));
+  }
+  // Banner rejeitado e 5 rejeicoes (fim de jogo).
+  {
+    GameState state = makeState(5, Mode::Classic, RoleOptions(), 103);
+    for (int round = 0; round < 5; ++round) {
+      MissionConfig cfg;
+      CHECK(currentMissionConfig(state, cfg));
+      for (int i = 0; i < cfg.teamSize; ++i)
+        CHECK(toggleTeamMember(state, i));
+      CHECK(confirmTeam(state));
+      for (const Player& p : state.players)
+        CHECK(castVote(state, p.id, false));
+      CHECK(resolveVote(state));
+      CHECK(saveAccepts(state));
+      if (round < 4) CHECK(finishVoteBanner(state));
+    }
+    CHECK(state.phase == Phase::GameOver);
+    CHECK(saveRejects(state, [](GameState& s) { s.winner = Faction::Resistance; }));
+    CHECK(saveRejects(state, [](GameState& s) { s.assassinId = 0; }));
+  }
+  // Tiro final (Completo, 3 sucessos) e desfecho.
+  {
+    GameState state = makeState(5, Mode::Complete, RoleOptions(), 107);
+    for (int m = 0; m < 3; ++m) {
+      MissionConfig cfg;
+      CHECK(currentMissionConfig(state, cfg));
+      std::vector<int> team;
+      for (int i = 0; i < cfg.teamSize; ++i) team.push_back(i);
+      runApprovedMission(state, team, {}, rng);
+    }
+    CHECK(state.phase == Phase::Assassination);
+    CHECK(saveAccepts(state));
+    int resistanceId = -1, commanderId = -1;
+    for (const Player& p : state.players) {
+      if (p.role == Role::Commander) commanderId = p.id;
+      if (p.faction == Faction::Resistance && p.role != Role::Commander)
+        resistanceId = p.id;
+    }
+    CHECK(commanderId >= 0 && resistanceId >= 0);
+    CHECK(saveRejects(state,
+                      [resistanceId](GameState& s) { s.assassinId = resistanceId; }));
+    CHECK(saveRejects(state, [resistanceId](GameState& s) {
+      s.assassinationTargetId = resistanceId;
+    }));
+    CHECK(assassinate(state, resistanceId));  // errou o Comandante
+    CHECK(state.phase == Phase::GameOver);
+    CHECK(saveAccepts(state));
+    CHECK(saveRejects(state,
+                      [](GameState& s) { s.assassinationHitCommander = 1; }));
+    CHECK(saveRejects(state, [commanderId](GameState& s) {
+      s.assassinationTargetId = commanderId;
+    }));
+  }
+  // Nome: limite, UTF-8, controles, corte sem partir caractere.
+  CHECK(validPlayerName("Thiago"));
+  CHECK(validPlayerName("Let\xC3\xAD" "cia"));
+  CHECK(!validPlayerName(""));
+  CHECK(!validPlayerName(" Thiago"));
+  CHECK(!validPlayerName(std::string(65, 'a')));
+  CHECK(!validPlayerName("A\tB"));
+  CHECK(!validPlayerName("\xC3\x28"));        // UTF-8 quebrado
+  CHECK(!validPlayerName("\xC0\x80"));        // overlong
+  CHECK(sanitizePlayerName("  Bruna\n") == "Bruna");
+  CHECK(sanitizePlayerName("\n\t").empty());
+  {
+    std::string cut = sanitizePlayerName(std::string(63, 'a') + "\xC3\xAD" "x");
+    CHECK(cut.size() == 63);  // nao parte o i acentuado no teto de 64
+    CHECK(validPlayerName(cut));
+  }
+  // Seed por entropia externa: mesma entropia, mesma sequencia.
+  {
+    uint32_t words[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::mt19937 a, b;
+    seedRngFromEntropy(a, words, 8);
+    seedRngFromEntropy(b, words, 8);
+    CHECK(a() == b());
+    std::mt19937 c(42);
+    uint32_t before = c();
+    seedRngFromEntropy(c, nullptr, 0);  // sem entropia: nao mexe
+    std::mt19937 d(42);
+    CHECK(d() == before);
+  }
+  // Save gigante e chave duplicada sao recusados.
+  {
+    GameState state = makeState(5, Mode::Classic, RoleOptions(), 109);
+    std::string text = serialize(state);
+    GameState out;
+    CHECK(!deserialize(text + std::string(300 * 1024, 'x'), out));
+    CHECK(!deserialize(text + "leader=0\n", out));
+  }
+}
+
 // ------------------------------------------- partidas completas (bots)
 static bool simulateBotGame(int n, Mode mode, RoleOptions opts, unsigned seed,
                             Faction& winnerOut, WinReason& reasonOut) {
@@ -906,6 +1084,7 @@ int main() {
   testRevealFlow();
   testBotBehaviors();
   testSerializeRoundTrip();
+  testSaveValidation();
   testBotSimulations();
 
   std::printf("%d verificacoes, %d falhas\n", g_checks, g_failures);

@@ -92,8 +92,8 @@ static void drawMissionRevealPhase(double t) {
         roundedRectGrad(x, y, cw, cardH, 22, topC, botC, bdC, 3);
         if (cw > 90) {
             int icoBox = std::min(124, cw - 36);
-            Color icoFill = vis ? (success ? Color{46, 155, 255, 45} : Color{224, 51, 63, 48})
-                                : Color{20, 31, 48, 180};
+            Color icoFill = vis ? hex(success ? UiTheme::HEX_RES_CHIP_BG : UiTheme::HEX_SPY_CHIP_BG)
+                                : Color{20, 31, 48, 180}; // opaco suave, igual à execução
             roundedRect(cx - icoBox / 2, y + 54, icoBox, icoBox, 24, icoFill, bdC, 2);
             int icoSz = std::min(78, icoBox - 28);
             drawSpriteTinted(vis ? (success ? "v16_check" : "v16_x") : "v16_shield",

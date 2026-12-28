@@ -1,6 +1,24 @@
 // game_flow.h — Fluxo da partida: entrar de fase, robôs, grade e entrada simultânea (modos de controle)
-// Desfragmentado na v0.9.8. Incluído pelo main.cpp.
+// Desfragmentado na v0.9.8. Incluído pelo main.cpp. Controles: docs/CONTROLES.md.
 #pragma once
+
+// Fotografa o estilo secreto da fase que está começando (ver main.cpp).
+// Simultâneo só nos modos 2/3 e com 2+ controles presentes na entrada;
+// joinha na sala só no modo 1 com essa opção. Fora disso, sequencial
+// secreto no controle principal. A foto não muda no meio da fase.
+static void lockSecretStyle(bool isVote) {
+    g_secretLocked = true;
+    g_secretControlMode = g_controlMode;
+    g_secretMainConsumed = false;
+    int present = 0;
+    for (int i = 0; i < 8; i++) {
+        g_secretPadKind[i] = padKindForSlot(i);
+        g_secretPadPresent[i] = g_secretPadKind[i] != PadKind::None;
+        if (g_secretPadPresent[i]) present++;
+    }
+    g_secretSimultaneous = (g_controlMode > 0 && present >= 2);
+    g_secretRoomVote = (isVote && g_controlMode == 0 && g_voteStyle == 0);
+}
 
 static void enterPhase() {
     using namespace game;
@@ -23,10 +41,12 @@ static void enterPhase() {
         g_roundBannerUntil = elapsedSec() + 1.15;
         g_sfx.play(Sfx::RoundBanner);
     }
+    if (g_game.phase != Phase::TeamVote && g_game.phase != Phase::MissionExecution)
+        clearSecretLock();
     if (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive) {
+        lockSecretStyle(true);
         for (auto& p : g_game.players) if (p.isBot) castVote(g_game, p.id, botVote(g_game, p.id, g_rng));
-        bool liveMulti = (g_controlMode > 0 && g_vib.connectedCount() >= 2);
-        if (!liveMulti && g_voteStyle == 0) {
+        if (g_secretRoomVote) {
             for (auto& p : g_game.players) if (!p.isBot) g_game.votes[p.id] = 1;
             g_voteQueue.clear();
             g_voteCursor = 0; g_voteCurtain = false;
@@ -39,6 +59,7 @@ static void enterPhase() {
         }
     }
     if (g_game.phase == Phase::MissionExecution) {
+        lockSecretStyle(false);
         int planned = 0;
         for (int id : g_game.missionQueue) {
             auto& p = g_game.players[id];
@@ -55,9 +76,11 @@ static void enterPhase() {
         g_missionCursorUi = 0; g_missionCurtain = false;
         g_missionSwapped = (g_rng() & 1) != 0;
         g_missionChoice = -1;
-        // Multi-Controle: vibra APENAS os controles dos convocados!
-        if (g_controlMode == 1 && g_vib.connectedCount() >= 2) {
-            for (int seat : g_missionQueueUi) vibrateForPlayer(seat, VibPattern::Double);
+        // Simultâneo (modos 2/3): vibra só os controles dos convocados
+        // (lista pública na tela; o pulso não diz nada da carta).
+        if (g_secretSimultaneous) {
+            for (int seat : g_missionQueueUi)
+                if (seat < 8 && g_secretPadPresent[seat]) g_vib.pulse(seat, VibPattern::Double);
         }
         if (g_missionQueueUi.empty() && allMissionCardsIn(g_game)) resolveMission(g_game, g_rng);
     }
@@ -122,71 +145,75 @@ static void botConfirmStep() {
 
 static int gridCols() { int n = int(g_game.players.size()); return std::max(1, (n + 1) / 2); }
 
-static void gridMove(u64 down) {
+// Navegação já filtrada pelo main.cpp (analógico sempre; D-Pad só no
+// controle completo — deitado, os botões de direção são aprovar/rejeitar/
+// dossiê/voltar e não podem mover a grade ao mesmo tempo).
+static void gridMove(bool right, bool left, bool down, bool up) {
     int n = int(g_game.players.size()), cols = gridCols();
-    if (down & (HidNpadButton_Right | HidNpadButton_StickLRight)) g_gridFocus = std::min(n - 1, g_gridFocus + 1);
-    if (down & (HidNpadButton_Left | HidNpadButton_StickLLeft)) g_gridFocus = std::max(0, g_gridFocus - 1);
-    if (down & (HidNpadButton_Down | HidNpadButton_StickLDown)) g_gridFocus = std::min(n - 1, g_gridFocus + cols);
-    if (down & (HidNpadButton_Up | HidNpadButton_StickLUp)) g_gridFocus = std::max(0, g_gridFocus - cols);
+    if (right) g_gridFocus = std::min(n - 1, g_gridFocus + 1);
+    if (left) g_gridFocus = std::max(0, g_gridFocus - 1);
+    if (down) g_gridFocus = std::min(n - 1, g_gridFocus + cols);
+    if (up) g_gridFocus = std::max(0, g_gridFocus - cols);
 }
 
+// Entrada simultânea dos modos 2 (duplas deitadas) e 3 (multi).
+// Só roda se o estilo travado na entrada da fase for simultâneo; fora
+// disso, só o controle principal vota, na vez (main.cpp). Cada slot é
+// uma cadeira e os botões são traduzidos pelo estilo TRAVADO do slot
+// (completo / Joy-Con esquerdo deitado / direito deitado). Cadeiras
+// 9-10, sem slot ou desconectadas caem no fallback sequencial secreto
+// do controle principal (secretFallbackSeat), nunca travam a fase.
+// Retorno idêntico aprovar/rejeitar e sucesso/sabotar: mesmo som e
+// mesma vibração neutra, tela só mostra VOTOU / CARTA SELADA.
 static void simultaneousInput(PadState* pads) {
     using namespace game;
-    if (g_controlMode == 0) return;
-    bool liveMulti = g_vib.connectedCount() >= 2;
-    int startPad = liveMulti ? 0 : 1;
-    for (int i = startPad; i < 8; i++) {
-        u64 d = padGetButtonsDown(&pads[i]);
-        if (!d) continue;
-        if (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive) {
-            if (g_controlMode == 1) {
-                int seat = i;
-                if (seat < int(g_game.players.size()) && !g_game.players[seat].isBot && g_game.votes[seat] < 0) {
-                    if (d & HidNpadButton_Y) { castVote(g_game, seat, true); g_sfx.play(Sfx::Confirm); vibrateForPlayer(seat, VibPattern::Short); }
-                    else if (d & HidNpadButton_A) { castVote(g_game, seat, false); g_sfx.play(Sfx::Confirm); vibrateForPlayer(seat, VibPattern::Short); }
-                }
-            } else {
-                for (int half = 0; half < 2; half++) {
-                    int seat = i * 2 + half;
-                    if (seat >= int(g_game.players.size()) || g_game.players[seat].isBot || g_game.votes[seat] >= 0) continue;
-                    // 1 controle para 2 pessoas: esquerda aprova, direita rejeita
-                    u64 yes = half == 0 ? HidNpadButton_Left : HidNpadButton_Y;
-                    u64 no = half == 0 ? HidNpadButton_Right : HidNpadButton_A;
-                    if (d & yes) { castVote(g_game, seat, true); g_sfx.play(Sfx::Confirm); vibrateForPlayer(seat, VibPattern::Short); }
-                    else if (d & no) { castVote(g_game, seat, false); g_sfx.play(Sfx::Confirm); vibrateForPlayer(seat, VibPattern::Short); }
-                }
-            }
-            while (g_voteCursor < int(g_voteQueue.size()) &&
-                   g_game.votes[g_voteQueue[g_voteCursor]] >= 0) { g_voteCursor++; }
-            if (allVotesCast(g_game) && !g_game.voteBannerActive) {
-                resolveVote(g_game);
-                if (!g_game.lastVoteResult.approved) { g_sfx.play(Sfx::Sabotage); g_fx.shake(8.0, 0.25); }
-                else g_sfx.play(Sfx::Success);
-                autoSave();
-            }
-        } else if (g_game.phase == Phase::MissionExecution && g_controlMode == 1 && liveMulti) {
-            int seat = i;
-            if (seat < int(g_game.players.size()) && !g_game.players[seat].isBot) {
-                auto it = std::find(g_game.missionQueue.begin(), g_game.missionQueue.end(), seat);
-                if (it != g_game.missionQueue.end()) {
-                    int idx = int(it - g_game.missionQueue.begin());
-                    if (g_game.missionCards[idx] < 0 && (d & (HidNpadButton_Y | HidNpadButton_A))) {
-                        bool wantSuccess = (d & HidNpadButton_Y) != 0;
-                        // REGRA ANTI-ENTREGA v1.6: Resistência apertando (A) grava SUCESSO em silêncio!
-                        if (!wantSuccess && g_game.players[seat].faction == Faction::Resistance) wantSuccess = true;
-                        submitMissionCard(g_game, seat, wantSuccess);
-                        g_sfx.play(Sfx::Confirm);
-                        vibrateForPlayer(seat, VibPattern::Short);
-                        if (allMissionCardsIn(g_game)) {
-                            resolveMission(g_game, g_rng);
-                            g_phaseStart = elapsedSec();
-                            g_missionRevealLastShown = 0;
-                            g_shuffleLastSound = -1;
-                        }
-                        autoSave();
-                    }
-                }
-            }
+    g_secretMainConsumed = false;
+    if (!g_secretLocked || !g_secretSimultaneous) return;
+    bool isVote = (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive);
+    bool isExec = (g_game.phase == Phase::MissionExecution);
+    if (!isVote && !isExec) return;
+    for (int seat = 0; seat < 8 && seat < int(g_game.players.size()); seat++) {
+        if (g_game.players[seat].isBot || !g_secretPadPresent[seat]) continue;
+        PadActions act = translatePad(g_secretPadKind[seat], padGetButtonsDown(&pads[seat]));
+        if (!act.approve && !act.rejectConfirm) continue;
+        // Apertar os dois lados juntos conta como aprovar/sucesso
+        // (mesma prioridade de antes, igual para qualquer facção).
+        bool approveSide = act.approve;
+        if (isVote) {
+            if (g_game.votes[seat] >= 0) continue;
+            castVote(g_game, seat, approveSide);
+        } else {
+            auto it = std::find(g_game.missionQueue.begin(), g_game.missionQueue.end(), seat);
+            if (it == g_game.missionQueue.end()) continue;
+            int idx = int(it - g_game.missionQueue.begin());
+            if (g_game.missionCards[idx] >= 0) continue;
+            bool success = approveSide;
+            // Anti-entrega: Resistência apertando o lado de sabotar grava
+            // SUCESSO em silêncio, com retorno 100% igual ao do Espião.
+            if (!success && g_game.players[seat].faction == Faction::Resistance)
+                success = true;
+            submitMissionCard(g_game, seat, success);
         }
+        g_sfx.play(Sfx::Confirm);
+        g_vib.pulse(seat, VibPattern::Neutral);
+        if (seat == 0) g_secretMainConsumed = true;
+        autoSave();
+    }
+    if (isVote) {
+        while (g_voteCursor < int(g_voteQueue.size()) &&
+               g_game.votes[g_voteQueue[g_voteCursor]] >= 0) g_voteCursor++;
+        if (allVotesCast(g_game) && !g_game.voteBannerActive) {
+            resolveVote(g_game);
+            if (!g_game.lastVoteResult.approved) { g_sfx.play(Sfx::Sabotage); g_fx.shake(8.0, 0.25); }
+            else g_sfx.play(Sfx::Success);
+            g_vib.pulseAll(g_game.lastVoteResult.approved ? VibPattern::Short : VibPattern::LongStrong);
+            autoSave();
+        }
+    } else if (allMissionCardsIn(g_game)) {
+        resolveMission(g_game, g_rng);
+        g_phaseStart = elapsedSec();
+        g_missionRevealLastShown = 0;
+        g_shuffleLastSound = -1;
+        autoSave();
     }
 }

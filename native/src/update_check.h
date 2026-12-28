@@ -77,6 +77,8 @@ std::string updateInstalledTarget();
 // ativo jogo-a/jogo-b.atual; atualizar = gravar o slot INATIVO e virar
 // a chave. Retorna true se pediu chainload (main sai na hora).
 bool updateLauncherChainload(const std::string& argv0, const std::string& arg1);
-// v0.3.3: reenvia log automatico com detalhe da instalacao (botao na
-// tela de falha). Assincrono, falha silenciosa.
+// Log automatico p/ servidor/LAN DESATIVADO por seguranca (destino sem
+// autenticacao; LAN idem p/ manifest/download). Mantido como no-op p/
+// compatibilidade: nao envia nada. Diagnostico fica local no SD.
+// Unico caminho de atualizacao: GitHub HTTPS + SHA-256 + slot inativo.
 void updateSendInstallLog();

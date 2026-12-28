@@ -8,6 +8,23 @@ Aqui fica o histórico do jogo, da versão mais nova para a mais antiga, em ling
 
 ---
 
+## [0.11.0]
+
+### ✨ Novidades
+- **Botões pela posição, estilo Nintendo:** o rodapé mostra a cruz dos botões com o botão certo pintado na posição, maior e mais fácil de entender para quem não sabe a letra de cor.
+- **Votação com cards verticais:** foco total na ação de aprovar ou rejeitar, nome gigante e selo de quem já votou sem entregar a escolha.
+- **Três jeitos de jogar documentados e ajustados:** um controle passando, um par de Joy-Con deitado para duas pessoas (SL+SR) e até 8 controles. No Joy-Con deitado vale a posição do botão, não a letra impressa.
+- **Sair a qualquer hora:** botão Sair sinalizado na tela inicial com confirmação, e pausa com caminho de saída sempre visível.
+
+### 🎨 Visual
+- Brasões do placar mais suaves e elegantes; placar rodada a rodada mais claro (tamanho da equipe, sabotagens e aviso de última chance).
+- Nome do jogador ainda mais protagonista em todas as telas.
+
+### 🛡️ Correções e segurança
+- Atualização só pelo GitHub com verificação (canal local inseguro removido); partida salva com validação completa e cópia de segurança; 9–10 jogadores não travam mais; desconectar controle não revela voto secreto; vibração neutra que não entrega o time.
+
+---
+
 ## [0.10.0]
 
 ### ✨ Novidades

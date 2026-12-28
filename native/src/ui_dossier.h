@@ -48,19 +48,18 @@ static inline void renderDossierV16(const DossierData& d, double t) {
     // Cabeçalho
     drawSpriteTinted("v16_dossier", mx + 26, my + 20, 36, 36, C_ACCENT);
     drawText(g_fontDisp800, "DOSSIÊ DA PARTIDA", 40, C_TEXT, mx + 76, my + 39);
-    std::string score = "RESISTÊNCIA " + std::to_string(g.resistanceScore) + "  ×  " +
-                        std::to_string(g.spyScore) + " ESPIÕES   ·   REJEIÇÕES " +
-                        std::to_string(g.consecutiveRejections) + " de 5";
-    drawTextFit(g_fontDisp800, score, 24, C_TEXT, mx + mw / 2 + 90, my + 39, mw - 560, 1, 18);
+    std::string score = "RESISTÊNCIA  " + std::to_string(g.resistanceScore) + "  ×  " +
+                        std::to_string(g.spyScore) + "  ESPIÕES    ·    REJEIÇÕES  " +
+                        std::to_string(g.consecutiveRejections) + "  de  5";
+    drawTextFit(g_fontDisp800, score, 24, C_TEXT, mx + mw - 24, my + 39, mw - 430, 2, 18);
     // Placar da família, discreto, no canto.
     if (d.famGames > 0) {
         std::string fam = "Família: Resistência " + std::to_string(d.famResWins) + " × " +
                           std::to_string(d.famSpyWins) + " Espiões em " +
                           std::to_string(d.famGames) + (d.famGames == 1 ? " partida" : " partidas");
-        drawTextFit(g_fontUi600, fam, 15, C_MUTED, mx + mw - 24, my + 66, 520, 2, 15);
+        drawTextFit(g_fontUi600, fam, 16, C_MUTED, mx + mw - 24, my + 66, 560, 2, 16);
     }
-    drawGlyph(mx + mw - 130, my + 37, "X");
-    drawText(g_fontUi800, "Fechar", 18, C_TEXT, mx + mw - 88, my + 38);
+    // Sem "Fechar" duplicado aqui: o rodapé já mostra (X) Fechar dossiê.
 
     setColor(C_BORDER);
     SDL_Rect div{mx + 22, my + 80, mw - 44, 1}; SDL_RenderFillRect(g_ren, &div);
@@ -157,7 +156,7 @@ static inline void renderDossierV16(const DossierData& d, double t) {
                                                   ? "Missão cumprida" : "Missão sabotada") +
                                   " · " + std::to_string(std::max(0, he.sabotageCount)) +
                                   (he.sabotageCount == 1 ? " sabotagem" : " sabotagens");
-                drawTextFit(g_fontUi700, out, 15, C_TEXT2, sealX + sealW / 2, by + 66, sealW + 8, 1, 15);
+                drawTextFit(g_fontUi700, out, 16, C_TEXT2, sealX + sealW / 2, by + 66, sealW + 8, 1, 16);
             }
         }
     }

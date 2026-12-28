@@ -78,6 +78,48 @@ int main() {
     CHECK(!versionGreater("0.9", "0.9.4"));
     CHECK(!versionGreater("0.9.4.1", "0.9.4"));
 
+
+    // Versao estrita: sinal, espaco, gigante e vazio nunca passam.
+    {
+        int v[3] = {0, 0, 0};
+        CHECK(parseVersion("0.10.0", v) && v[0] == 0 && v[1] == 10 && v[2] == 0);
+        CHECK(!parseVersion("+1.0.0", v));
+        CHECK(!parseVersion("-1.0.0", v));
+        CHECK(!parseVersion(" 1.0.0", v));
+        CHECK(!parseVersion("1.0.0 ", v));
+        CHECK(!parseVersion("999999999999.0.0", v));  // sem overflow de sscanf
+        CHECK(!parseVersion("1..0", v));
+        CHECK(!parseVersion("", v));
+        CHECK(!versionGreater("0.10.0", "0.10.0"));
+        CHECK(versionGreater("10.0.0", "9.9.9"));
+    }
+    // URL: query/fragmento/barra invertida/espaco recusados (LAN idem:
+    // http privado nao e URL de atualizacao valida).
+    CHECK(!urlAllowed(url + "?token=1"));
+    CHECK(!urlAllowed(url + "#x"));
+    CHECK(!urlAllowed("https://github.com/tennuca-star/the-resistance-switch/releases/download//the-resistance-nativo.nro"));
+    CHECK(!urlAllowed("http://192.168.0.19:48738/the-resistance-nativo.nro"));
+    // Slots A/B e tentativas.
+    CHECK(validSlotLetter("a") && validSlotLetter("b"));
+    CHECK(!validSlotLetter("") && !validSlotLetter("c") && !validSlotLetter("principal"));
+    CHECK(validPrevSlot("principal") && validPrevSlot("a"));
+    CHECK(!validPrevSlot("x"));
+    CHECK(inactiveSlotLetter("a") == "b");
+    CHECK(inactiveSlotLetter("b") == "a");
+    CHECK(inactiveSlotLetter("principal").empty());
+    CHECK(inactiveSlotLetter("lixo").empty());
+    CHECK(clampAttempts(-5) == 0);
+    CHECK(clampAttempts(0) == 0);
+    CHECK(clampAttempts(2) == 2);
+    CHECK(clampAttempts(99) == 3);
+    // Redacao de IP em log/painel.
+    CHECK(redactIpv4("rede: ip=192.168.0.19 gateway=192.168.0.1 dns=8.8.8.8") ==
+          "rede: ip=[ip] gateway=[ip] dns=[ip]");
+    CHECK(redactIpv4("servidor em 10.0.0.5:48738 ok") == "servidor em [ip]:48738 ok");
+    CHECK(redactIpv4("versao 0.10.0 tentativa 3") == "versao 0.10.0 tentativa 3");
+    CHECK(redactIpv4("sem ip aqui") == "sem ip aqui");
+    CHECK(redactIpv4("999.1.1.1 nao e ip") == "999.1.1.1 nao e ip");
+
     std::printf("test_manifest: %d verificacoes, %d falhas\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }

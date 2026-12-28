@@ -16,7 +16,7 @@ static void drawTeamVotePhase(double t) {
         drawFooter({{"A", vr.approved ? "Ir à missão" : "Próximo líder"}, {"X", "Dossiê"}, {"-", "Pausar"}}, 0, t);
         return;
     }
-    if (g_voteStyle == 0 && !(g_controlMode > 0 && g_vib.connectedCount() >= 2)) {
+    if (g_secretRoomVote) {
         double el = std::max(0.0, t - g_phaseStart);
         if (!g_roomVoteReady && el < 2.6) {
             int step = int(el / 0.65);
@@ -44,8 +44,9 @@ static void drawTeamVotePhase(double t) {
         drawFooter({{"D-Pad", "Escolher"}, {"A", "Alternar voto"}, {"+", "Confirmar votos"}, {"X", "Dossiê"}}, -1, t);
         return;
     }
-    bool liveMulti = (g_controlMode > 0 && g_vib.connectedCount() >= 2);
-    int activeSeat = (!liveMulti && g_voteCursor < int(g_voteQueue.size())) ? g_voteQueue[g_voteCursor] : -1;
+    bool liveMulti = g_secretSimultaneous;
+    int activeSeat = secretFallbackSeat();
+    if (activeSeat < 0 && !liveMulti && g_voteCursor < int(g_voteQueue.size())) activeSeat = g_voteQueue[g_voteCursor];
     int doneCnt = 0;
     for (int v : g_game.votes) if (v >= 0) doneCnt++;
     std::string sub;
@@ -59,14 +60,16 @@ static void drawTeamVotePhase(double t) {
               std::to_string(g_game.players.size()) + " JÁ VOTARAM";
     drawImpactBanner(W / 2, 114, 1184, 58, BannerTone::Neutral, "VOTAÇÃO SECRETA", sub);
 
-    // Cards HORIZONTAIS + 2 botões PROTAGONISTAS GIGANTES (Y) APROVAR / (A) REJEITAR embaixo!
-    drawPlayerGrid(-1, g_game.proposedTeam, C_RES, {}, 182, t, 1, activeSeat);
+    // Cards VERTICAIS (fileira única, y=178..480) + 2 botões PROTAGONISTAS
+    // GIGANTES (Y) APROVAR / (A) REJEITAR embaixo (y=492, h=150 -> 642,
+    // acima do rodapé em 656). Estrutura idêntica dos dois lados: anti-entrega.
+    drawPlayerGrid(-1, g_game.proposedTeam, C_RES, {}, UiTheme::VOTE_GRID_Y, t, 1, activeSeat);
 
-    int optY = 510, optH = 138, optW = 568;
+    int optY = UiTheme::VOTE_CHOICE_Y, optH = UiTheme::VOTE_CHOICE_H, optW = 568;
     int lx = W / 2 - optW - 18, rx = W / 2 + 18;
     // Cartões de escolha (agrupamento único): (Y) aprova à esquerda, (A) rejeita à direita
     ChoiceCardSpec approve;
-    approve.glyph = "Y"; approve.title = "APROVAR EQUIPE"; approve.sub = "Aperte (Y) em segredo";
+    approve.glyph = "Y"; approve.title = "APROVAR EQUIPE"; approve.sub = "Botão da esquerda, em segredo";
     approve.icon = "v16_check";
     approve.topCol = hex(UiTheme::HEX_VERDE_ESCURO_114E2F); approve.botCol = hex(UiTheme::HEX_VERDE_FUNDO_092918);
     approve.border = C_GREEN; approve.titleColor = hex(UiTheme::HEX_VERDE_CLARO_86EFAC);
@@ -74,7 +77,7 @@ static void drawTeamVotePhase(double t) {
     drawChoiceCard(lx, optY, optW, optH, approve);
 
     ChoiceCardSpec reject;
-    reject.glyph = "A"; reject.title = "REJEITAR EQUIPE"; reject.sub = "Aperte (A) em segredo";
+    reject.glyph = "A"; reject.title = "REJEITAR EQUIPE"; reject.sub = "Botão da direita, em segredo";
     reject.icon = "v16_x";
     reject.topCol = hex(UiTheme::HEX_VERMELHO_ESCURO_57131F); reject.botCol = hex(UiTheme::HEX_VERMELHO_FUNDO_300A11);
     reject.border = C_SPY; reject.titleColor = hex(UiTheme::HEX_SPY_TEXT);
@@ -88,8 +91,9 @@ static void drawTeamVotePhase(double t) {
 static void drawMissionExecutionPhase(double t) {
     using namespace game;
     // v1.6: (Y) SUCESSO à esquerda, (A) SABOTAR à direita — 100% iguais para Resistência e Espiões, SEM cursor!
-    bool liveMulti = (g_controlMode == 1 && g_vib.connectedCount() >= 2);
-    int activeSeat = (!liveMulti && g_missionCursorUi < int(g_missionQueueUi.size())) ? g_missionQueueUi[g_missionCursorUi] : -1;
+    bool liveMulti = g_secretSimultaneous;
+    int activeSeat = secretFallbackSeat();
+    if (activeSeat < 0 && !liveMulti && g_missionCursorUi < int(g_missionQueueUi.size())) ? g_missionQueueUi[g_missionCursorUi] : -1;
     int sealedCnt = 0;
     for (int c : g_game.missionCards) if (c >= 0) sealedCnt++;
 
@@ -130,7 +134,7 @@ static void drawMissionExecutionPhase(double t) {
         banner.t = t;
         banner.shadowAlpha = 125;
         banner.pad = 3;
-        banner.namePx = 36;
+        banner.namePx = 42; // nome protagonista, encolhe sem cortar
         banner.nameY = ch - 44;
         banner.gradientH = 92;
         drawPlayerBanner(x, y, cw, ch, banner);
@@ -162,7 +166,7 @@ static void drawMissionExecutionPhase(double t) {
     success.hint = "Enviar em segredo"; success.icon = "v16_check";
     success.topCol = hex(UiTheme::HEX_AZUL_ESCURO_113B66); success.botCol = hex(UiTheme::HEX_ART_BLUE_BOT);
     success.border = C_RES; success.titleColor = C_TEXT; success.subColor = C_CMD;
-    success.iconColor = C_ACCENT; success.iconBoxFill = {46, 155, 255, 45};
+    success.iconColor = C_ACCENT; success.iconBoxFill = hex(UiTheme::HEX_RES_CHIP_BG); // opaco suave
     drawChoiceCard(leftX, cardY, cardW, cardH, success);
 
     ChoiceCardSpec sabotage;
@@ -171,7 +175,7 @@ static void drawMissionExecutionPhase(double t) {
     sabotage.hint = "Enviar em segredo"; sabotage.icon = "v16_x";
     sabotage.topCol = hex(UiTheme::HEX_VERMELHO_ESCURO_52131E); sabotage.botCol = hex(UiTheme::HEX_VERMELHO_FUNDO_2E0A11);
     sabotage.border = C_SPY; sabotage.titleColor = C_TEXT; sabotage.subColor = hex(UiTheme::HEX_SPY_TEXT);
-    sabotage.iconColor = hex(UiTheme::HEX_SPY_TEXT); sabotage.iconBoxFill = {224, 51, 63, 45};
+    sabotage.iconColor = hex(UiTheme::HEX_SPY_TEXT); sabotage.iconBoxFill = hex(UiTheme::HEX_SPY_CHIP_BG); // opaco suave
     drawChoiceCard(rightX, cardY, cardW, cardH, sabotage);
 
     drawFooter({{"X", "Dossiê"}, {"-", "Pausar"}}, -1, t);

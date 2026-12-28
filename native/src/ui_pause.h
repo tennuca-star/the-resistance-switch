@@ -85,13 +85,13 @@ static void drawPause() {
     drawText(g_fontDisp800, "JOGO PAUSADO", 48, C_TEXT, lx, py + 46);
     drawText(g_fontUi600, "Respire, confira o placar e volte para a mesa.", 18, C_TEXT2, lx, py + 86);
 
-    struct PItem { const char* ico; const char* label; Color acc; bool danger; };
+    struct PItem { const char* ico; const char* label; const char* sub; Color acc; bool danger; };
     PItem items[5] = {
-        {"v16_play", "Continuar Partida", C_FOCUS, false},
-        {"v16_eye", "Esqueci meu Papel", C_ACCENT, false},
-        {"v16_dossier", "Dossiê da partida", C_CMD, false},
-        {"v16_history", "Salvar e Ir ao Menu", C_AMBER, false},
-        {"v16_exit", "Encerrar Partida", C_SPY, true},
+        {"v16_play", "Continuar Partida", "Voltar para a rodada", C_FOCUS, false},
+        {"v16_eye", "Esqueci meu Papel", "Rever seu papel em segredo", C_ACCENT, false},
+        {"v16_dossier", "Dossiê da partida", "Histórico rodada por rodada", C_CMD, false},
+        {"v16_history", "Salvar e Ir ao Menu", "Guarda a partida e volta à Home", C_AMBER, false},
+        {"v16_exit", "Encerrar Partida", "Termina esta partida agora", C_SPY, true},
     };
     for (int i = 0; i < 5; i++) {
         int iy = py + 122 + i * 80;
@@ -101,7 +101,8 @@ static void drawPause() {
         Color bd = f ? (items[i].danger ? C_SPY : C_FOCUS) : C_BORDER;
         roundedRect(lx, iy, lw, 66, 14, bg, bd, f ? 3 : 1);
         drawSpriteTinted(items[i].ico, lx + 20, iy + 18, 30, 30, items[i].danger ? hex(HEX_SPY_TEXT) : (f ? C_FOCUS : C_TEXT2));
-        drawText(g_fontUi800, items[i].label, 22, items[i].danger ? hex(HEX_SPY_TEXT) : C_TEXT, lx + 64, iy + 34);
+        drawText(g_fontUi800, items[i].label, 22, items[i].danger ? hex(HEX_SPY_TEXT) : C_TEXT, lx + 64, iy + 25);
+        drawText(g_fontUi600, items[i].sub, 16, C_TEXT2, lx + 64, iy + 48);
         addHit(lx, iy, lw, 66, HIT_PAUSE_ITEM, i);
     }
 

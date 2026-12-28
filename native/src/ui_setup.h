@@ -96,7 +96,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
              "Um controle gira de mão em mão", "(Y) aprova  ·  (A) rejeita",
              hex(HEX_ART_BLUE_TOP), hex(HEX_ART_BLUE_BOT), hex(HEX_ACCENT)},
             {"v16_users", "1 CONTROLE,", "2 PESSOAS",
-             "Duas pessoas dividem o controle", "Esquerda aprova · Direita rejeita",
+             "Um par vira dois Joy-Con deitados", "Aperte SL+SR · esquerda aprova, direita rejeita",
              hex(HEX_ART_PURP_TOP), hex(HEX_ART_PURP_BOT), hex(HEX_ART_PURP_ICO)},
             {"v16_gamepads", "VÁRIOS", "CONTROLES",
              "Cada um no seu controle (até 8)", "Todos votam ao mesmo tempo",
@@ -162,7 +162,8 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         drawText(g_fontUi800, "ABERTO", 18, !d.secretVote ? C_TEXT : C_TEXT2, xAb + 46, optY + 23, 0);
         onHit(xAb, optY, btnW, optH, 301);
 
-        drawFooter({{"D-Pad", "Escolher"}, {"A", "Selecionar"}, {"L/R", "Trocar aba"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Escolher"}, {"A", "Selecionar"}, {"L/R", "Trocar aba"},
+                    {"B", "Voltar"}, {"+", "Revisar e Iniciar"}}, -1, t);
         return;
     }
 
@@ -262,7 +263,8 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
             drawTextFit(g_fontUi800, "Modo Clássico: papéis especiais desativados", 18, hex(HEX_AMBER_TEXT), rx + rw / 2, ry + 291, 1);
         }
 
-        drawFooter({{"D-Pad", "Navegar"}, {"A", "Alternar"}, {"L/R", "Trocar aba"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Navegar"}, {"A", "Alternar"}, {"L/R", "Trocar aba"},
+                    {"B", "Voltar"}, {"+", "Revisar e Iniciar"}}, -1, t);
         return;
     }
 
@@ -324,14 +326,17 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
             if (f) {
                 // Setup mantém (−) trocar agente / (X) robô: são as ações da tela,
                 // sem pausa/dossiê aqui para confundir (documentado no relatório).
-                drawTextFit(g_fontUi700, "(A) Nome · (−) Foto · (X) Robô", 16, C_ACCENT, ix, y + h - 22, iw, 0, 13);
+                drawTextFit(g_fontUi700, cols == 5 ? "(A) Nome · (X) Robô" : "(A) Nome · (−) Foto · (X) Robô",
+                            16, C_ACCENT, ix, y + h - 22, iw, 0, 13);
             }
         }
         onHit(x, y, w, h, 400 + i);
     }
 
     if (g_avatarStyle == 1)
-        drawFooter({{"D-Pad", "Escolher"}, {"A", "Editar nome"}, {"-", "Trocar agente"}, {"X", "Robô"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Escolher"}, {"A", "Editar nome"}, {"-", "Trocar agente"},
+                    {"X", "Robô"}, {"B", "Voltar"}, {"+", "Revisar e Iniciar"}}, -1, t);
     else
-        drawFooter({{"D-Pad", "Escolher"}, {"A", "Editar nome"}, {"X", "Robô"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Escolher"}, {"A", "Editar nome"}, {"X", "Robô"},
+                    {"B", "Voltar"}, {"+", "Revisar e Iniciar"}}, -1, t);
 }

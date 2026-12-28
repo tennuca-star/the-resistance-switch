@@ -1,1 +1,1 @@
-v0.10.0: GitHub organizado e bonito com regras, como jogar e changelog nas releases. Jogo mais leve e rapido, diagnostico local anonimo em TXT no cartao (sem nomes nem segredos) e componentes agrupados com variacoes para editar facil.
+v0.11.0: botoes pela posicao estilo Nintendo, votacao com cards verticais e nome gigante, brasoes suaves, placar mais claro, tres modos de controle com Joy-Con deitado por posicao, sair a qualquer hora e correcoes de seguranca do save e da atualizacao.

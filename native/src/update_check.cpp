@@ -34,7 +34,8 @@ static const char* kBackupPath = "sdmc:/switch/the-resistance/backup-nativo.bak"
 static const char* kLegacyBackupPath = "sdmc:/switch/the-resistance/backup-nativo.nro";
 static const char* kLegacyPendingPath = "sdmc:/switch/the-resistance/atualizacao-pendente.nro";
 static const char* kStagePath = "sdmc:/switch/the-resistance/instalando.pendente";
-static std::string g_installDetail; // p/ log automatico (v0.3.1)
+static std::string g_installDetail; // detalhe local (log automatico desativado)
+static std::mutex g_detailMutex;    // protege detail/resultado/instalado entre threads
 // v0.3.1: instalacao ADIADA (sugestao do dono apos erro real na
 // instalacao 0.2.0->0.2.1). Download conferido vira pendente + meta;
 // quem substitui o argv0 e a abertura seguinte, antes do menu.
@@ -68,10 +69,10 @@ static const char* kKeyPath = "sdmc:/switch/the-resistance/chave.txt";
 static std::mutex g_stepMutex;
 static std::string g_step = "Preparando...";
 static void setStep(const std::string& s); // fwd (panelPush abaixo)
-// Log automatico (pedido do dono): POST so de diagnostico p/ topico ntfy
-// longo/aleatorio; Muse coleta depois. Sem token, sem nomes/segredos,
-// IPs locais redigidos. Limite honesto: quem extrair o .nro ve o topico.
-static const char* kLogTopicUrl = "https://ntfy.sh/<topico-redigido>";
+// SEGURANCA: log automatico p/ servidor (ntfy/LAN) DESATIVADO. Diagnostico
+// fica local no SD (diagnostics.h); nada sai do aparelho alem da consulta
+// HTTPS ao GitHub. LAN nao autentica quem responde: manifest/download/log
+// via rede local foram removidos (ver stubs lan* abaixo).
 
 static std::atomic<bool> g_done{false}, g_consumed{false};
 static UpdateResult g_result;
@@ -83,6 +84,36 @@ static UpdateResult g_dlInfo;
 static std::string g_argv0;
 static Thread g_thread, g_dlThread;
 static bool g_dlThreadCreated = false;
+static std::mutex g_threadMutex; // join/close dos handles, 1 thread por vez
+static std::atomic<bool> g_dlRunning{false};
+static void joinCheckThread();
+static void joinDownloadThread();
+// Snapshots sob mutex: UI (main) le enquanto workers escrevem.
+static void setInstallDetail(const std::string& v) {
+    std::lock_guard<std::mutex> lk(g_detailMutex); g_installDetail = v;
+}
+static void appendInstallDetail(const std::string& v) {
+    std::lock_guard<std::mutex> lk(g_detailMutex); g_installDetail += v;
+}
+static __attribute__((unused)) std::string getInstallDetail() {
+    std::lock_guard<std::mutex> lk(g_detailMutex); return g_installDetail;
+}
+static void setDlDetail(const std::string& v) {
+    std::lock_guard<std::mutex> lk(g_detailMutex); g_dlDetail = v;
+}
+static std::string getDlDetail() {
+    std::lock_guard<std::mutex> lk(g_detailMutex); return g_dlDetail;
+}
+static void publishResult(const UpdateResult& r) {
+    std::lock_guard<std::mutex> lk(g_detailMutex); publishResult(r);
+}
+static void setInstalled(const std::string& target, const std::string& slotPath,
+                         const std::string& version) {
+    std::lock_guard<std::mutex> lk(g_detailMutex);
+    g_installedTarget = target;
+    if (!slotPath.empty()) g_installedSlotPath = slotPath;
+    g_installedVersion = version;
+}
 
 // v0.1.6: log de rede INCREMENTAL. Log real v0.1.5: verificacao comecou
 // t=5.67s e dono saiu t=20.8s sem NENHUMA linha de rede, porque o diag
@@ -95,7 +126,7 @@ static std::mutex g_panelMutex;
 static std::vector<std::string> g_panelLines;
 static void panelPush(const std::string& line) {
     std::lock_guard<std::mutex> lk(g_panelMutex);
-    g_panelLines.push_back(line);
+    g_panelLines.push_back(manifestutil::redactIpv4(line)); // painel sem IP
     if (g_panelLines.size() > 60) g_panelLines.erase(g_panelLines.begin());
 }
 std::vector<std::string> updateNetPanelLines() {
@@ -125,7 +156,8 @@ std::string updateNetStatus() {
 int updateNetState() { return g_netState.load(); }
 struct Diag {
     std::string all, pending;
-    Diag& operator+=(const std::string& t) {
+    Diag& operator+=(const std::string& raw) {
+        std::string t = manifestutil::redactIpv4(raw); // log nunca guarda IP
         all += t; pending += t;
         size_t nl;
         while ((nl = pending.find('\n')) != std::string::npos) {
@@ -150,7 +182,9 @@ struct Diag {
 
 static size_t writeStringCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
     auto* out = static_cast<std::string*>(userdata);
-    if (out->size() < 65536) out->append(ptr, size * nmemb);
+    size_t room = out->size() < 65536 ? 65536 - out->size() : 0;
+    size_t take = size * nmemb < room ? size * nmemb : room;
+    out->append(ptr, take);
     return size * nmemb;
 }
 // versionGreater: fonte unica em manifest_util.h (testada no host).
@@ -204,7 +238,6 @@ static bool g_socketUp = false, g_nifmUp = false;
 static NifmRequest g_nifmReq;
 static bool g_nifmReqOpen = false;
 static std::string g_sysDns1, g_sysDns2, g_gateway, g_localIp, g_broadcast;
-static std::string g_lanServer; // "ip:porta" descoberto nesta abertura
 static std::map<std::string,std::string> g_resolved;
 static const char* variantName(int v) {
     switch (v) {
@@ -256,17 +289,8 @@ void updateNetEarlyInit() {
 void updateNetShutdown() {
     g_netStop = true;
     g_dlCancel = true;
-    for (int i = 0; i < 150 && !g_checkThreadDone.load(); i++) svcSleepThread(100000000ULL);
-    if (g_threadCreated) {
-        threadWaitForExit(&g_thread);
-        threadClose(&g_thread);
-        g_threadCreated = false;
-    }
-    if (g_dlThreadCreated) {
-        threadWaitForExit(&g_dlThread);
-        threadClose(&g_dlThread);
-        g_dlThreadCreated = false;
-    }
+    joinCheckThread();
+    joinDownloadThread();
     if (g_nifmReqOpen) { nifmRequestClose(&g_nifmReq); g_nifmReqOpen = false; }
     if (g_nifmUp) { nifmExit(); g_nifmUp = false; }
     if (g_socketUp) { socketExit(); g_socketUp = false; }
@@ -538,72 +562,13 @@ static curl_slist* buildResolve(const std::vector<std::string>& hosts, Diag& dia
 }
 
 
-// ---------- log automatico (v0.1.4, pedido do dono) ----------
-// 1x por abertura, depois da verificacao, em segundo plano (mesma thread),
-// falha silenciosa. Payload limitado (ntfy aceita ~4KB), IPs locais
-// redigidos, sem nomes/segredos. Log local continua como reserva.
-static std::string redactLocalIps(std::string t) {
-    for (const char* key : {"ip=", "gateway=", "dns1=", "dns2=", "mascara="}) {
-        size_t pos = 0;
-        while ((pos = t.find(key, pos)) != std::string::npos) {
-            size_t v = pos + strlen(key), e = v;
-            while (e < t.size() && (isdigit((unsigned char)t[e]) || t[e] == '.')) e++;
-            t.replace(v, e - v, "[redigido]");
-            pos = v + 10;
-        }
-    }
-    return t;
-}
-static std::string readLogTail(size_t maxBytes) {
-    FILE* f = fopen("sdmc:/switch/the-resistance/diagnostico-nativo.log", "rb");
-    if (!f) return "";
-    fseek(f, 0, SEEK_END); long n = ftell(f);
-    long start = n > (long)maxBytes ? n - (long)maxBytes : 0;
-    fseek(f, start, SEEK_SET);
-    std::string out; out.resize(n - start);
-    size_t got = fread(&out[0], 1, out.size(), f);
-    out.resize(got); fclose(f);
-    return out;
-}
-static bool sendLogAuto(const std::string& diagAndResult, Diag& diag) {
-    char when[64] = "?";
-    time_t now = time(nullptr);
-    if (now > 0) strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%S", localtime(&now));
-    std::string inst = g_installDetail;
-    if (inst.size() > 1000) inst = inst.substr(inst.size() - 1000);
-    std::string payload = std::string("The Resistance nativo v") + kLocalVersion +
-        " log automatico " + when + "\n" +
-        (inst.empty() ? "" : "--- instalacao pendente ---\n" + inst + "\n") +
-        diagAndResult + "\n--- log local (trecho) ---\n" + readLogTail(700);
-    payload = redactLocalIps(payload);
-    if (payload.size() > 3500) payload = payload.substr(0, 3500);
-    Diag d2;
-    curl_slist* resolve = buildResolve({"ntfy.sh"}, d2);
-    CURL* curl = curl_easy_init();
-    if (!curl) { if (resolve) curl_slist_free_all(resolve); return false; }
-    std::string body; char errbuf[CURL_ERROR_SIZE] = {0};
-    curlCommon(curl, kLogTopicUrl, errbuf);
-    if (resolve) curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve);
-    curl_slist* headers = curl_slist_append(nullptr, "X-Title: The Resistance log");
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.c_str());
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)payload.size());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStringCb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 4L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 8L);
-    double t0 = nowSec();
-    CURLcode res = curl_easy_perform(curl);
-    long http = 0; curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http);
-    curl_slist_free_all(headers);
-    if (resolve) curl_slist_free_all(resolve);
-    curl_easy_cleanup(curl);
-    bool ok = res == CURLE_OK && http >= 200 && http < 300;
-    char line[256];
-    snprintf(line, sizeof(line), "rede: log automatico direto %s curl=%d http=%ld em %.2fs\n",
-             ok ? "OK" : "FALHOU", (int)res, http, nowSec() - t0);
-    diag += line;
-    return ok;
+// ---------- log automatico: DESATIVADO (seguranca) ----------
+// Antes: POST p/ topico ntfy e/ou servidor LAN sem autenticacao do
+// destino, com trecho do log local. Agora nada e enviado: o detalhe
+// fica no arquivo local de diagnostico. Stub mantem os chamadores.
+static __attribute__((unused)) bool sendLogAuto(const std::string&, Diag& diag) {
+    diag += "rede: log automatico desativado (diagnostico so local)\n";
+    return false;
 }
 
 // ---------- servidor no PC pela rede local (v0.1.6, ideia do dono) ----------
@@ -612,31 +577,12 @@ static bool sendLogAuto(const std::string& diagAndResult, Diag& diag) {
 // digitado. Servidor recebe o log (e encaminha p/ internet) e serve a
 // atualizacao baixada do GitHub. Fora de casa/PC desligado: silencio e o
 // caminho GitHub direto continua valendo.
-static const int kLanUdpPort = 48737;
-static bool lanUrlAllowed(const std::string& url) {
-    // http://<ipv4 privado>:48738/the-resistance-nativo.nro  (so isso)
-    if (url.rfind("http://", 0) != 0) return false;
-    std::string rest = url.substr(7);
-    size_t slash = rest.find('/');
-    if (slash == std::string::npos) return false;
-    if (rest.substr(slash) != "/the-resistance-nativo.nro") return false;
-    std::string hostport = rest.substr(0, slash);
-    size_t colon = hostport.rfind(':');
-    if (colon == std::string::npos || hostport.substr(colon + 1) != "48738") return false;
-    int a=0,b=0,c=0,d=0; char tail=0;
-    if (sscanf(hostport.substr(0, colon).c_str(), "%d.%d.%d.%d%c", &a,&b,&c,&d,&tail) != 4) return false;
-    bool priv = a==10 || (a==172 && b>=16 && b<=31) || (a==192 && b==168);
-    return priv && b>=0 && b<256 && c>=0 && c<256 && d>0 && d<255;
-}
-static void curlCommonLan(CURL* curl, const char* url, char* errbuf) {
-    curl_easy_setopt(curl, CURLOPT_URL, url);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/" APP_VERSION_STR);
-    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
-    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTP);
-    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTP);
-    curl_easy_setopt(curl, CURLOPT_IPRESOLVE, (long)CURL_IPRESOLVE_V4);
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-}
+// LAN DESATIVADA p/ atualizacao/log: broadcast UDP + HTTP sem nenhuma
+// autenticacao permitia a qualquer aparelho da rede servir um .nro
+// (o SHA vinha do proprio manifest LAN, ou seja, nao provava nada) e
+// receber o log. Unico caminho: manifest+download HTTPS do GitHub,
+// com SHA-256 conferido. Stubs retornam "indisponivel".
+static bool lanUrlAllowed(const std::string&) { return false; }
 // TCP cru generico: 1=conectou, 0=recusado (host alcancavel!), -1=falhou.
 static int tcpProbeTo(const std::string& ip, int port, int timeoutSec,
                       const char* label, Diag& diag) {
@@ -693,137 +639,18 @@ static void gatewayProbe(Diag& diag) {
     int r = tcpProbeTo(g_gateway, 80, 2, "gateway", diag);
     if (r < 0) tcpProbeTo(g_gateway, 53, 2, "gateway-dns", diag);
 }
-static std::string lanDiscover(Diag& diag, bool verbose = true) {
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    if (fd < 0) {
-        diag += "rede: descoberta LAN socket falhou errno=" + std::to_string(errno) + "\n";
-        return "";
-    }
-    int on = 1;
-    int soRc = setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
-    int soErr = errno;
-    sockaddr_in me{}; me.sin_family = AF_INET; me.sin_port = htons(0);
-    me.sin_addr.s_addr = INADDR_ANY;
-    int bindRc = bind(fd, (sockaddr*)&me, sizeof(me));
-    int bindErr = errno;
-    if (verbose)
-        diag += "rede: descoberta LAN SO_BROADCAST rc=" + std::to_string(soRc) +
-                " errno=" + std::to_string(soErr) + " bind rc=" + std::to_string(bindRc) +
-                " errno=" + std::to_string(bindErr) + "\n";
-    const char* msg = "RESISTANCE-DISCOVER 1 v" APP_VERSION_STR;
-    std::vector<std::string> targets = {"255.255.255.255"};
-    if (!g_broadcast.empty() && g_broadcast != "255.255.255.255" && g_broadcast != "0.0.0.0")
-        targets.push_back(g_broadcast);
-    double t0 = nowSec();
-    std::string found;
-    for (int round = 0; round < 3 && found.empty(); round++) {
-        for (auto& t : targets) {
-            sockaddr_in dst{}; dst.sin_family = AF_INET; dst.sin_port = htons(kLanUdpPort);
-            inet_pton(AF_INET, t.c_str(), &dst.sin_addr);
-            ssize_t sent = sendto(fd, msg, strlen(msg), 0, (sockaddr*)&dst, sizeof(dst));
-            int sendErr = errno; // v0.1.9: errno imediato (antes lia valor velho)
-            if (verbose)
-                diag += "rede: descoberta LAN broadcast p/ " + t + ":" + std::to_string(kLanUdpPort) +
-                        " enviada=" + std::to_string((long long)sent) +
-                        " errno=" + std::to_string(sendErr) + "\n";
-        }
-        double until = nowSec() + 0.8;
-        while (nowSec() < until && found.empty()) {
-            fd_set rf; FD_ZERO(&rf); FD_SET(fd, &rf);
-            timeval tv{0, 200000};
-            if (select(fd + 1, &rf, nullptr, nullptr, &tv) <= 0) continue;
-            char buf[256]; sockaddr_in from{}; socklen_t fl = sizeof(from);
-            ssize_t n = recvfrom(fd, buf, sizeof(buf) - 1, 0, (sockaddr*)&from, &fl);
-            if (n <= 0) continue;
-            buf[n] = 0;
-            int port = 0;
-            if (sscanf(buf, "RESISTANCE-SERVER 1 %d", &port) == 1 && port == 48738) {
-                char ip[64] = "?";
-                inet_ntop(AF_INET, &from.sin_addr, ip, sizeof(ip));
-                found = std::string(ip) + ":" + std::to_string(port);
-            } else {
-                diag += std::string("rede: descoberta LAN resposta ignorada: ") + buf + "\n";
-            }
-        }
-    }
-    char line[256];
-    snprintf(line, sizeof(line), "rede: descoberta LAN %s em %.2fs errno=%d\n",
-             found.empty() ? "sem servidor (PC desligado/fora de casa?)" :
-                             ("servidor no PC em " + found).c_str(),
-             nowSec() - t0, errno);
-    diag += line;
-    close(fd);
-    return found;
+static __attribute__((unused)) std::string lanDiscover(Diag& diag, bool verbose = true) {
+    (void)verbose;
+    diag += "rede: descoberta LAN desativada (so GitHub HTTPS)\n";
+    return "";
 }
-static bool lanFetchManifest(const std::string& server, UpdateResult& r, Diag& diag) {
-    std::string url = "http://" + server + "/manifest-nativo.json?t=" +
-                      std::to_string((unsigned long long)armGetSystemTick());
-    CURL* curl = curl_easy_init();
-    if (!curl) return false;
-    std::string body; char errbuf[CURL_ERROR_SIZE] = {0};
-    curlCommonLan(curl, url.c_str(), errbuf);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStringCb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 8L); // manifest fresco, sem cache
-    double t0 = nowSec();
-    CURLcode res = curl_easy_perform(curl);
-    long http = 0; curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http);
-    curl_easy_cleanup(curl);
-    char line[384];
-    snprintf(line, sizeof(line), "rede: manifest via PC curl=%d (%s) http=%ld em %.2fs %s\n",
-             (int)res, curl_easy_strerror(res), http, nowSec() - t0, errbuf);
-    diag += line;
-    if (res != CURLE_OK || http != 200) return false;
-    r.remoteVersion = jsonString(body, "version");
-    r.url = jsonString(body, "url");
-    r.sizeBytes = jsonNumber(body, "sizeBytes");
-    r.sha256 = jsonString(body, "sha256");
-    r.changelog = jsonString(body, "changelog");
-    std::string rejectPc = manifestRejectReason(r, false);
-    if (!rejectPc.empty() || !lanUrlAllowed(r.url)) {
-        diag += "rede: manifest via PC incompleto/invalido campo=" +
-                (rejectPc.empty() ? std::string("url-lan='") + r.url + "'" : rejectPc) + "\n";
-        r.remoteVersion.clear();
-        return false;
-    }
-    r.hasUpdate = versionGreater(r.remoteVersion, kLocalVersion);
-    r.detail = "manifest via PC ok, remota=" + r.remoteVersion;
-    return true;
+static __attribute__((unused)) bool lanFetchManifest(const std::string&, UpdateResult&, Diag& diag) {
+    diag += "rede: manifest via LAN desativado (so GitHub HTTPS)\n";
+    return false;
 }
-static bool lanSendLog(const std::string& server, const std::string& diagAndResult, Diag& diag) {
-    char when[64] = "?";
-    time_t now = time(nullptr);
-    if (now > 0) strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%S", localtime(&now));
-    std::string payload = std::string("The Resistance nativo v") + kLocalVersion +
-        " log via servidor PC " + when + "\n" + diagAndResult +
-        "\n--- log local (trecho) ---\n" + readLogTail(12000);
-    payload = redactLocalIps(payload);
-    if (payload.size() > 24000) payload = payload.substr(0, 24000);
-    std::string url = "http://" + server + "/log";
-    CURL* curl = curl_easy_init();
-    if (!curl) return false;
-    std::string body; char errbuf[CURL_ERROR_SIZE] = {0};
-    curlCommonLan(curl, url.c_str(), errbuf);
-    curl_slist* headers = curl_slist_append(nullptr, "Content-Type: text/plain; charset=utf-8");
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.c_str());
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)payload.size());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStringCb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-    double t0 = nowSec();
-    CURLcode res = curl_easy_perform(curl);
-    long http = 0; curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http);
-    curl_slist_free_all(headers);
-    curl_easy_cleanup(curl);
-    bool ok = res == CURLE_OK && http == 200;
-    char line[320];
-    snprintf(line, sizeof(line), "rede: log enviado ao PC %s curl=%d http=%ld bytes=%zu em %.2fs %s\n",
-             ok ? "OK" : "FALHOU", (int)res, http, payload.size(), nowSec() - t0, errbuf);
-    diag += line;
-    return ok;
+static __attribute__((unused)) bool lanSendLog(const std::string&, const std::string&, Diag& diag) {
+    diag += "rede: log via LAN desativado (diagnostico so local)\n";
+    return false;
 }
 
 // ---------- verificacao ----------
@@ -847,9 +674,10 @@ static bool fetchManifestGitHub(UpdateResult& r, Diag& diag) {
         curlCommon(curl, url.c_str(), errbuf);
         if (resolve) curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve);
         curl_slist* headers = curl_slist_append(nullptr, "Cache-Control: no-cache");
-        headers = curl_slist_append(headers, "Pragma: no-cache");
-        if (attempt == 1) headers = curl_slist_append(headers, "Accept: application/vnd.github.raw");
-        curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+        if (headers) headers = curl_slist_append(headers, "Pragma: no-cache");
+        if (headers && attempt == 1)
+            headers = curl_slist_append(headers, "Accept: application/vnd.github.raw");
+        if (headers) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStringCb);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 4L);
@@ -919,7 +747,7 @@ static void socketReinit(Diag& diag) {
     if (g_nifmReqOpen) { nifmRequestClose(&g_nifmReq); g_nifmReqOpen = false; }
     if (g_nifmUp) { nifmExit(); g_nifmUp = false; }
     if (g_socketUp) { socketExit(); g_socketUp = false; g_earlySocket = false; }
-    g_resolved.clear(); g_lanServer.clear();
+    g_resolved.clear();
     Result rc = socketInitializeDefault();
     if (R_SUCCEEDED(rc)) { g_socketUp = true; g_earlySocket = true; }
     diag += "rede: socket reinicializado entre tentativas rc=0x" +
@@ -930,11 +758,11 @@ static void checkWorker() {
     UpdateResult r; r.checked = true;
     Diag diag;
     const double deadline = nowSec() + 600.0; // ~10 min insistindo
-    std::string history; // resumo por tentativa p/ o log automatico
-    bool manifestOk = false, logOk = false, published = false;
+    std::string history; // resumo por tentativa p/ o detalhe local
+    bool manifestOk = false, published = false;
     bool variantReported = false;
     int attempt = 0, probeFailsInRow = 0;
-    while (!g_netStop.load() && nowSec() < deadline && !(manifestOk && logOk)) {
+    while (!g_netStop.load() && nowSec() < deadline && !manifestOk) {
         attempt++;
         diag += "rede: === tentativa " + std::to_string(attempt) + " ===\n";
         setStatus("Verificando...", 0);
@@ -958,14 +786,8 @@ static void checkWorker() {
             if (manifestOk) { via = "GitHub direto"; g_probeOk = true; probeFailsInRow = 0; }
         }
         if (!manifestOk && !g_netStop.load()) {
-setStatus(g_probeOk ? "GitHub sem responder" : "Sem rede", g_probeOk ? 2 : 3);
-            gatewayProbe(diag);
-            if (!g_netStop.load()) {
-                g_lanServer = lanDiscover(diag);
-                if (!g_lanServer.empty() && lanFetchManifest(g_lanServer, r, diag)) {
-                    manifestOk = true; via = "servidor no PC";
-                }
-            }
+            setStatus(g_probeOk ? "GitHub sem responder" : "Sem rede", g_probeOk ? 2 : 3);
+            gatewayProbe(diag); // sonda de diagnostico; LAN nao serve update
         }
         bool networkWorks = g_probeOk || manifestOk;
         if (networkWorks && !variantReported) { variantReport(true, diag); variantReported = true; }
@@ -982,22 +804,10 @@ setStatus(g_probeOk ? "GitHub sem responder" : "Sem rede", g_probeOk ? 2 : 3);
                 setStatus("Conectado · atualizado", 1);
             r.manifestOk = true;
             r.detail = diag.str() + r.detail;
-            g_result = r; g_consumed = false; g_done = true; // pop-up JA
+            publishResult(r); g_consumed = false; g_done = true; // pop-up JA
             published = true;
         }
-        // Log automatico na primeira tentativa que conectar (direto
-        // primeiro, PC reserva), com historico das tentativas.
-        if (!logOk && (g_probeOk || manifestOk) && !g_netStop.load()) {
-            std::string payload = "historico de tentativas:\n" + history + diag.str();
-            if (g_probeOk) logOk = sendLogAuto(payload, diag);
-            if (!logOk && !g_netStop.load()) {
-                if (g_lanServer.empty()) g_lanServer = lanDiscover(diag);
-                if (!g_lanServer.empty()) logOk = lanSendLog(g_lanServer, payload, diag);
-            }
-            if (logOk) diag += "rede: log automatico enviado na tentativa " +
-                               std::to_string(attempt) + "\n";
-        }
-        if (manifestOk && logOk) break;
+        if (manifestOk) break;
         if (g_netStop.load() || nowSec() >= deadline) break;
         if (!waitRetryCountdown(attempt, deadline, !manifestOk)) break;
     }
@@ -1006,25 +816,42 @@ setStatus(g_probeOk ? "GitHub sem responder" : "Sem rede", g_probeOk ? 2 : 3);
 setStatus("Sem rede", 3);
         diag += "rede: desisti apos " + std::to_string(attempt) + " tentativas (~10 min)\n";
         r.detail = diag.str() + "historico de tentativas:\n" + history;
-        g_result = r; g_consumed = false; g_done = true;
+        publishResult(r); g_consumed = false; g_done = true;
     }
     netExit();
     g_checkRunning = false;
     g_checkThreadDone = true;
 }
 static void checkEntry(void*) { checkWorker(); }
-void updateCheckStart() {
-    if (g_checkRunning.load()) return;
-    if (g_threadCreated) { // reaproveitar Thread exige fechar a anterior
+// Join da thread de verificacao (1 por vez, sob mutex). Quem baixa chama
+// isto ANTES de usar a rede: sem duas threads no socket/curl ao mesmo tempo.
+static void joinCheckThread() {
+    std::lock_guard<std::mutex> lk(g_threadMutex);
+    if (g_threadCreated) {
         threadWaitForExit(&g_thread);
         threadClose(&g_thread);
         g_threadCreated = false;
     }
+}
+static void joinDownloadThread() {
+    std::lock_guard<std::mutex> lk(g_threadMutex);
+    if (g_dlThreadCreated) {
+        threadWaitForExit(&g_dlThread);
+        threadClose(&g_dlThread);
+        g_dlThreadCreated = false;
+    }
+}
+void updateCheckStart() {
+    if (g_checkRunning.load() || g_dlRunning.load()) return;
+    joinCheckThread(); // reaproveitar Thread exige fechar a anterior
+    // Nova verificacao comeca limpa: download/shutdown anteriores ligaram
+    // g_netStop e sem resetar a thread nova nascia morta.
+    g_netStop = false; g_forceCheck = false;
     g_done = false; g_consumed = false; g_checkThreadDone = false;
     Result rc = threadCreate(&g_thread, checkEntry, nullptr, nullptr, 0x40000, 0x30, -2);
     if (R_FAILED(rc) || R_FAILED(threadStart(&g_thread))) {
         UpdateResult r; r.checked = true; r.detail = "thread de rede nao iniciou (silencio)";
-        g_result = r; g_done = true; g_checkThreadDone = true;
+        publishResult(r); g_done = true; g_checkThreadDone = true;
         setStatus("Sem rede", 3);
     } else g_threadCreated = true;
 }
@@ -1044,6 +871,7 @@ void updateCheckForce() {
 }
 bool updateCheckPoll(UpdateResult& out) {
     if (!g_done.load() || g_consumed.exchange(true)) return false;
+    std::lock_guard<std::mutex> lk(g_detailMutex);
     out = g_result; return true;
 }
 
@@ -1122,21 +950,32 @@ static bool verifyFile(const char* path, long long wantSize, const std::string& 
         dg += std::string("instala: conferir ") + label + " FALHOU leitura errno=" + std::to_string(errno) + "\n";
         return false;
     }
-    bool ok = size == wantSize && magic && sha == wantSha;
+    std::string wantLower = wantSha;
+    for (auto& c : wantLower) c = tolower((unsigned char)c);
+    bool ok = size == wantSize && magic && sha == wantLower;
     dg += std::string("instala: conferir ") + label + (ok ? " ok" : " FALHOU") +
           " tamanho=" + std::to_string(size) + "/" + std::to_string(wantSize) +
-          " magic=" + (magic ? "NRO0" : "ausente") + " sha=" + (sha == wantSha ? "ok" : "difere") + "\n";
+          " magic=" + (magic ? "NRO0" : "ausente") + " sha=" + (sha == wantLower ? "ok" : "difere") + "\n";
     return ok;
 }
-static void writeSmallFile(const char* path, const std::string& text) {
+static bool writeSmallFile(const char* path, const std::string& text) {
     mkdir(kDir, 0777);
-    FILE* f = fopen(path, "w"); if (!f) return;
-    fwrite(text.data(), 1, text.size(), f); fflush(f); fsync(fileno(f)); fclose(f);
+    FILE* f = fopen(path, "wb"); if (!f) return false;
+    bool ok = fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (fflush(f) != 0) ok = false;
+    if (ok && fsync(fileno(f)) != 0) ok = false;
+    if (fclose(f) != 0) ok = false;
+    return ok;
 }
 static std::string readSmallFile(const char* path) {
     FILE* f = fopen(path, "rb"); if (!f) return "";
     std::string out; char buf[512]; size_t n;
-    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) out.append(buf, n);
+    while (out.size() < 65536 &&
+           (n = fread(buf, 1,
+                      sizeof(buf) < 65536 - out.size() ? sizeof(buf)
+                                                       : 65536 - out.size(),
+                      f)) > 0)
+        out.append(buf, n);
     fclose(f); return out;
 }
 static bool magicOkFile(const char* path) {
@@ -1148,9 +987,16 @@ static bool magicOkFile(const char* path) {
 // original -> original vira backup .bak (rename) -> .new vira original
 // (rename; fallback copia) -> confere o original instalado. Qualquer
 // falha restaura o backup. Cada passo logado antes/depois com errno.
-static bool promotePending(const std::string& version, long long wantSize,
+static __attribute__((unused)) bool promotePending(const std::string& version, long long wantSize,
                            const std::string& wantSha, const std::string& argv0, Diag& dg) {
     std::string target = validArgv0(argv0) ? argv0 : std::string(kStablePath);
+    if (target == argv0 || target == kSlotA || target == kSlotB ||
+        !versionGreater(version, kLocalVersion)) {
+        dg += "instala: promocao recusada (alvo e o arquivo em execucao/slot "
+              "ou versao nao e maior); use slot inativo A/B\n";
+        setInstallDetail(dg.str());
+        return false;
+    }
     std::string newPath = target + ".new";
     std::string source = fileExists(kPendingPath) ? kPendingPath
                        : (fileExists(newPath.c_str()) ? newPath : kPendingPath);
@@ -1165,7 +1011,7 @@ static bool promotePending(const std::string& version, long long wantSize,
                    "\", \"target\": \"" + target + "\"}\n");
     auto finish = [&](bool ok) {
         if (ok) remove(kJournalPath);
-        g_installDetail = dg.str(); return ok;
+        setInstallDetail(dg.str()); return ok;
     };
     if (!verifyFile(source.c_str(), wantSize, wantSha, dg, "pendente"))
         return finish(false);
@@ -1225,7 +1071,7 @@ static bool promotePending(const std::string& version, long long wantSize,
               " errno=" + std::to_string(restored ? 0 : e2) + "; pendente guardado p/ proxima abertura\n";
         return finish(false);
     }
-    if (target != kStablePath) {
+    if (target != kStablePath && std::string(kStablePath) != argv0) {
         dg += "instala: sincronizando caminho estavel do atalho\n";
         bool sync = copyFile(target, kStablePath, &e) &&
                     verifyFile(kStablePath, wantSize, wantSha, dg, "estavel");
@@ -1238,28 +1084,34 @@ static bool promotePending(const std::string& version, long long wantSize,
     logRemove(dg, kLegacyPendingPath, "pendente legado");
     logRemove(dg, kStagePath, "instalando legado");
     logRemove(dg, kUpdateOldPath, "update.old");
-    g_installedTarget = target;
-    g_installedVersion = version;
+    setInstalled(target, "", version);
     dg += "instala: OK v" + version + " promovida sobre " + target + "\n";
     return finish(true);
 }
-std::string updateInstalledTarget() { return g_installedTarget; }
+std::string updateInstalledTarget() {
+    std::lock_guard<std::mutex> lk(g_detailMutex); return g_installedTarget;
+}
 bool updateRelaunchInstalled() {
     Diag dg;
     bool has = envHasNextLoad();
-    std::string target = !g_installedSlotPath.empty() ? g_installedSlotPath
-                       : (g_installedTarget.empty() ? std::string(kStablePath) : g_installedTarget);
-    std::string args = !g_installedSlotPath.empty()
-        ? (g_installedSlotPath + " resistencia-jogo")
+    std::string slotPathSnap, targetSnap;
+    {
+        std::lock_guard<std::mutex> lk(g_detailMutex);
+        slotPathSnap = g_installedSlotPath; targetSnap = g_installedTarget;
+    }
+    std::string target = !slotPathSnap.empty() ? slotPathSnap
+                       : (targetSnap.empty() ? std::string(kStablePath) : targetSnap);
+    std::string args = !slotPathSnap.empty()
+        ? (slotPathSnap + " resistencia-jogo")
         : target;
     dg += "instala: relancar envHasNextLoad=" + std::string(has ? "sim" : "nao") + " alvo=" + target + "\n";
-    if (!has) { g_installDetail += dg.str(); return false; }
+    if (!has) { appendInstallDetail(dg.str()); return false; }
     Result rc = envSetNextLoad(target.c_str(), args.c_str());
     char buf[160];
     snprintf(buf, sizeof(buf), "instala: envSetNextLoad rc=0x%x %s\n", unsigned(rc),
              R_SUCCEEDED(rc) ? "ok; hbloader relanca direto ao sair" : "FALHOU");
     dg += buf;
-    g_installDetail += dg.str();
+    appendInstallDetail(dg.str());
     return R_SUCCEEDED(rc);
 }
 
@@ -1268,18 +1120,48 @@ struct KeyInfo { std::string slot, version, prevSlot, prevVersion; };
 static KeyInfo readKey() {
     KeyInfo k; std::string t = readSmallFile(kKeyPath);
     char s1[8]={0}, v1[32]={0}, s2[8]={0}, v2[32]={0};
-    if (sscanf(t.c_str(), "%7s %31s %7s %31s", s1, v1, s2, v2) >= 2) {
-        k.slot = s1; k.version = v1; k.prevSlot = s2; k.prevVersion = v2;
+    int got = sscanf(t.c_str(), "%7s %31s %7s %31s", s1, v1, s2, v2);
+    int vtmp[3];
+    // Chave corrompida/adulterada nao vira slot: slot so "a"/"b" e versao
+    // X.Y.Z valida; anterior invalido e descartado (rollback cai no principal).
+    if (got >= 2 && manifestutil::validSlotLetter(s1) &&
+        manifestutil::parseVersion(v1, vtmp)) {
+        k.slot = s1; k.version = v1;
+        if (got >= 4 && manifestutil::validPrevSlot(s2) &&
+            manifestutil::parseVersion(v2, vtmp)) {
+            k.prevSlot = s2; k.prevVersion = v2;
+        }
     }
     return k;
 }
-static std::string slotPath(const std::string& s) { return s == "b" ? kSlotB : kSlotA; }
+static std::string slotPath(const std::string& s) {
+    if (s == "a") return kSlotA;
+    if (s == "b") return kSlotB;
+    return ""; // invalido nunca vira slot A em silencio
+}
 static bool writeKey(const std::string& slot, const std::string& version,
                      const std::string& prevSlot, const std::string& prevVersion, Diag& dg) {
+    int vtmp[3];
+    if (!manifestutil::validSlotLetter(slot) ||
+        !manifestutil::validPrevSlot(prevSlot) ||
+        !manifestutil::parseVersion(version, vtmp) ||
+        !manifestutil::parseVersion(prevVersion, vtmp)) {
+        dg += "instala: chave recusada (slot/versao invalido)\n";
+        return false;
+    }
     std::string tmp = std::string(kKeyPath) + ".tmp";
-    writeSmallFile(tmp.c_str(), slot + " " + version + " " + prevSlot + " " + prevVersion + "\n");
-    remove(kKeyPath);
-    int e = rename(tmp.c_str(), kKeyPath) != 0 ? errno : 0;
+    if (!writeSmallFile(tmp.c_str(),
+                        slot + " " + version + " " + prevSlot + " " + prevVersion + "\n")) {
+        dg += "instala: chave tmp nao gravou errno=" + std::to_string(errno) + "\n";
+        remove(tmp.c_str());
+        return false;
+    }
+    // Rename conferido; so remove a chave velha se o FAT recusar por cima.
+    int e = 0;
+    if (rename(tmp.c_str(), kKeyPath) != 0) {
+        remove(kKeyPath);
+        e = rename(tmp.c_str(), kKeyPath) != 0 ? errno : 0;
+    }
     dg += "instala: chave virada p/ slot " + slot + " v" + version +
           " (anterior " + prevSlot + " v" + prevVersion + ") errno=" + std::to_string(e) + "\n";
     return e == 0;
@@ -1294,21 +1176,22 @@ bool updateLauncherChainload(const std::string& argv0, const std::string& arg1) 
     if (!versionGreater(k.version, kLocalVersion)) return false;
     std::string slot = slotPath(k.slot);
     Diag dg;
+    if (slot.empty()) return false;
     if (!magicOkFile(slot.c_str())) {
         dg += "instala: launcher: slot " + slot + " ausente/invalido; rodando principal\n";
-        g_installDetail = dg.str(); return false;
+        setInstallDetail(dg.str()); return false;
     }
     bool has = envHasNextLoad();
     dg += "instala: launcher: chave slot " + k.slot + " v" + k.version +
           " envHasNextLoad=" + (has ? "sim" : "nao") + " argv0=" + argv0 + "\n";
-    g_installDetail = dg.str();
+    setInstallDetail(dg.str());
     if (!has) return false; // forwarder sem chainload: principal joga (fallback)
     std::string args = slot + " resistencia-jogo";
     Result rc = envSetNextLoad(slot.c_str(), args.c_str());
     char rcBuf[96];
     snprintf(rcBuf, sizeof(rcBuf), "instala: launcher envSetNextLoad rc=0x%x\n", unsigned(rc));
     dg += rcBuf;
-    g_installDetail = dg.str();
+    setInstallDetail(dg.str());
     return R_SUCCEEDED(rc);
 }
 // Instala arquivo conferido (pendente ou .part) no slot INATIVO e vira
@@ -1316,12 +1199,21 @@ bool updateLauncherChainload(const std::string& argv0, const std::string& arg1) 
 static bool installToInactiveSlot(const std::string& source, const std::string& version,
                                   long long wantSize, const std::string& wantSha,
                                   const std::string& argv0, Diag& dg) {
+    if (!versionGreater(version, kLocalVersion)) {
+        dg += "instala: versao v" + version + " nao e maior que a atual; recusado\n";
+        return false;
+    }
     KeyInfo k = readKey();
-    std::string running = argv0.find("jogo-b.atual") != std::string::npos ? "b"
-                        : argv0.find("jogo-a.atual") != std::string::npos ? "a" : "";
-    std::string active = !k.slot.empty() ? k.slot : running;
-    std::string inactive = active == "a" ? "b" : "a";
+    std::string running = argv0 == kSlotB ? "b" : argv0 == kSlotA ? "a" : "";
+    // Ativo = slot em execucao (se houver), senao o da chave validada.
+    std::string active = !running.empty() ? running : k.slot;
+    std::string inactive = manifestutil::inactiveSlotLetter(active);
+    if (inactive.empty()) inactive = "a"; // bootstrap: principal rodando
     std::string dest = slotPath(inactive);
+    if (dest.empty() || dest == argv0 || source == dest) {
+        dg += "instala: destino invalido ou igual ao arquivo em execucao; recusado\n";
+        return false;
+    }
     setStep("Gravando a versão nova no espaço livre (slot " + inactive + ")...");
     dg += "instala: slot inativo=" + inactive + " destino=" + dest +
           " ativo=" + (active.empty() ? std::string("principal") : active) +
@@ -1346,47 +1238,39 @@ static bool installToInactiveSlot(const std::string& source, const std::string& 
     setStep("Virando a chave para a versão nova...");
     std::string prevSlot = active.empty() ? "principal" : active;
     std::string prevVer = !k.version.empty() ? k.version : kLocalVersion;
+    if (!manifestutil::validPrevSlot(prevSlot)) prevSlot = "principal";
     if (!writeKey(inactive, version, prevSlot, prevVer, dg)) return false;
     remove(kJournalPath);
     logRemove(dg, kPendingPath, "pendente");
     logRemove(dg, kPendingMetaPath, "meta");
-    g_installedTarget = kStablePath;
-    g_installedSlotPath = dest; // v0.7.0: relanca direto no slot novo (1 salto limpo)
-    g_installedVersion = version;
+    setInstalled(kStablePath, dest, version); // relanca direto no slot novo
     dg += "instala: OK v" + version + " no slot " + inactive + "; chave virada\n";
     return true;
 }
 static void reportInstallLog(const std::string& detail) {
-    // v0.3.3: log automatico REENVIADO apos a tentativa (antes so ia
-    // na verificacao, sem nenhuma linha de download/instalacao).
-    Diag d;
-    bool ok = sendLogAuto("--- tentativa de atualizacao ---\n" + detail, d);
-    if (!ok && !g_lanServer.empty()) lanSendLog(g_lanServer, detail, d);
-}
-static void sendInstallLogEntry(void*) {
-    reportInstallLog(g_dlDetail + "\n" + g_installDetail);
+    // Sem envio p/ servidor/LAN: detalhe fica local (painel + arquivo).
+    setInstallDetail(detail);
 }
 void updateSendInstallLog() {
-    static Thread th; static bool created = false;
-    if (created) { threadWaitForExit(&th); threadClose(&th); }
-    if (R_SUCCEEDED(threadCreate(&th, sendInstallLogEntry, nullptr, nullptr, 0x40000, 0x30, -2)) &&
-        R_SUCCEEDED(threadStart(&th))) created = true;
+    // Desativado por seguranca (antes POST sem autenticacao do destino).
+    // Mantido p/ compatibilidade da UI; nao envia nada.
 }
 static void dlFail(const std::string& detail, bool cancelled) {
     remove(kPartPath);
-    g_dlDetail = detail;
+    setDlDetail(detail);
     setStep(cancelled ? "Atualização cancelada." : "A atualização não deu certo. Veja o passo abaixo.");
-    reportInstallLog(detail); // dono nao precisa mandar arquivo
+    reportInstallLog(detail);
     g_dlState = int(cancelled ? DownloadState::Cancelled : DownloadState::Failed);
 }
 static void downloadWorker() {
     g_dlState = int(DownloadState::Downloading);
     g_dlBytes = 0; g_dlTotal = g_dlInfo.sizeBytes;
     mkdir(kDir, 0777);
-    g_netStop = true; // para descoberta periodica antes de baixar
-    for (int i = 0; i < 300 && !g_checkThreadDone.load() && !g_dlCancel.load(); i++) svcSleepThread(100000000ULL);
-    Diag diag;
     setStep("Preparando a atualização v" + g_dlInfo.remoteVersion + "...");
+    g_netStop = true; // para a verificacao antes de baixar
+    joinCheckThread(); // join de verdade: 1 thread de rede por vez
+    if (g_dlCancel.load()) return dlFail("cancelado antes de baixar", true);
+    Diag diag;
     diag += "rede: download v" + g_dlInfo.remoteVersion + " argv0=" + g_argv0 +
             " envHasNextLoad=" + (envHasNextLoad() ? "sim" : "nao") + "\n";
     long long freeB = freeBytesSd();
@@ -1397,8 +1281,7 @@ static void downloadWorker() {
     setStep("Conectando para baixar...");
     if (!netInit(diag)) return dlFail(diag.str() + "socket falhou");
     g_probeOk = true; // variante ja provada na verificacao desta abertura
-    bool lanDl = lanUrlAllowed(g_dlInfo.url);
-    diag += std::string("rede: download via ") + (lanDl ? "servidor PC (LAN)" : "GitHub") + "\n";
+    diag += "rede: download via GitHub HTTPS (LAN desativada)\n";
     // v0.3.3: tentativa 1 SEM pin de DNS (igual ao manifest que
     // funcionou); pin via UDP/DoH pode entregar IP velho do CDN de
     // redirect (release-assets) e quebrar so o download. Pin so na 2.
@@ -1407,16 +1290,16 @@ static void downloadWorker() {
     for (int attempt = 1; attempt <= 3 && !downloaded && !g_dlCancel.load(); attempt++) {
         setStep("Baixando a v" + g_dlInfo.remoteVersion + " (tentativa " +
                 std::to_string(attempt) + " de 3)...");
-        if (!lanDl && attempt == 2 && !resolve)
+        if (attempt == 2 && !resolve)
             resolve = buildResolve({"github.com", "release-assets.githubusercontent.com",
                                     "objects.githubusercontent.com"}, diag);
         FILE* out = fopen(kPartPath, "wb");
         if (!out) { lastErr = "nao abriu update.part"; break; }
         g_dlBytes = 0;
         CURL* curl = curl_easy_init();
+        if (!curl) { fclose(out); lastErr = "curl_easy_init falhou"; break; }
         char errbuf[CURL_ERROR_SIZE] = {0};
-        if (lanDl) curlCommonLan(curl, g_dlInfo.url.c_str(), errbuf);
-        else curlCommon(curl, g_dlInfo.url.c_str(), errbuf);
+        curlCommon(curl, g_dlInfo.url.c_str(), errbuf);
         if (resolve) curl_easy_setopt(curl, CURLOPT_RESOLVE, resolve);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeFileCb);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, out);
@@ -1475,14 +1358,13 @@ static void downloadWorker() {
         return dlFail(idg.str() + "instala-adiada: rename update.part->pendente FALHOU errno=" + std::to_string(e));
     }
     idg += "instala-adiada: pendente gravado " + std::string(kPendingPath) + "\n";
-    FILE* mf = fopen(kPendingMetaPath, "w");
-    if (!mf) {
+    std::string meta = "{\"version\": \"" + g_dlInfo.remoteVersion +
+        "\", \"sizeBytes\": " + std::to_string(g_dlInfo.sizeBytes) +
+        ", \"sha256\": \"" + want + "\", \"attempts\": 0}\n";
+    if (!writeSmallFile(kPendingMetaPath, meta)) {
         e = errno; remove(kPendingPath);
-        return dlFail(idg.str() + "instala-adiada: nao abriu meta p/ gravar errno=" + std::to_string(e) + "; pendente removido");
+        return dlFail(idg.str() + "instala-adiada: meta nao gravou errno=" + std::to_string(e) + "; pendente removido");
     }
-    fprintf(mf, "{\"version\": \"%s\", \"sizeBytes\": %lld, \"sha256\": \"%s\", \"attempts\": 0}\n",
-            g_dlInfo.remoteVersion.c_str(), g_dlInfo.sizeBytes, want.c_str());
-    fflush(mf); fsync(fileno(mf)); fclose(mf);
     idg += "instala: meta gravada v" + g_dlInfo.remoteVersion + "\n";
     Diag pdg;
     bool installed;
@@ -1491,35 +1373,40 @@ static void downloadWorker() {
         installed = installToInactiveSlot(kPendingPath, g_dlInfo.remoteVersion,
                                           g_dlInfo.sizeBytes, want, g_argv0, pdg);
     } else {
-        idg += "instala: sem chainload neste ambiente; fallback promocao sobre o original\n";
-        installed = promotePending(g_dlInfo.remoteVersion, g_dlInfo.sizeBytes, want, g_argv0, pdg);
+        // Sem chainload nao ha slot inativo: NAO sobrescreve o arquivo em
+        // execucao. Pendente fica guardado; boot sem chainload descarta
+        // com detalhe (updateInstallPending) em vez de tentar por cima.
+        idg += "instala: sem chainload neste ambiente; nao instala sobre o "
+               "arquivo em execucao (pendente guardado)\n";
+        installed = false;
     }
     if (!installed) { netExit(); return dlFail(diag.str() + idg.str() + pdg.str() +
                       "instalacao falhou; pendente guardado, tenta ao reabrir"); }
     setStep("Versão nova instalada! Reabrindo o jogo...");
-    g_dlDetail = diag.str() + idg.str() + pdg.str() + "instalada v" + g_dlInfo.remoteVersion +
-                 "; relancando pelo principal";
-    reportInstallLog(g_dlDetail);
+    setDlDetail(diag.str() + idg.str() + pdg.str() + "instalada v" +
+                g_dlInfo.remoteVersion + "; relancando pelo principal");
     netExit();
     g_dlState = int(DownloadState::Done);
 }
-static void downloadEntry(void*) { downloadWorker(); }
+static void downloadEntry(void*) { downloadWorker(); g_dlRunning = false; }
 bool updateDownloadStart(const UpdateResult& info, const std::string& argv0) {
+    if (g_dlRunning.load()) return false;
     if (!validArgv0(argv0) && !envHasNextLoad()) return false;
-    if (!urlAllowed(info.url) && !lanUrlAllowed(info.url)) return false;
+    // So GitHub HTTPS, manifest saneado e versao estritamente maior.
+    if (!urlAllowed(info.url)) return false;
+    if (!manifestRejectReason(info, true).empty()) return false;
+    if (!versionGreater(info.remoteVersion, kLocalVersion)) return false;
     g_dlInfo = info;
     g_argv0 = validArgv0(argv0) ? argv0 : std::string(kStablePath);
     g_dlCancel = false;
     g_dlState = int(DownloadState::Downloading); g_dlBytes = 0; g_dlTotal = info.sizeBytes;
-    if (g_dlThreadCreated) {
-        threadWaitForExit(&g_dlThread);
-        threadClose(&g_dlThread);
-        g_dlThreadCreated = false;
-    }
+    joinDownloadThread();
+    g_dlRunning = true;
     Result rc = threadCreate(&g_dlThread, downloadEntry, nullptr, nullptr, 0x40000, 0x30, -2);
     if (R_FAILED(rc) || R_FAILED(threadStart(&g_dlThread))) {
+        g_dlRunning = false;
         g_dlState = int(DownloadState::Failed);
-        g_dlDetail = "thread de download nao iniciou";
+        setDlDetail("thread de download nao iniciou");
         return false;
     }
     g_dlThreadCreated = true;
@@ -1530,7 +1417,7 @@ DownloadStatus updateDownloadPoll() {
     s.state = DownloadState(g_dlState.load());
     s.downloaded = g_dlBytes.load();
     s.total = g_dlTotal.load();
-    s.detail = g_dlDetail;
+    s.detail = getDlDetail();
     s.step = getStep();
     return s;
 }
@@ -1586,6 +1473,8 @@ void updateCleanupLegacy(const std::string& argv0) {
         int count = 0; char ver[32] = {0};
         if (sscanf(tr.c_str(), "%31s %d", ver, &count) < 1) count = 0;
         if (std::string(ver) != kLocalVersion) count = 0;
+        if (count < 0) count = 0;
+        if (count > 3) count = 3;
         count++;
         dg += "instala: boot sem marcador ok v" + std::string(kLocalVersion) +
               " tentativa=" + std::to_string(count) + "\n";
@@ -1609,8 +1498,8 @@ void updateCleanupLegacy(const std::string& argv0) {
                     rolled = true;
                 }
                 if (rolled) {
-                    g_installedTarget = kStablePath;
-                    g_installedVersion = k.prevVersion.empty() ? "anterior" : k.prevVersion;
+                    setInstalled(kStablePath, "",
+                                 k.prevVersion.empty() ? "anterior" : k.prevVersion);
                     g_rolledBack = true;
                 }
             } else if (fileExists(kBackupPath) && magicOkFile(kBackupPath)) {
@@ -1619,7 +1508,7 @@ void updateCleanupLegacy(const std::string& argv0) {
                       std::string(ok ? "ok" : "FALHOU") + " errno=" + std::to_string(ok ? 0 : e) + "\n";
                 if (ok) {
                     if (target != kStablePath) copyFile(target, kStablePath, &e);
-                    g_installedTarget = target; g_installedVersion = "anterior";
+                    setInstalled(target, "", "anterior");
                     g_rolledBack = true;
                     rolled = true;
                 }
@@ -1667,7 +1556,7 @@ void updateCleanupLegacy(const std::string& argv0) {
         if (target != kStablePath)
             logRemove(dg, (std::string(kStablePath) + ".new").c_str(), ".new estavel orfao");
     }
-    g_installDetail = dg.str();
+    setInstallDetail(dg.str());
 }
 bool updateHasPending() {
     FILE* mf = fopen(kPendingMetaPath, "rb");
@@ -1682,11 +1571,8 @@ bool updateHasPending() {
 // depois envSetNextLoad relanca a versao nova).
 bool updateInstallPending(const std::string& argv0, std::string& versionOut, std::string& detailOut) {
     versionOut.clear(); detailOut.clear();
-    FILE* mf = fopen(kPendingMetaPath, "rb");
-    if (!mf) return false;
-    std::string meta; char buf[512]; size_t n;
-    while ((n = fread(buf, 1, sizeof(buf), mf)) > 0) meta.append(buf, n);
-    fclose(mf);
+    if (!fileExists(kPendingMetaPath)) return false;
+    std::string meta = readSmallFile(kPendingMetaPath); // teto 64 KiB
     Diag dg;
     std::string version = jsonString(meta, "version");
     long long wantSize = jsonNumber(meta, "sizeBytes");
@@ -1700,30 +1586,41 @@ bool updateInstallPending(const std::string& argv0, std::string& versionOut, std
         dg += "instala: meta corrompida/invalida campo=" + metaReject + "; descartando pendente+meta (atual mantida)\n";
         logRemove(dg, kPendingPath, "pendente"); logRemove(dg, kPendingMetaPath, "meta");
         logRemove(dg, kLegacyPendingPath, "pendente legado");
-        detailOut = dg.str(); g_installDetail = detailOut; return false;
+        detailOut = dg.str(); setInstallDetail(detailOut); return false;
     }
-    long long attempts = jsonNumber(meta, "attempts");
+    long long attempts = manifestutil::clampAttempts(jsonNumber(meta, "attempts"));
     if (attempts >= 3) {
         dg += "instala: pendente falhou 3x; descartando (backup e atual intactos)\n";
         logRemove(dg, kPendingPath, "pendente"); logRemove(dg, kPendingMetaPath, "meta");
-        detailOut = dg.str(); g_installDetail = detailOut; return false;
+        detailOut = dg.str(); setInstallDetail(detailOut); return false;
     }
     if (!versionGreater(version, kLocalVersion)) {
         dg += "instala: pendente v" + version + " nao e mais nova que v" + kLocalVersion + "; removendo\n";
         logRemove(dg, kPendingPath, "pendente");
         logRemove(dg, kPendingMetaPath, "meta");
         logRemove(dg, kLegacyPendingPath, "pendente legado");
-        detailOut = dg.str(); g_installDetail = detailOut; return false;
+        detailOut = dg.str(); setInstallDetail(detailOut); return false;
     }
-    bool ok = envHasNextLoad()
-        ? installToInactiveSlot(fileExists(kPendingPath) ? kPendingPath : kLegacyPendingPath,
-                                version, wantSize, wantSha, argv0, dg)
-        : promotePending(version, wantSize, wantSha, argv0, dg);
+    if (!envHasNextLoad()) {
+        // Sem chainload so restaria sobrescrever o arquivo em execucao:
+        // recusado. Descarta o pendente p/ nao repetir a cada boot.
+        dg += "instala: sem chainload; pendente descartado (nao instala "
+              "sobre o arquivo em execucao)\n";
+        logRemove(dg, kPendingPath, "pendente");
+        logRemove(dg, kPendingMetaPath, "meta");
+        logRemove(dg, kLegacyPendingPath, "pendente legado");
+        detailOut = dg.str(); setInstallDetail(detailOut); return false;
+    }
+    bool ok = installToInactiveSlot(
+        fileExists(kPendingPath) ? kPendingPath : kLegacyPendingPath,
+        version, wantSize, wantSha, argv0, dg);
     if (!ok) { // conta a falha; na 3a o pendente e descartado no boot
         writeSmallFile(kPendingMetaPath, "{\"version\": \"" + version +
             "\", \"sizeBytes\": " + std::to_string(wantSize) + ", \"sha256\": \"" +
-            wantSha + "\", \"attempts\": " + std::to_string(attempts + 1) + "}\n");
-        dg += "instala: falha registrada attempts=" + std::to_string(attempts + 1) + "/3\n";
+            wantSha + "\", \"attempts\": " +
+            std::to_string(manifestutil::clampAttempts(attempts + 1)) + "}\n");
+        dg += "instala: falha registrada attempts=" +
+              std::to_string(manifestutil::clampAttempts(attempts + 1)) + "/3\n";
     }
     detailOut = dg.str();
     return ok;

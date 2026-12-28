@@ -27,10 +27,10 @@ static constexpr int MARGIN_X         = 48;   // Margem lateral equilibrada (TV 
 static constexpr int HEADER_HOME_H    = 96;   // Altura do cabeçalho da Home (ui_home.h)
 static constexpr int HEADER_HUD_H     = 110;  // Altura do HUD no Switch (drawScoreBar em main.cpp)
 static constexpr int HEADER_SETUP_H   = 74;   // Altura do cabeçalho do Setup (ui_setup.h)
-static constexpr int FOOTER_Y         = 664;  // Posição Y onde começa o rodapé fixo (contrato v1.6)
-static constexpr int FOOTER_H         = 56;   // Altura do rodapé (720 - 658)
-static constexpr int FOOTER_ITEM_GAP  = 34;   // Espaço horizontal entre cada botão do rodapé
-static constexpr int FOOTER_GLYPH_SZ  = 34;   // Diâmetro dos botões circulares (A/B/X/Y/+/-) e D-Pad
+static constexpr int FOOTER_Y         = 656;  // Posição Y onde começa o rodapé fixo (auditoria: conteúdo termina <= 648)
+static constexpr int FOOTER_H         = 64;   // Altura do rodapé (720 - 656)
+static constexpr int FOOTER_ITEM_GAP  = 28;   // Espaço horizontal entre cada botão do rodapé
+static constexpr int FOOTER_GLYPH_SZ  = 44;   // Caixa da cruz ABXY (Nintendo Party) no rodapé
 
 // ============================================================================
 // 2. PALETA DE CORES PRINCIPAL (HEX — Tema Custom OLED de Thiago)
@@ -55,6 +55,9 @@ static constexpr unsigned HEX_FOCUS         = 0xEAF7FF; // Contorno e cantoneira
 static constexpr unsigned HEX_RES           = 0x2E9BFF; // Azul Resistência
 static constexpr unsigned HEX_RES_DEEP      = 0x0B2B4A; // Azul profundo (fundo ativo / card Resistência)
 static constexpr unsigned HEX_RES_CHIP_BG   = 0x0E2A47; // Fundo de pílulas azuis (Resistência / Próximo Líder)
+static constexpr unsigned HEX_CREST_RES_BG  = 0x0D2742; // Brasão Resistência no HUD (opaco, suave)
+static constexpr unsigned HEX_CREST_SPY_BG  = 0x2E1118; // Brasão Espiões no HUD (opaco, suave)
+static constexpr unsigned HEX_BTN_X         = 0x5B8DEF; // Botão (X) pintado pela posição (cruz ABXY do rodapé)
 static constexpr unsigned HEX_CMD           = 0x8FCBFF; // Azul claro (destaques secundários / Comandante)
 static constexpr unsigned HEX_ACCENT        = 0x7FE3FF; // Ciano vivo ("RESISTANCE", borda ativa)
 static constexpr unsigned HEX_SPY           = 0xE0333F; // Vermelho Espiões / Sabotagem
@@ -163,8 +166,8 @@ static constexpr int FONT_CONV_CHIP       = 15; // "LÍDER" / "PRÓXIMO LÍDER" 
 static constexpr int FONT_CONV_BATTLE     = 15; // "NA BATALHA"
 
 // Rodapé (ui_gfx.h)
-static constexpr int FONT_FOOTER_LABEL    = 20; // Rótulo ao lado dos botões no rodapé (TV 3m+)
-static constexpr int FONT_FOOTER_GLYPH    = 17; // Letra dentro de (A)(B)(X)(Y)(+)(-)
+static constexpr int FONT_FOOTER_LABEL    = 22; // Rótulo ao lado dos botões no rodapé (TV 3m+)
+static constexpr int FONT_FOOTER_GLYPH    = 16; // Letra dentro da cruz ABXY / (+)(-)
 
 // ============================================================================
 // 5. DIMENSÕES PRINCIPAIS DOS CARDS (px lógicos)
@@ -184,6 +187,11 @@ static constexpr int SETUP_P_W6 = 390, SETUP_P_W8 = 288, SETUP_P_W10 = 228, SETU
 static constexpr int CONV_RIBBON_Y = 112, CONV_RIBBON_H = 44;
 static constexpr int CONV_GRID_Y   = 164, CONV_CARD_H   = 232;
 static constexpr int CONV_W6 = 390, CONV_W8 = 288, CONV_W10 = 228;
+
+// Votação secreta (Tela 5): fileira ÚNICA de cards verticais + escolha embaixo.
+// Largura por nº de jogadores = (1184 - (n-1)*12) / n  ->  5:227 6:187 7:158 8:137 9:120 10:107
+static constexpr int VOTE_GRID_Y = 178, VOTE_CARD_H = 302, VOTE_CARD_GAP = 12;
+static constexpr int VOTE_CHOICE_Y = 492, VOTE_CHOICE_H = 150; // 492+150=642, acima do rodapé (656)
 
 // ============================================================================
 // 6. CORES DE COMPONENTES E TELAS (seleção inteligente: mudar aqui muda em
