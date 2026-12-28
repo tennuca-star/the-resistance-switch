@@ -42,7 +42,7 @@ static inline void renderDossierV16(const DossierData& d, double t) {
     e = 1.0 - (1.0 - e) * (1.0 - e) * (1.0 - e);
     int mx = MARGIN_X + int((1.0 - e) * (W - MARGIN_X));
     int my = 24, mw = W - 2 * MARGIN_X, mh = 616;
-    roundedRect(mx + 4, my + 12, mw, mh, 22, {0, 0, 0, 175}, {0, 0, 0, 0}, 0);
+    drawCardShadow(mx + 2, my, mw, mh, 22, 175, 12);
     roundedRectGrad(mx, my, mw, mh, 22, hex(HEX_PANEL, 252), hex(HEX_BG, 252), C_BORDER, 2);
 
     // Cabeçalho
@@ -145,12 +145,13 @@ static inline void renderDossierV16(const DossierData& d, double t) {
                                std::to_string(he.approverIds.size()) + " × " +
                                std::to_string(he.rejecterIds.size());
             int sealW = 210, sealX = mx + mw - 22 - sealW - 16;
-            roundedRect(sealX, by + 12, sealW, 34, 9,
-                        he.approved ? hex(UiTheme::HEX_VERDE_ESCURO_0C4A28) : hex(UiTheme::HEX_VERMELHO_ESCURO_4F121C), bd, 2);
-            drawSpriteTinted(he.approved ? "v16_check" : "v16_x", sealX + 10, by + 20, 18, 18,
-                             he.approved ? hex(HEX_GREEN_ICON) : hex(HEX_SPY_TEXT));
-            drawTextFit(g_fontUi800, seal, 17, he.approved ? hex(HEX_GREEN_TEXT) : hex(HEX_SPY_TEXT),
-                        sealX + sealW / 2 + 10, by + 30, sealW - 40, 1, 15);
+            SealSpec sealSpec = sealTone(he.approved ? SealTone::Success : SealTone::Fail, seal,
+                                         he.approved ? "v16_check" : "v16_x");
+            sealSpec.h = 34; sealSpec.radius = 9; sealSpec.fontPx = 17; sealSpec.minPx = 15;
+            sealSpec.iconSz = 18; sealSpec.iconDx = 10;
+            sealSpec.centerText = true; sealSpec.centerTextDx = 10; sealSpec.fitSlack = 40;
+            if (he.approved) sealSpec.iconFg = hex(HEX_GREEN_ICON); // dossiê usa o verde-ícone
+            drawSealBox(sealX, by + 12, sealW, sealSpec);
             if (he.hasMissionOutcome) {
                 std::string out = std::string(he.missionOutcome == game::Faction::Resistance
                                                   ? "Missão cumprida" : "Missão sabotada") +

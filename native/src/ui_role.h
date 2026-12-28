@@ -59,9 +59,12 @@ static inline void drawRoleHeaderV16(int doneCount, int totalPlayers) {
 
     // Progresso à direita
     std::string pTxt = "AGENTE " + std::to_string(std::min(totalPlayers, doneCount + 1)) + " DE " + std::to_string(totalPlayers);
-    int pw = textWidth(g_fontUi800, pTxt, 18) + 32;
-    roundedRect(W - MARGIN_X - pw, 36, pw, 38, 19, hex(HEX_RES_CHIP_BG), C_ACCENT, 1);
-    drawText(g_fontUi800, pTxt, 18, C_ACCENT, W - MARGIN_X - pw / 2, 56, 1);
+    SealSpec pill = sealTone(SealTone::FactionRes, pTxt, nullptr);
+    pill.bg = hex(HEX_RES_CHIP_BG); pill.bd = C_ACCENT; pill.fg = C_ACCENT;
+    pill.h = 38; pill.radius = 19; pill.fontPx = 18; pill.minPx = 18;
+    pill.centerText = true; pill.fitSlack = 32; pill.widthPad = 32;
+    int pw = measureSealFit(pill);
+    drawSealBox(W - MARGIN_X - pw, 36, pw, pill);
 }
 
 static inline void renderRoleV16(const RoleViewData& d, double t) {
@@ -95,7 +98,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
     // ==================== PARTE 2: CORTINA HORIZONTAL (FOTO 4:5 À ESQUERDA + NOME GIGANTE À DIREITA) ====================
     if (d.stage == 1) {
         int cw = 920, ch = 416, x = cx - cw / 2, y = 166;
-        roundedRect(x + 6, y + 14, cw, ch, 24, {0, 0, 0, 165}, {0, 0, 0, 0}, 0);
+        drawCardShadow(x + 4, y, cw, ch, 24, 165, 14);
         focusGlow(x, y, cw, ch, 24, C_FOCUS, t);
         roundedRectGrad(x, y, cw, ch, 24, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), C_FOCUS, 3);
 
@@ -107,8 +110,11 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
         int rx = x + 16 + avW + 34;
         int rw = cw - (16 + avW + 34) - 28;
 
-        roundedRect(rx, y + 26, std::min(rw, 420), 38, 19, hex(HEX_RES_CHIP_BG), C_ACCENT, 1);
-        drawTextFit(g_fontUi800, "PRÓXIMA TELA: SUA FUNÇÃO SECRETA", 18, C_ACCENT, rx + std::min(rw, 420) / 2, y + 46, std::min(rw, 420) - 20, 1, 15);
+        SealSpec nextPill = sealTone(SealTone::FactionRes, "PRÓXIMA TELA: SUA FUNÇÃO SECRETA", nullptr);
+        nextPill.bg = hex(HEX_RES_CHIP_BG); nextPill.bd = C_ACCENT; nextPill.fg = C_ACCENT;
+        nextPill.h = 38; nextPill.radius = 19; nextPill.fontPx = 18; nextPill.minPx = 15;
+        nextPill.centerText = true; nextPill.fitSlack = 20;
+        drawSealBox(rx, y + 26, std::min(rw, 420), nextPill);
 
         drawText(g_fontUi800, "É A SUA VEZ", 18, C_TEXT2, rx, y + 104, 0);
         drawPlayerName(d.playerName, 92, C_TEXT, rx, y + 168, rw, 0);
@@ -139,7 +145,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
     int rx = lx + lw + 20, rw = W - 2 * MARGIN_X - lw - 20;
 
     // Card esquerdo: SEU PAPEL
-    roundedRect(lx + 4, cardY + 12, lw, cardH, RADIUS_ROLE_CARD, {0, 0, 0, 150}, {0, 0, 0, 0}, 0);
+    drawCardShadow(lx + 2, cardY, lw, cardH, RADIUS_ROLE_CARD, 150, 12);
     roundedRectGrad(lx, cardY, lw, cardH, RADIUS_ROLE_CARD, topC, botC, bdC, 3);
 
     // Cabeçalho: NOME GIGANTE (76px!) em evidência máxima + Emblema do papel
@@ -162,12 +168,15 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
     drawWrapped(g_fontUi600, d.roleDesc, FONT_ROLE_REV_DESC, C_TEXT, ix, cardY + 228, iw, 28, 0);
 
     // Chip de facção na base do card esquerdo
-    roundedRect(lx + 24, cardY + cardH - 58, lw - 48, 38, 10, {8, 13, 21, 220}, bdC, 2);
-    drawText(g_fontUi800, d.isRed ? "TIME VERMELHO  ·  ESPIÕES" : "TIME AZUL  ·  A RESISTÊNCIA",
-             17, accTxt, lx + lw / 2, cardY + cardH - 38, 1);
+    SealSpec faction = sealTone(d.isRed ? SealTone::FactionSpy : SealTone::FactionRes,
+                                d.isRed ? "TIME VERMELHO  ·  ESPIÕES" : "TIME AZUL  ·  A RESISTÊNCIA", nullptr);
+    faction.bg = {8, 13, 21, 220}; faction.bd = bdC; faction.fg = accTxt; faction.borderW = 2;
+    faction.h = 38; faction.radius = 10; faction.fontPx = 17; faction.minPx = 17;
+    faction.centerText = true; faction.fitSlack = 0;
+    drawSealBox(lx + 24, cardY + cardH - 58, lw - 48, faction);
 
     // Card direito: ALIADOS / ESPIÕES CONHECIDOS
-    roundedRect(rx + 4, cardY + 12, rw, cardH, RADIUS_ROLE_CARD, {0, 0, 0, 150}, {0, 0, 0, 0}, 0);
+    drawCardShadow(rx + 2, cardY, rw, cardH, RADIUS_ROLE_CARD, 150, 12);
     roundedRect(rx, cardY, rw, cardH, RADIUS_ROLE_CARD, hex(HEX_PANEL_DARK, 248), bdC, 3);
 
     roundedRect(rx + 22, cardY + 20, rw - 44, 50, 12, hex(HEX_PANEL), bdC, 1);
@@ -181,8 +190,7 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
         int kcW = (kn == 1) ? 210 : (kn == 2 ? 186 : (kn == 3 ? 158 : 122));
         int kcH = 294;
         int gap = 14;
-        int totalW = kn * kcW + (kn - 1) * gap;
-        int sx = rx + (rw - totalW) / 2;
+        int sx = centeredRowStartXIn(kn, kcW, gap, rx, rw);
         int ky = cardY + 90;
 
         for (int i = 0; i < kn; i++) {

@@ -44,21 +44,6 @@ static inline void drawSetupHeaderV16(int activeTab, HitFn onHit) {
     }
 }
 
-// Switch compacto estilo Nintendo Switch (sem cápsula gigante)
-static inline void drawSwitchV16(int rightX, int cy, bool on, bool dimmed = false) {
-    Uint8 a = dimmed ? 85 : 255;
-    int sw = 50, sh = 26;
-    int sx = rightX - sw;
-    int sy = cy - sh / 2;
-    drawText(g_fontUi800, on ? "ATIVO" : "DESLIGADO", 14,
-             on ? hex(UiTheme::HEX_CIANO_CLARO_6EE7B7, a) : hex(UiTheme::HEX_AZUL_MEDIO_64748B, a), sx - 10, cy + 1, 2);
-    Color bg = on ? hex(UiTheme::HEX_CIANO_ESCURO_134E32, a) : hex(UiTheme::HEX_AZUL_FUNDO_182232, a);
-    Color bd = on ? hex(UiTheme::HEX_GREEN, a) : hex(UiTheme::HEX_AZUL_MEDIO_46586E, a);
-    roundedRect(sx, sy, sw, sh, sh / 2, bg, bd, 1);
-    int kx = on ? (sx + sw - 13) : (sx + 13);
-    fillCircle(kx, cy, 9, on ? hex(UiTheme::HEX_CIANO_MEDIO_34D399, a) : hex(UiTheme::HEX_AZUL_MEDIO_64748B, a));
-}
-
 template <typename HitFn>
 static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit) {
     using namespace game;
@@ -129,7 +114,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
             Uint8 alpha = (foc || sel) ? 255 : 204;
 
             if (foc) focusGlow(bx, by, cw, ch, 18, C_FOCUS, t);
-            else roundedRect(bx + 2, by + 10, cw, ch, 18, {0, 0, 0, 120}, {0, 0, 0, 0}, 0);
+            else drawCardShadow(bx, by, cw, ch, 18, 120, 10);
 
             Color bd = foc ? C_FOCUS : (sel ? C_ACCENT : C_BORDER);
             roundedRectGrad(bx, by, cw, ch, 18, sel ? hex(UiTheme::HEX_AZUL_ESCURO_1B304D) : hex(HEX_CARD_TOP),
@@ -269,7 +254,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
 
             drawText(g_fontDisp800, rspecs[i].name, 25, hex(HEX_TEXT, a), rx + 96, iy + 24, 0);
             drawTextFit(g_fontUi600, rspecs[i].desc, FONT_SETUP_ROLE_DESC, hex(HEX_TEXT2, a), rx + 96, iy + 49, rw - 96 - 128, 0, 15);
-            drawSwitchV16(rx + rw - 38, iy + 34, d.rolesOn[i] && !d.classicMode, d.classicMode);
+            drawToggleSwitch(rx + rw - 38, iy + 34, d.rolesOn[i] && !d.classicMode, d.classicMode);
             onHit(rx + 24, iy, rw - 48, 68, 604 + i);
         }
         if (d.classicMode) {
@@ -289,54 +274,52 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
     drawText(g_fontUi800, subCount, 18, C_CMD, W - MARGIN_X, 104, 2);
 
     int n = d.playerCount;
-    int cols = (n <= 6) ? 3 : (n <= 8 ? 4 : 5);
-    int topCount = (n + 1) / 2;
-    int botCount = n - topCount;
-    int gapX = (cols == 5) ? 14 : 18;
-    int gapY = 16;
-    int w = (W - 2 * MARGIN_X - (cols - 1) * gapX) / cols;
     int h = 246;
-    int topY = 132;
+    PlayerGridLayout grid = horizontalPlayerGrid(n, 132, h, 16);
+    int cols = grid.cols;
+    int w = grid.cardW;
 
     for (int i = 0; i < n; i++) {
-        int r = (i < topCount) ? 0 : 1;
-        int col = (r == 0) ? i : (i - topCount);
-        int rowCount = (r == 0) ? topCount : botCount;
-        int rowW = rowCount * w + (rowCount - 1) * gapX;
-        int startX = (W - rowW) / 2;
-        int x = startX + col * (w + gapX);
         bool f = (d.focus == i);
-        int y = topY + r * (h + gapY) + (f ? -5 : 0);
+        UiRect cell = grid.cell(i, f ? -5 : 0);
+        int x = cell.x, y = cell.y;
         Uint8 alpha = f ? 255 : 218;
-
-        if (f) focusGlow(x, y, w, h, RADIUS_PLAYER_CARD, C_FOCUS, t);
-        else roundedRect(x + 2, y + 8, w, h, RADIUS_PLAYER_CARD, {0, 0, 0, 125}, {0, 0, 0, 0}, 0);
-
-        roundedRectGrad(x, y, w, h, RADIUS_PLAYER_CARD, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT),
-                        f ? C_FOCUS : C_BORDER, f ? 3 : 2, alpha);
-
         std::string nm = d.names[i].empty() ? ("JOGADOR " + std::to_string(i + 1)) : d.names[i];
 
         {
-            // Foto colorida preenchendo o banner + NOME GIGANTE (longo encolhe, nunca corta)
-            int pad = (cols == 5) ? 8 : 12;
-            int avH = h - 2 * pad;
-            int avW = (cols == 3) ? 168 : (cols == 4 ? 122 : 84);
-            drawAgentAvatarV16(x + pad, y + pad, avW, avH, nm, i + 1, alpha, i == 0, d.avatars[i]);
-
-            int ix = x + pad + avW + 14;
-            int iw = w - (pad + avW + 14) - 12;
-            int namePx = (cols == 3) ? 54 : (cols == 4 ? 44 : 36);
-            drawPlayerName(nm, namePx, hex(HEX_TEXT, alpha), ix, y + h / 2 - (d.isBot[i] ? 18 : 8), iw, 0);
+            // Banner do jogador (agrupamento único): foto + NOME GIGANTE
+            PlayerBannerSpec banner;
+            banner.kind = (cols == 5) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
+            banner.name = nm;
+            banner.avatarIdx = d.avatars[i];
+            banner.seatNum = i + 1;
+            banner.goldTag = (i == 0);
+            banner.alpha = alpha;
+            banner.border = f ? C_FOCUS : C_BORDER;
+            banner.borderW = f ? 3 : 2;
+            banner.radius = RADIUS_PLAYER_CARD;
+            banner.focused = f;
+            banner.t = t;
+            banner.shadowAlpha = 125;
+            banner.pad = (cols == 5) ? 8 : 12;
+            banner.avatarW = (cols == 3) ? 168 : (cols == 4 ? 122 : 84);
+            banner.avatarH = h - 2 * banner.pad;
+            banner.infoGap = 14;
+            banner.infoRightPad = 12;
+            banner.namePx = (cols == 3) ? 54 : (cols == 4 ? 44 : 36);
+            banner.nameY = h / 2 - (d.isBot[i] ? 18 : 8);
+            banner.nameColor = hex(HEX_TEXT, alpha);
+            PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
+            int ix = info.infoX, iw = info.infoW;
 
             setColor(f ? C_ACCENT : hex(HEX_BORDER, alpha));
             SDL_Rect accent{ix, y + h / 2 + (d.isBot[i] ? 14 : 24), std::min(64, iw), 3};
             SDL_RenderFillRect(g_ren, &accent);
 
             if (d.isBot[i]) {
-                roundedRect(ix, y + h / 2 + 28, std::min(iw, 104), 30, 8, hex(UiTheme::HEX_AZUL_ESCURO_0E3054, 240), C_RES, 1);
-                drawSpriteTinted("v16_bot", ix + 8, y + h / 2 + 35, 16, 16, C_CMD);
-                drawText(g_fontUi800, "ROBÔ", 15, C_CMD, ix + 30, y + h / 2 + 44, 0);
+                SealSpec bot = sealTone(SealTone::Accent, "ROBÔ", "v16_bot");
+                bot.h = 30; bot.fontPx = 15; bot.minPx = 15; bot.textDx = 30; bot.fitSlack = 30;
+                drawSealBox(ix, y + h / 2 + 28, std::min(iw, 104), bot);
             }
             if (f) {
                 // Setup mantém (−) trocar agente / (X) robô: são as ações da tela,

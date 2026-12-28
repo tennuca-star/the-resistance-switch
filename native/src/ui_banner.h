@@ -1,24 +1,32 @@
-// ui_banner.h — Banner de impacto, dog tag e interruptor
-// Componente compartilhado (seleção inteligente): editar aqui muda em todas as telas.
+// ui_banner.h — Banner de impacto e interruptor
+// Componentes compartilhados (seleção inteligente): editar aqui muda em todas as telas.
 // Incluído por ui_gfx.h na ordem certa; não incluir direto em tela nova sem ui_gfx.h.
 #pragma once
 
-static inline void drawDogTag(int x, int y, const std::string& label, bool isGold) {
-    Color bg = isGold ? hex(UiTheme::HEX_AMARELO_ESCURO_85641A) : hex(UiTheme::HEX_AZUL_MEDIO_475569);
-    Color bd = isGold ? C_FOCUS : hex(UiTheme::HEX_AZUL_CLARO_94A3B8);
-    Color tx = isGold ? hex(UiTheme::HEX_AMARELO_CLARO_FEF08A) : C_TEXT;
-    // Corrente superior sutil
-    fillCircle(x + 16, y - 4, 2, bd);
-    fillCircle(x + 16, y + 1, 2, bd);
-    roundedRect(x, y + 4, 34, 44, 8, bg, bd, 2);
-    fillCircle(x + 17, y + 12, 3, C_DARK);
-    drawText(g_fontBodyBold, label, 15, tx, x + 17, y + 32, 1);
+// Variações do banner de impacto: o tom escolhe a cor da linha de acento.
+// Para criar uma variação nova: adicione um BannerTone + uma linha no bannerAccent().
+enum class BannerTone {
+    Neutral,    // ciano: votação secreta, execução, revelando cartas
+    Info,       // branco-ciano de foco: resumo da operação
+    Success,    // verde: equipe aprovada / votação na sala
+    Fail,       // vermelho: equipe rejeitada / tiro final / espiões venceram
+    Resistance, // azul: resistência venceu / operação cumprida
+};
+
+static inline Color bannerAccent(BannerTone tone) {
+    switch (tone) {
+        case BannerTone::Success:    return C_GREEN;
+        case BannerTone::Fail:       return C_SPY;
+        case BannerTone::Resistance: return C_RES;
+        case BannerTone::Info:       return C_FOCUS;
+        case BannerTone::Neutral:    return C_ACCENT;
+    }
+    return C_ACCENT;
 }
 
-static inline void drawImpactBanner(int cx, int y, int w, int h, Color /*bg*/, Color accent,
+// Título gigante + subtítulo + linha fina de acento (sem caixa atrás do texto).
+static inline void drawImpactBanner(int cx, int y, int w, int h, BannerTone tone,
                                     const std::string& title, const std::string& sub = "") {
-    // A1: título limpo — sem retângulo translúcido atravessando o texto.
-    // Só tipografia grande, subtítulo e linha fina de acento embaixo.
     if (sub.empty()) {
         drawTextFit(g_fontDisp800, title, 44, C_TEXT, cx, y + h / 2 - 4, w - 16, 1, 28);
     } else {
@@ -26,21 +34,24 @@ static inline void drawImpactBanner(int cx, int y, int w, int h, Color /*bg*/, C
         drawTextFit(g_fontUi700, sub, UiTheme::FONT_INSTRUCTION, C_TEXT2, cx, y + h / 2 + 20, w - 16, 1, 16);
     }
     int lineW = std::min(w - 140, 560);
-    Color lc = accent; lc.a = 200;
+    Color lc = bannerAccent(tone); lc.a = 200;
     setColor(lc);
     SDL_Rect hair{cx - lineW / 2, y + h - 2, lineW, 2};
     SDL_RenderFillRect(g_ren, &hair);
 }
 
-static inline void drawSwitchToggle(int x, int y, bool on, bool disabled = false) {
-    Color bg = disabled ? hex(UiTheme::HEX_AZUL_FUNDO_1E2530) : (on ? hex(UiTheme::HEX_VERDE_ESCURO_14532D) : hex(UiTheme::HEX_AZUL_FUNDO_1E2530));
-    Color bd = disabled ? hex(UiTheme::HEX_AZUL_ESCURO_334155) : (on ? C_GREEN : hex(UiTheme::HEX_AZUL_MEDIO_475569));
-    roundedRect(x, y, 134, 34, 17, bg, bd, 2);
-    if (on && !disabled) {
-        drawText(g_fontBodyBold, "LIGADO", 14, hex(UiTheme::HEX_VERDE_GELO_DCFCE7), x + 48, y + 18, 1);
-        fillCircle(x + 114, y + 17, 11, C_FOCUS);
-    } else {
-        fillCircle(x + 20, y + 17, 11, hex(UiTheme::HEX_AZUL_MEDIO_64748B));
-        drawText(g_fontBodyBold, "DESLIGADO", 13, C_MUTED, x + 80, y + 18, 1);
-    }
+// Interruptor liga/desliga compacto (Setup, aba Regras). rightX = borda direita.
+// Variações: ligado / desligado / apagado (dimmed, quando o modo clássico trava).
+static inline void drawToggleSwitch(int rightX, int cy, bool on, bool dimmed = false) {
+    Uint8 a = dimmed ? 85 : 255;
+    int sw = 50, sh = 26;
+    int sx = rightX - sw;
+    int sy = cy - sh / 2;
+    drawText(g_fontUi800, on ? "ATIVO" : "DESLIGADO", 14,
+             on ? hex(UiTheme::HEX_CIANO_CLARO_6EE7B7, a) : hex(UiTheme::HEX_AZUL_MEDIO_64748B, a), sx - 10, cy + 1, 2);
+    Color bg = on ? hex(UiTheme::HEX_CIANO_ESCURO_134E32, a) : hex(UiTheme::HEX_AZUL_FUNDO_182232, a);
+    Color bd = on ? hex(UiTheme::HEX_GREEN, a) : hex(UiTheme::HEX_AZUL_MEDIO_46586E, a);
+    roundedRect(sx, sy, sw, sh, sh / 2, bg, bd, 1);
+    int kx = on ? (sx + sw - 13) : (sx + 13);
+    fillCircle(kx, cy, 9, on ? hex(UiTheme::HEX_CIANO_MEDIO_34D399, a) : hex(UiTheme::HEX_AZUL_MEDIO_64748B, a));
 }

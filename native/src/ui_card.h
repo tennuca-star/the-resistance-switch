@@ -84,3 +84,94 @@ static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::str
     SDL_Rect sep{x + w - 1, y + 2, 1, h - 4};
     SDL_RenderFillRect(g_ren, &sep);
 }
+
+// ============================================================================
+// BANNER DO JOGADOR (agrupamento único): casca do card + foto + degradê +
+// NOME gigante. É o mesmo objeto em Convocação, Votação, Setup, Fim de Jogo,
+// Execução e Tiro Final — só mudam as VARIAÇÕES abaixo. Selos e pílulas a
+// tela desenha depois, na área de informações que a função devolve.
+// Para mudar a cara do banner em todas as telas, edite aqui.
+// ============================================================================
+enum class PlayerBannerKind {
+    Horizontal, // foto à esquerda, nome/selos à direita (convocação/votação/setup/fim)
+    Vertical,   // foto preenchendo o card, degradê + nome na base (execução/tiro final)
+    Compact,    // igual ao horizontal, com foto/nome menores (quem chama passa os tamanhos)
+};
+
+struct PlayerBannerSpec {
+    PlayerBannerKind kind = PlayerBannerKind::Horizontal;
+    std::string name;
+    int avatarIdx = -1;
+    int seatNum = 0;        // >0 mostra a plaquinha P1..P10 sobre a foto
+    bool goldTag = false;   // plaquinha dourada (primeiro jogador no Setup)
+    Uint8 alpha = 255;
+    // Casca
+    Color topCol = hex(UiTheme::HEX_CARD_TOP);
+    Color botCol = hex(UiTheme::HEX_CARD_BOT);
+    Color border = C_BORDER;
+    int borderW = 2;
+    int radius = 16;
+    bool focused = false;        // foco = cantoneiras (focusGlow), sem sombra
+    Color focusAccent = C_FOCUS;
+    double t = 0.0;
+    int shadowAlpha = 120;       // 0 = sem sombra (Fim de Jogo)
+    int shadowDy = 8;
+    // Foto
+    int pad = 8;            // respiro da foto dentro do card
+    int avatarW = 96;
+    int avatarH = 0;        // 0 = automático (horizontal: h-48; vertical: h-2*pad)
+    // Nome (sempre protagonista, uma linha, encolhe sem cortar)
+    int namePx = 42;
+    int nameY = -1;         // deslocamento a partir do topo; -1 = padrão do tipo
+    Color nameColor = C_TEXT;
+    bool showName = true;   // false quando a tela desenha algo sobre a foto antes do nome
+    int gradientH = -1;     // vertical: altura do degradê da base; -1 = 112, 0 = sem
+    // Área de informações (horizontal): onde selos/pílulas entram
+    int infoGap = 12;       // foto -> informações
+    int infoRightPad = 10;  // informações -> borda direita
+};
+
+struct PlayerBannerInfo { int infoX, infoW; };
+
+// Degradê escuro na base da foto para o nome gigante ler por cima.
+static inline void drawNameGradientBase(int x, int y, int w, int h, int gradH) {
+    for (int gy = 0; gy < gradH; gy += 4) {
+        float k = float(gy) / float(gradH);
+        setColor({5, 8, 14, Uint8(k * k * 245)});
+        SDL_Rect st{x + 3, y + h - 3 - gradH + gy, w - 6, 4};
+        SDL_RenderFillRect(g_ren, &st);
+    }
+}
+
+// Desenha o banner completo e devolve onde ficam as informações (selos etc.).
+static inline PlayerBannerInfo drawPlayerBanner(int x, int y, int w, int h,
+                                                const PlayerBannerSpec& s) {
+    if (s.focused) focusGlow(x, y, w, h, s.radius, s.focusAccent, s.t);
+    else drawCardShadow(x, y, w, h, s.radius, s.shadowAlpha, s.shadowDy);
+    roundedRectGrad(x, y, w, h, s.radius, s.topCol, s.botCol, s.border, s.borderW, s.alpha);
+
+    if (s.kind == PlayerBannerKind::Vertical) {
+        int avH = (s.avatarH > 0) ? s.avatarH : h - 2 * s.pad;
+        drawAgentAvatarV16(x + s.pad, y + s.pad, w - 2 * s.pad, avH, s.name,
+                           s.seatNum, s.alpha, s.goldTag, s.avatarIdx);
+        int gradH = (s.gradientH >= 0) ? s.gradientH : 112;
+        if (gradH > 0) drawNameGradientBase(x, y, w, h, gradH);
+        if (s.showName) {
+            int nameY = (s.nameY >= 0) ? s.nameY : h - 48;
+            drawPlayerName(s.name, s.namePx, s.nameColor, x + w / 2, y + nameY, w - 16, 1);
+        }
+        return {x + s.pad, w - 2 * s.pad};
+    }
+
+    // Horizontal / Compact
+    int avH = (s.avatarH > 0) ? s.avatarH : h - 48;
+    drawAgentAvatarV16(x + s.pad, y + s.pad, s.avatarW, avH, s.name,
+                       s.seatNum, s.alpha, s.goldTag, s.avatarIdx);
+    int infoX = x + s.pad + s.avatarW + s.infoGap;
+    int infoW = w - (s.pad + s.avatarW + s.infoGap) - s.infoRightPad;
+    if (s.showName) {
+        int nameY = (s.nameY >= 0) ? s.nameY : 72;
+        drawPlayerName(s.name, s.namePx, s.nameColor, infoX, y + nameY, infoW, 0);
+    }
+    return {infoX, infoW};
+}

@@ -26,22 +26,15 @@ static inline bool gridContains(const std::vector<int>& v, int i) {
 
 static inline void drawGridPills(const game::GameState& g, int seat, bool isMarked,
                                  int x, int y, int w, int h) {
-    using namespace UiTheme;
-    setColor(hex(HEX_HEADER, 244));
-    SDL_Rect bar{x + 3, y + h - 40, w - 6, 37}; SDL_RenderFillRect(g_ren, &bar);
-    setColor(C_BORDER);
-    SDL_Rect ln{x + 3, y + h - 40, w - 6, 1}; SDL_RenderFillRect(g_ren, &ln);
-    int padX = 10, pGap = (w < 250) ? 4 : 6;
-    int pw = (w - 2 * padX - 4 * pGap) / 5;
+    int states[5] = {};
     for (int m = 0; m < 5; m++) {
         const auto& mr = g.missionResults[m];
-        int pst = 0;
         if (mr.completed) {
-            bool inM = gridContains(mr.teamIds, seat);
-            if (inM) pst = (mr.outcome == game::Faction::Resistance) ? 1 : 2;
-        } else if (m == g.missionIndex) pst = isMarked ? 3 : 4;
-        drawRoundPillV16(x + padX + m * (pw + pGap), y + h - 33, pw, 26, m + 1, pst, true);
+            if (gridContains(mr.teamIds, seat))
+                states[m] = (mr.outcome == game::Faction::Resistance) ? 1 : 2;
+        } else if (m == g.missionIndex) states[m] = isMarked ? 3 : 4;
     }
+    drawRoundPillsBar(x, y, w, h, states, 40, 37, 33, 10, (w < 250) ? 4 : 6);
 }
 
 template <typename HitFn>
@@ -56,47 +49,44 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
 
     // ---------- Tiro final: cards verticais + anel de segurar (A) ----------
     if (o.mode == 0) {
-        int rows = (n <= 6) ? 1 : 2;
-        int gapX = 16, gapY = 14;
-        int topCount = (rows == 1) ? n : ((n + 1) / 2);
-        int botCount = n - topCount;
-        int w = (W - 2 * MARGIN_X - (topCount - 1) * gapX) / topCount;
-        int h = (rows == 1) ? 430 : 210;
+        PlayerGridLayout grid = verticalPlayerGrid(n, o.topY);
+        int w = grid.cardW, h = grid.cardH;
         for (int i = 0; i < n; i++) {
-            int r = (i < topCount) ? 0 : 1;
-            int col = (r == 0) ? i : (i - topCount);
-            int rowCount = (r == 0) ? topCount : botCount;
-            int rowW = rowCount * w + (rowCount - 1) * gapX;
-            int x = (W - rowW) / 2 + col * (w + gapX);
-            int y = o.topY + r * (h + gapY) + ((o.focus == i) ? -6 : 0);
             const auto& p = g.players[i];
             bool isDim = gridContains(o.dimmed, i);
             bool f = (o.focus == i);
+            UiRect cell = grid.cell(i, f ? -6 : 0);
+            int x = cell.x, y = cell.y;
             Uint8 alpha = isDim ? 90 : (f ? 255 : 215);
-            if (f) focusGlow(x, y, w, h, 18, hex(UiTheme::HEX_SPY_TEXT), o.t);
-            else roundedRect(x + 2, y + 8, w, h, 18, {0, 0, 0, 125}, {0, 0, 0, 0}, 0);
-            Color bd = isDim ? hex(UiTheme::HEX_AZUL_FUNDO_1C2533) : (f ? C_SPY : C_BORDER);
-            roundedRectGrad(x, y, w, h, 18, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), bd, f ? 3 : 2, alpha);
-            // Foto colorida preenchendo o card, sem verniz vermelho.
-            drawAgentAvatarV16(x + 3, y + 3, w - 6, h - 6, p.name, 0, alpha, false, avOf(i));
+            // Banner vertical (agrupamento único); nome depois do véu do dim.
+            PlayerBannerSpec banner;
+            banner.kind = PlayerBannerKind::Vertical;
+            banner.name = p.name;
+            banner.avatarIdx = avOf(i);
+            banner.alpha = alpha;
+            banner.border = isDim ? hex(UiTheme::HEX_AZUL_FUNDO_1C2533) : (f ? C_SPY : C_BORDER);
+            banner.borderW = f ? 3 : 2;
+            banner.radius = 18;
+            banner.focused = f;
+            banner.focusAccent = hex(UiTheme::HEX_SPY_TEXT);
+            banner.t = o.t;
+            banner.shadowAlpha = 125;
+            banner.pad = 3;
+            banner.showName = false;
+            banner.gradientH = isDim ? 0 : 112;
+            drawPlayerBanner(x, y, w, h, banner);
             if (isDim) {
                 setColor({4, 7, 11, 190});
                 SDL_Rect ov{x + 3, y + 3, w - 6, h - 6}; SDL_RenderFillRect(g_ren, &ov);
-            } else {
-                int gradH = 112;
-                for (int gy = 0; gy < gradH; gy += 4) {
-                    float k = float(gy) / float(gradH);
-                    setColor({5, 8, 14, Uint8(k * k * 245)});
-                    SDL_Rect st{x + 3, y + h - 3 - gradH + gy, w - 6, 4};
-                    SDL_RenderFillRect(g_ren, &st);
-                }
             }
-            if (isDim) {
-                roundedRect(x + 12, y + 12, w - 24, 32, 8, hex(UiTheme::HEX_AZUL_FUNDO_141B26, 240), hex(UiTheme::HEX_AZUL_ESCURO_334155), 1);
-                drawTextFit(g_fontUi800, "FORA DA MIRA", 15, C_MUTED, x + w / 2, y + 29, w - 32, 1, 13);
-            } else if (f) {
-                roundedRect(x + 12, y + 12, w - 24, 32, 8, C_SPY, C_SPY, 0);
-                drawTextFit(g_fontUi800, "ALVO NA MIRA!", 15, C_TEXT, x + w / 2, y + 29, w - 32, 1, 13);
+            if (isDim || f) {
+                SealSpec seal = sealTone(isDim ? SealTone::Dimmed : SealTone::SolidFail,
+                                         isDim ? "FORA DA MIRA" : "ALVO NA MIRA!", nullptr);
+                seal.h = 32; seal.fontPx = 15; seal.minPx = 13;
+                seal.centerText = true; seal.fitSlack = 8;
+                drawSealBox(x + 12, y + 12, w - 24, seal);
+            }
+            if (!isDim && f) {
                 int crossSz = (h >= 300) ? 116 : 72;
                 drawSpriteTinted("v16_crosshair", x + (w - crossSz) / 2, y + (h - 84 - crossSz) / 2,
                                  crossSz, crossSz, hex(UiTheme::HEX_VERMELHO_GELO_FFD7DB));
@@ -116,92 +106,67 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
 
     // ---------- Votação (secreta, aberta e resultado): cards horizontais ----------
     bool secret = (o.mode == 1);
-    int cols = (n <= 6) ? 3 : (n <= 8 ? 4 : 5);
-    int topCount = (n + 1) / 2;
-    int botCount = n - topCount;
-    int gapX = (cols == 5) ? 14 : 18;
-    int gapY = 14;
-    int w = (W - 2 * MARGIN_X - (cols - 1) * gapX) / cols;
     int h = secret ? 150 : 204;
+    PlayerGridLayout grid = horizontalPlayerGrid(n, o.topY, h);
+    int cols = grid.cols;
+    int w = grid.cardW;
 
     for (int i = 0; i < n; i++) {
-        int r = (i < topCount) ? 0 : 1;
-        int col = (r == 0) ? i : (i - topCount);
-        int rowCount = (r == 0) ? topCount : botCount;
-        int rowW = rowCount * w + (rowCount - 1) * gapX;
-        int x = (W - rowW) / 2 + col * (w + gapX);
         const auto& p = g.players[i];
         bool isMarked = gridContains(o.marked, i);
         bool isTurn = secret && (i == o.activeSeat);
         bool voted = (i < int(g.votes.size()) && g.votes[i] >= 0);
         int curVote = g.voteBannerActive ? p.lastVote : (i < int(g.votes.size()) ? g.votes[i] : -1);
         bool f = (o.focus == i);
-        int y = o.topY + r * (h + gapY) + ((f || isTurn) ? -5 : 0);
+        UiRect cell = grid.cell(i, (f || isTurn) ? -5 : 0);
+        int x = cell.x, y = cell.y;
         Uint8 alpha = (f || isTurn || voted || !secret) ? 255 : 210;
-
-        if (f || isTurn) focusGlow(x, y, w, h, 16, isTurn ? C_AMBER : C_FOCUS, o.t);
-        else roundedRect(x + 2, y + 8, w, h, 16, {0, 0, 0, 120}, {0, 0, 0, 0}, 0);
 
         Color bd = C_BORDER;
         if (secret) bd = voted ? C_FOCUS : (isTurn ? C_AMBER : C_BORDER);
         else if (curVote >= 0) bd = (curVote == 1) ? C_GREEN : C_SPY;
         if (f) bd = C_FOCUS;
-        // Fundo neutro sempre; resultado só na borda + selo com ✓/✗.
-        roundedRectGrad(x, y, w, h, 16, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), bd,
-                        (f || isTurn || voted || curVote >= 0) ? 3 : 1, alpha);
+        // Banner do jogador; fundo neutro sempre, resultado só borda + selo.
+        PlayerBannerSpec banner;
+        banner.kind = (cols == 5) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
+        banner.name = p.name;
+        banner.avatarIdx = avOf(i);
+        banner.alpha = alpha;
+        banner.border = bd;
+        banner.borderW = (f || isTurn || voted || curVote >= 0) ? 3 : 1;
+        banner.radius = 16;
+        banner.focused = (f || isTurn);
+        banner.focusAccent = isTurn ? C_AMBER : C_FOCUS;
+        banner.t = o.t;
+        banner.shadowAlpha = 120;
+        banner.pad = 8;
+        banner.avatarW = secret ? (cols == 3 ? 96 : (cols == 4 ? 84 : 72))
+                                : (cols == 3 ? 132 : (cols == 4 ? 112 : 88));
+        banner.namePx = secret ? (cols == 3 ? 42 : 38) : (cols == 3 ? 50 : (cols == 4 ? 44 : 38));
+        banner.nameY = secret ? 72 : 84;
+        banner.nameColor = hex(HEX_TEXT, alpha);
+        PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
+        int ix = info.infoX, iw = info.infoW;
 
-        int pad = 8;
-        int avW = secret ? (cols == 3 ? 96 : (cols == 4 ? 84 : 72))
-                         : (cols == 3 ? 132 : (cols == 4 ? 112 : 88));
-        int avH = h - 48;
-        drawAgentAvatarV16(x + pad, y + pad, avW, avH, p.name, 0, alpha, false, avOf(i));
-
-        int ix = x + pad + avW + 12;
-        int iw = w - (pad + avW + 12) - 10;
-
-        // Selo principal (ícone + texto, S6)
-        std::string seal;
-        const char* sealIco = nullptr;
-        Color sealBg = hex(UiTheme::HEX_AZUL_FUNDO_0D1522), sealBd = C_BORDER, sealFg = C_MUTED;
+        // Selo principal (ícone + texto, S6) — tom por estado, em ui_seal.h
+        SealSpec seal;
         if (secret) {
-            if (voted) { // neutro branco: não entrega a escolha
-                seal = "VOTOU"; sealIco = "v16_check";
-                sealBg = hex(HEX_TEXT); sealBd = hex(HEX_TEXT); sealFg = hex(HEX_DARK);
-            } else if (isTurn) { // sem âmbar cheio
-                seal = "SUA VEZ!"; sealIco = "v16_clock";
-                sealBg = hex(UiTheme::HEX_AMARELO_FUNDO_2A2008); sealBd = C_AMBER; sealFg = hex(HEX_AMBER_TEXT);
-            } else {
-                seal = "AGUARDANDO"; sealIco = "v16_clock";
-            }
+            if (voted) seal = sealTone(SealTone::NeutralWhite, "VOTOU", "v16_check"); // não entrega a escolha
+            else if (isTurn) seal = sealTone(SealTone::AmberSolid, "SUA VEZ!", "v16_clock");
+            else seal = sealTone(SealTone::Muted, "AGUARDANDO", "v16_clock");
         } else {
-            if (curVote == 1) {
-                seal = "APROVOU"; sealIco = "v16_check";
-                sealBg = hex(UiTheme::HEX_VERDE_ESCURO_0C4A28); sealBd = C_GREEN; sealFg = hex(HEX_GREEN_TEXT);
-            } else if (curVote == 0) {
-                seal = "REJEITOU"; sealIco = "v16_x";
-                sealBg = hex(UiTheme::HEX_VERMELHO_ESCURO_4F121C); sealBd = C_SPY; sealFg = hex(HEX_SPY_TEXT);
-            } else {
-                seal = "AGUARDANDO"; sealIco = "v16_clock";
-            }
+            if (curVote == 1) seal = sealTone(SealTone::Success, "APROVOU", "v16_check");
+            else if (curVote == 0) seal = sealTone(SealTone::Fail, "REJEITOU", "v16_x");
+            else seal = sealTone(SealTone::Muted, "AGUARDANDO", "v16_clock");
         }
-        int sealPx = fitFontPx(g_fontUi800, seal, 16, iw - 34, 12);
-        int sealW = std::min(iw, textWidth(g_fontUi800, seal, sealPx) + 36);
-        roundedRect(ix, y + 10, sealW, 30, 8, sealBg, sealBd, 2);
-        if (sealIco) drawSpriteTinted(sealIco, ix + 8, y + 17, 16, 16, sealFg);
-        drawText(g_fontUi800, seal, sealPx, sealFg, ix + 29, y + 26, 0);
-
-        // NOME gigante protagonista
-        int namePx = secret ? (cols == 3 ? 42 : 38) : (cols == 3 ? 50 : (cols == 4 ? 44 : 38));
-        drawPlayerName(p.name, namePx, hex(HEX_TEXT, alpha), ix, y + (secret ? 72 : 84), iw, 0);
+        seal.h = 30; seal.fontPx = 16; seal.widthPad = 36; seal.fitSlack = 34;
+        drawSealFit(ix, y + 10, iw, seal);
 
         // Selo NA BATALHA visível em 5–10 (secreto, aberto e resultado)
         if (isMarked) {
-            int bPx = fitFontPx(g_fontUi800, "NA BATALHA", 15, iw - 32, 12);
-            int bw = std::min(iw, textWidth(g_fontUi800, "NA BATALHA", bPx) + 34);
-            int by = y + h - 78;
-            roundedRect(ix, by, bw, 30, 8, hex(UiTheme::HEX_VERDE_ESCURO_0C4A28, 248), C_GREEN, 2);
-            drawSpriteTinted("v16_swords", ix + 8, by + 7, 16, 16, hex(HEX_GREEN_ICON));
-            drawText(g_fontUi800, "NA BATALHA", bPx, hex(HEX_GREEN_TEXT), ix + 29, by + 16, 0);
+            SealSpec battle = sealTone(SealTone::Battle, "NA BATALHA", "v16_swords");
+            battle.h = 30; battle.fontPx = 15; battle.widthPad = 34; battle.fitSlack = 32;
+            drawSealFit(ix, y + h - 78, iw, battle);
         }
 
         drawGridPills(g, i, isMarked, x, y, w, h);

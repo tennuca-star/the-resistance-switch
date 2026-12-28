@@ -1,0 +1,92 @@
+# O que mudou em cada versão — The Resistance (Switch)
+
+Aqui fica o histórico do jogo, da versão mais nova para a mais antiga, em linguagem simples.
+
+> Como funciona: a cada versão nova, a seção dela aqui embaixo vira automaticamente o texto da página de download (Release) no GitHub. O texto curtinho que aparece dentro do jogo continua vindo do `changelog-nativo.txt`.
+>
+> As versões antigas (0.9.4 a 0.9.9) foram reconstruídas a partir do histórico de commits e dos documentos do projeto.
+
+---
+
+## [0.10.0]
+
+### ✨ Novidades
+- **Diagnóstico anônimo local:** se algo der errado, o jogo grava um arquivo de texto no cartão SD (`sdmc:/switch/the-resistance-diagnostico.txt`) só com informações técnicas anônimas — sem nomes de jogadores e sem segredos da partida. Nada é enviado para a internet; o arquivo só sai do Switch se você copiar e enviar para análise.
+
+### ⚡ Desempenho
+- Jogo mais leve e rápido: menos trabalho repetido a cada quadro, para rodar liso no portátil e na TV mesmo com a mesa cheia (10 jogadores).
+
+### 🗂️ Organização
+- **GitHub organizado:** página inicial do projeto refeita (o que é o jogo, fotos das telas, como jogar passo a passo, regras, papéis, controles, instalação e atualização).
+- **Changelog nas Releases:** a página de download de cada versão agora mostra as novidades bonitinhas, tiradas automaticamente deste arquivo.
+- **Componentes agrupados:** peças repetidas da interface agrupadas em componentes únicos — mudar uma vez muda no jogo inteiro, sem risco de uma tela ficar diferente das outras.
+
+---
+
+## [0.9.9]
+
+### ✨ Novidades
+- **Atualização simples de verdade:** apertou ZL+ZR, aparece uma barrinha de progresso e pronto. Sem log, sem texto técnico na tela. O jogo baixa, instala sozinho e reabre já na versão nova.
+- **Salto direto de versão:** de qualquer versão antiga, o jogo baixa direto a mais nova — sem precisar atualizar uma por uma.
+
+### 🐛 Correções
+- **Fim do aviso de "atualizar" para a mesma versão:** o jogo não oferece mais atualizar para a versão que já está instalada. Se já for a mais nova, ele avisa: "Você já está na versão mais nova".
+
+---
+
+## [0.9.8]
+
+### 🗂️ Organização
+- **Desfragmentação geral do código, sem mudar o jogo:** cada tela ganhou seu próprio arquivo, e tudo que se repete (banner, placar, card do jogador, rodapé, animações e todas as cores) virou um componente único — igual à seleção inteligente: mudar uma cor ou um componente uma vez muda no jogo inteiro.
+- Visual e regras exatamente iguais aos da v0.9.7. Esta versão foi só arrumação por dentro, para as próximas melhorias serem mais rápidas e seguras.
+
+### 🐛 Correções
+- Correção de ordem de declaração no código que impedia a compilação (`makeRoleViewData` e `gridCols` movidos para os arquivos certos).
+
+---
+
+## [0.9.7]
+
+### 🗂️ Organização
+- **Tela inicial modularizada:** a Home virou um arquivo próprio (`ui_home.h`), como piloto da desfragmentação que se completou na v0.9.8 — sem nenhuma mudança visual ou de regra.
+- Novo documento **`MAPA_DOS_ARQUIVOS.md`**: mostra onde fica cada tela e cada componente, para editar uma parte por vez.
+- **Compilação e publicação automáticas no GitHub:** a cada envio de código, o GitHub roda os testes das regras, compila o jogo, publica a página de download e atualiza o arquivo que o jogo consulta para se atualizar sozinho.
+
+### 🐛 Correções
+- Correção de um nome no código (`None`) que colidia com uma definição do sistema gráfico e quebrava a compilação; virou `NoCommand`.
+
+---
+
+## [0.9.6]
+
+### 🐛 Correções
+- **Todas as correções do documento unificado de revisão** (`CORRECOES_E_SUGESTOES.md`), com os conflitos decididos pelo Thiago: pílulas R1–R5 mantidas, sem card "Atualizar" na Home (atualizar é só pelo ZL+ZR), foto do jogador colorida, botões do Setup mantidos e margem/Dock como estavam.
+- Texto do papel secreto corrigido para dizer exatamente o que o botão faz ("Depois de ler, aperte (A) para esconder").
+- Plural de sabotagem corrigido ("1 sabotagem" / "2 sabotagens"), rodapé com um termo só ("Trocar aba"), "Como jogar e papéis" e a cortina chamando pelo nome: "É A SUA VEZ".
+
+### 🗂️ Organização
+- Script novo para extrair os arquivos visuais (fontes, ícones, fundos) de dentro do `.nro`, para o GitHub conseguir compilar o jogo completo sozinho.
+- Versão do jogo passou a morar em um lugar só (`version.h`): jogo, atualizador e telas de exemplo leem todos do mesmo lugar, sem risco de um ficar para trás.
+
+---
+
+## [0.9.5]
+
+### 🗂️ Organização
+- **Repositório único público:** código, documentos, fotos das telas, páginas de download e o arquivo de atualização passaram a morar todos no mesmo lugar (`tennuca-star/the-resistance-switch`). Acabou o repositório separado só para downloads.
+- **Atualizador sincronizado** com o repositório único: o jogo instalado procura a versão nova direto aqui e atualiza pelo Wi-Fi, no mesmo arquivo do atalho, sem cópia manual e sem arquivo extra.
+
+---
+
+## [0.9.4]
+
+### ✨ Novidades
+- **Visual novo pensado para a TV a 3 metros de distância:** letras maiores, nome do jogador em evidência em todos os cards, foto preenchendo o card e foco branco-ciano com cantoneiras (adeus, barra amarela).
+- **Dossiê completo em 5 colunas** (uma para cada missão, R1–R5), tudo por extenso, sem abreviações — aperte (X) durante a partida para ver o histórico inteiro.
+- Fontes novas e nítidas (Saira Condensed + Barlow) e 28 ícones desenhados em vetor, sem nada pixelado.
+- Botões travados em todas as telas: **(Y) aprovar/sucesso à esquerda, (A) rejeitar/sabotar à direita**, (X) dossiê, (−) pausa, (+) confirmar e ZL+ZR para atualizar.
+- Execução secreta sem cursor e sem entregar ninguém: para todo mundo a tela é igual, e quem é da Resistência apertando (A) grava Sucesso em silêncio.
+- Fim de jogo com troféus da partida (Mais Convocado, Mais Desconfiado, Mais Confiante) e revelação de todos os papéis.
+
+### 🗂️ Organização
+- Galeria com as **23 telas reais do jogo** (`preview_real/`) e guia visual completo, para conferir qualquer mudança de visual comparando com o jogo de verdade.

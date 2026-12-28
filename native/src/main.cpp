@@ -36,9 +36,14 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "ui_grid.h"
 #include "ui_dossier.h"
 #include "version.h"
+#include "diagnostics.h"
 #include "vibration.h"
 
 static const char* kVersion = APP_VERSION_STR; // fonte única: version.h
+// Diagnostico local anonimo (diagnostics.h): so totais da sessao, arquivo
+// no SD, nada enviado. Declarado cedo p/ save_io.h poder contar resultados.
+static diag::Diag g_diag;
+static const char* kDiagPath = "sdmc:/switch/the-resistance-diagnostico.txt";
 static SoundEngine g_sfx;
 static Vibration g_vib;
 
@@ -67,12 +72,26 @@ static void logLine(const std::string& s) {
     fflush(g_log);
     fsync(fileno(g_log));
 }
+// Heartbeat nao precisa sobreviver a queda de energia: fflush basta e nao
+// arrisca a travadinha do fsync no SD a cada 5s no meio da partida.
+static void logLineSoft(const char* s) {
+    if (!g_log) return;
+    fprintf(g_log, "[t=%.2fs] %s\n", elapsedSec(), s);
+    fflush(g_log);
+}
 static double memUsedMiB() { return mallinfo().uordblks / 1048576.0; }
 static double memTotalMiB() {
     u64 v = 0;
     if (R_SUCCEEDED(svcGetInfo(&v, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0)))
         return v / 1048576.0;
     return -1;
+}
+// Grava o diagnostico (checkpoint/saida). Amostra memoria/cache na hora.
+static void diagWrite(const char* reason) {
+    g_diag.memUsedMiB = memUsedMiB();
+    g_diag.memTotalMiB = memTotalMiB();
+    g_diag.textCacheEntries = long(g_textCache.size());
+    g_diag.writeToFile(kDiagPath, reason);
 }
 
 // ---------- estado da UI ----------
@@ -303,8 +322,17 @@ static std::string homeSaveDesc() {
     return ::homeSaveDesc(g_hasGame, g_game.missionIndex,
                           g_game.resistanceScore, g_game.spyScore);
 }
-static std::vector<HomeCardSpec> homeItems() {
-    return ::homeItems(g_hasSave, homeSaveDesc());
+static const std::vector<HomeCardSpec>& homeItems() {
+    static std::vector<HomeCardSpec> cache;
+    static bool cacheHasSave = false;
+    static std::string cacheDesc;
+    std::string desc = homeSaveDesc();
+    if (cache.empty() || cacheHasSave != g_hasSave || cacheDesc != desc) {
+        cache = ::homeItems(g_hasSave, desc);
+        cacheHasSave = g_hasSave;
+        cacheDesc = desc;
+    }
+    return cache;
 }
 
 #include "ui_intro.h"
@@ -445,6 +473,19 @@ int main(int argc, char* argv[]) {
     SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
     SDL_RenderSetLogicalSize(g_ren, W, H);
     SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_BLEND);
+    // Sem vsync (fallback raro), o loop giraria livre queimando CPU/bateria:
+    // nesse caso o fim do frame espera ate ~16ms (mesmo ritmo de 60fps).
+    SDL_RendererInfo renInfo{};
+    bool hasVsync = SDL_GetRendererInfo(g_ren, &renInfo) == 0 &&
+                    (renInfo.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
+    {   // sessao do diagnostico local anonimo (so totais; ver diagnostics.h)
+        time_t nowT = time(nullptr);
+        struct tm lt{}; localtime_r(&nowT, &lt);
+        char dateBuf[32];
+        snprintf(dateBuf, sizeof(dateBuf), "%04d-%02d-%02d %02d:%02d",
+                 lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min);
+        g_diag.begin(kVersion, dateBuf, (unsigned long long)nowT, isDocked);
+    }
     drawBackdrop(); SDL_RenderPresent(g_ren);
     loadAllFonts();
     snprintf(buf, sizeof(buf), "modo=%s (%dx%d) fontes saira800=%d barlow700=%d barlow500=%d",
@@ -465,6 +506,7 @@ int main(int argc, char* argv[]) {
     double lastFrameSec = elapsedSec();
     g_introStart = lastFrameSec;
     double lastHeartbeat = 0, fpsWindowStart = elapsedSec(); long fpsWindowFrames = 0; double fps = 0;
+    double lastDiagCheckpoint = elapsedSec();
 
     while (appletMainLoop() && running) {
         // Troca dinâmica instantânea entre Dock (1920x1080 Full HD) e Portátil OLED (1280x720)
@@ -481,6 +523,7 @@ int main(int argc, char* argv[]) {
             clearTextCache();
             snprintf(buf, sizeof(buf), "troca modo=%s (%dx%d)", isDocked ? "DOCK" : "PORTATIL", winW, winH);
             logLine(buf);
+            g_diag.modeChanged(isDocked);
         }
         u64 touchDown = 0;
         SDL_Event ev;
@@ -538,9 +581,23 @@ int main(int argc, char* argv[]) {
         }
         // Toque segurado (tiro final): mover o dedo para fora do alvo zera o anel.
         // (FINGERUP/MOTION chegam pelo SDL_PollEvent acima via g_touchHeld.)
+        Uint32 frameStartMs = SDL_GetTicks();
         double nowSec = elapsedSec();
-        double dt = std::min(0.05, std::max(0.0, nowSec - lastFrameSec));
+        double rawDt = std::max(0.0, nowSec - lastFrameSec); // sem clamp: travadinha real
+        double dt = std::min(0.05, rawDt);
         lastFrameSec = nowSec;
+        {   // diagnostico: so aritmetica, nenhum dado da partida
+            int dScreen = g_introActive ? diag::SCR_ABERTURA
+                : g_screen == SCR_TITLE ? diag::SCR_INICIO
+                : g_screen == SCR_RULES ? diag::SCR_REGRAS
+                : g_screen == SCR_SETUP ? diag::SCR_PREPARACAO
+                : g_screen == SCR_NET ? diag::SCR_REDE
+                : g_screen == SCR_PADTEST ? diag::SCR_TESTE_CONTROLES
+                : diag::SCR_PARTIDA;
+            int dPhase = (g_screen == SCR_GAME && g_hasGame)
+                ? int(g_game.phase) : diag::PH_NENHUMA;
+            g_diag.frame(rawDt, dScreen, dPhase);
+        }
         g_fx.update(dt);
 
         for (int i = 0; i < 8; i++) padUpdate(&pads[i]);
@@ -548,6 +605,26 @@ int main(int argc, char* argv[]) {
         u64 down = padGetButtonsDown(&pad) | touchDown;
         u64 held = padGetButtons(&pad);
         if (down) g_clicks++;
+        if (down) { // totais agregados; A/Y juntos de proposito (privacidade)
+            if (down & (HidNpadButton_A | HidNpadButton_Y)) g_diag.button(diag::BTN_CONFIRMAR_AY);
+            if (down & HidNpadButton_B) g_diag.button(diag::BTN_B);
+            if (down & HidNpadButton_X) g_diag.button(diag::BTN_X);
+            if (down & HidNpadButton_L) g_diag.button(diag::BTN_L);
+            if (down & HidNpadButton_R) g_diag.button(diag::BTN_R);
+            if (down & HidNpadButton_ZL) g_diag.button(diag::BTN_ZL);
+            if (down & HidNpadButton_ZR) g_diag.button(diag::BTN_ZR);
+            if (down & HidNpadButton_Plus) g_diag.button(diag::BTN_MAIS);
+            if (down & HidNpadButton_Minus) g_diag.button(diag::BTN_MENOS);
+            if (down & (HidNpadButton_Left | HidNpadButton_Right |
+                        HidNpadButton_Up | HidNpadButton_Down)) g_diag.button(diag::BTN_DPAD);
+            if (down & (HidNpadButton_StickL | HidNpadButton_StickR |
+                        HidNpadButton_StickLLeft | HidNpadButton_StickLRight |
+                        HidNpadButton_StickLUp | HidNpadButton_StickLDown |
+                        HidNpadButton_StickRLeft | HidNpadButton_StickRRight |
+                        HidNpadButton_StickRUp | HidNpadButton_StickRDown))
+                g_diag.button(diag::BTN_ANALOGICO);
+            if (touchDown) g_diag.button(diag::BTN_TOQUE);
+        }
         using namespace game;
 
         if (!bootOkMarked && !g_installing && frames > 30) { updateBootOk(); bootOkMarked = true; }
@@ -558,7 +635,7 @@ int main(int argc, char* argv[]) {
         } else if (g_pendingModal) {
             if (down & HidNpadButton_A) {
                 if (g_installTimedOut && !g_installDone) { g_pendingModal = false; g_installTimedOut = false; }
-                else { updateRelaunchInstalled(); running = false; }
+                else { diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false; }
             }
         } else if (g_checkingModal) {
             if (down & HidNpadButton_B) g_checkingModal = false;
@@ -576,7 +653,7 @@ int main(int argc, char* argv[]) {
                 else { g_checkingModal = true; g_updateAnswered = false; updateCheckForce(); }
             } else if (down & HidNpadButton_B) g_updateFailed = false;
         } else if (g_downloading) {
-            if (g_updateDone) { if (down & HidNpadButton_A) { updateRelaunchInstalled(); running = false; } }
+            if (g_updateDone) { if (down & HidNpadButton_A) { diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false; } }
             else if (down & HidNpadButton_B) updateDownloadCancel();
         } else if (g_updateModal) {
             if (down & HidNpadButton_A) {
@@ -1158,21 +1235,28 @@ int main(int argc, char* argv[]) {
             drawText(g_fontBodyBold, g_toast, 19, hex(UiTheme::HEX_VERDE_GELO_DCFCE7), W / 2, 609, 1);
         }
         SDL_RenderPresent(g_ren);
+        if (!hasVsync) { // ritmo de 60fps mesmo sem vsync (ver criacao do renderer)
+            Uint32 spent = SDL_GetTicks() - frameStartMs;
+            if (spent < 16) SDL_Delay(16 - spent);
+        }
         frames++; fpsWindowFrames++;
 
         if (g_installing && g_installDone) {
             g_installing = false;
-            if (g_installOk) { g_pendingModal = true; g_pendingVersion = g_installVersion; g_installStart = t; }
-            else toast("A atualização não instalou. Seu jogo segue normal.", 6);
+            if (g_installOk) { g_diag.event(diag::EV_INSTALL_OK); g_pendingModal = true; g_pendingVersion = g_installVersion; g_installStart = t; }
+            else { g_diag.event(diag::EV_INSTALL_FAIL); toast("A atualização não instalou. Seu jogo segue normal.", 6); }
         } else if (g_installing && t - g_installStart > 25.0) {
             g_installing = false; g_installTimedOut = true; g_pendingModal = true;
+            g_diag.event(diag::EV_INSTALL_FAIL);
         }
         if (g_pendingModal && g_installDone && g_installOk && t - g_installStart >= 3.0) {
-            updateRelaunchInstalled(); running = false;
+            diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false;
         }
         if (!updateStarted && frames >= 300) { updateStarted = true; updateCheckStart(); }
         UpdateResult ur;
         if (updateCheckPoll(ur)) {
+            g_diag.event(ur.manifestOk ? diag::EV_UPDATE_CHECK_OK : diag::EV_UPDATE_CHECK_FAIL);
+            if (ur.hasUpdate) g_diag.event(diag::EV_UPDATE_OFFERED);
             logLine(std::string("atualizacao: resultado ") + (ur.hasUpdate ? "(OFERECER)" : "(sem oferta)"));
             if (ur.hasUpdate && !g_updateAnswered && g_screen == SCR_TITLE) {
                 g_checkingModal = false;
@@ -1186,28 +1270,35 @@ int main(int argc, char* argv[]) {
         if (g_downloading && !g_updateDone) {
             DownloadStatus ds = updateDownloadPoll();
             g_dlStatus = ds;
-            if (ds.state == DownloadState::Done) { g_updateDone = true; g_updateDoneAt = elapsedSec(); }
+            if (ds.state == DownloadState::Done) { g_diag.event(diag::EV_DOWNLOAD_OK); g_updateDone = true; g_updateDoneAt = elapsedSec(); }
             else if (ds.state == DownloadState::Failed || ds.state == DownloadState::Cancelled) {
                 g_downloading = false;
-                if (ds.state == DownloadState::Cancelled)
+                if (ds.state == DownloadState::Cancelled) {
+                    g_diag.event(diag::EV_DOWNLOAD_CANCEL);
                     toast("Download cancelado. O jogo segue na versão atual.", 6);
-                else {
+                } else {
+                    g_diag.event(diag::EV_DOWNLOAD_FAIL);
                     g_updateFailStep = ds.step; g_updateFailDetail = ds.detail;
                     g_updateFailed = true;
                 }
             }
         }
-        if (g_downloading && g_updateDone && elapsedSec() - g_updateDoneAt >= 3.0) { updateRelaunchInstalled(); running = false; }
+        if (g_downloading && g_updateDone && elapsedSec() - g_updateDoneAt >= 3.0) { diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false; }
         if (t - fpsWindowStart >= 1.0) { fps = fpsWindowFrames / (t - fpsWindowStart); fpsWindowStart = t; fpsWindowFrames = 0; }
+        if (t - lastDiagCheckpoint >= 60.0) { // checkpoint: se travar, o resumo ja esta no SD
+            lastDiagCheckpoint = t;
+            diagWrite("em andamento (checkpoint)");
+        }
         if (t - lastHeartbeat >= 5.0) {
             lastHeartbeat = t;
             snprintf(buf, sizeof(buf), "heartbeat cliques=%ld mem=%.1fMiB fps=%.0f tela=%d fase=%d",
                      g_clicks, memUsedMiB(), fps, int(g_screen), g_hasGame ? int(g_game.phase) : -1);
-            logLine(buf);
+            logLineSoft(buf);
         }
     }
     snprintf(buf, sizeof(buf), "saindo: cliques=%ld mem=%.1fMiB tempo=%.0fs", g_clicks, memUsedMiB(), elapsedSec());
     logLine(buf);
+    diagWrite("sessao encerrada normalmente");
     g_vib.shutdown();
     g_sfx.shutdown();
     updateNetShutdown();

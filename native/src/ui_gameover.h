@@ -17,8 +17,7 @@ static void drawGameOverPhase(double t) {
     }
     // Cabeçalho aberto de vitória (sem faixa pesada!)
     drawImpactBanner(W / 2, 114, 1208, 68,
-                     blue ? hex(UiTheme::HEX_ROLE_BLUE_TOP, 245) : hex(UiTheme::HEX_ROLE_RED_TOP, 245),
-                     blue ? C_RES : C_SPY,
+                     blue ? BannerTone::Resistance : BannerTone::Fail,
                      blue ? "A RESISTÊNCIA VENCEU!" : "OS ESPIÕES VENCERAM!", why);
 
     // 3 Cards de Destaques da Partida com v16_trophy
@@ -55,41 +54,45 @@ static void drawGameOverPhase(double t) {
     }
 
     // Revelação de todos os papéis em cards horizontais v1.6 limpos (foco total no NOME!)
-    int cols = (n <= 6) ? 3 : ((n <= 8) ? 4 : 5);
-    int gapX = 14, gapY = 14;
-    int cw = (1184 - (cols - 1) * gapX) / cols;
     int ch = 156;
-    int gridY = 314;
+    PlayerGridLayout grid = horizontalPlayerGrid(n, 314, ch, 14, 14);
+    int cw = grid.cardW;
     for (int i = 0; i < n; i++) {
-        int r = i / cols, col = i % cols;
-        int rowCount = (r == 0) ? std::min(cols, n) : (n - cols);
-        int rowW = rowCount * cw + std::max(0, rowCount - 1) * gapX;
-        int startX = (W - rowW) / 2;
-        int x = startX + col * (cw + gapX), y = gridY + r * (ch + gapY);
+        UiRect cell = grid.cell(i);
+        int x = cell.x, y = cell.y;
         auto& p = g_game.players[i];
         auto meta = roleMeta(p.role);
         bool spy = (p.faction == Faction::Spy);
         Color rc = spy ? C_SPY : C_RES;
         int avIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 10);
 
-        roundedRectGrad(x, y, cw, ch, 16, hex(UiTheme::HEX_CARD_TOP),
-                        hex(UiTheme::HEX_CARD_BOT), rc, 2);
-        int avW = (n <= 6) ? 104 : ((n <= 8) ? 84 : 68);
-        drawAgentAvatarV16(x + 10, y + 10, avW, ch - 20, p.name, i + 1, 255, false, avIdx);
+        // Banner do jogador (agrupamento único), sem sombra nesta tela
+        PlayerBannerSpec banner;
+        banner.kind = (n > 8) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
+        banner.name = p.name;
+        banner.avatarIdx = avIdx;
+        banner.seatNum = i + 1;
+        banner.border = rc;
+        banner.borderW = 2;
+        banner.radius = 16;
+        banner.shadowAlpha = 0;
+        banner.pad = 10;
+        banner.avatarW = (n <= 6) ? 104 : ((n <= 8) ? 84 : 68);
+        banner.avatarH = ch - 20;
+        banner.infoGap = 10;
+        banner.infoRightPad = 8;
+        banner.namePx = (n <= 6) ? 46 : ((n <= 8) ? 40 : 34);
+        banner.nameY = 82;
+        PlayerBannerInfo info = drawPlayerBanner(x, y, cw, ch, banner);
+        int tx = info.infoX, tw = info.infoW;
 
-        int tx = x + avW + 20;
-        int tw = cw - avW - 28;
-        // Chip de facção
-        int chipW = std::min(tw, 150);
-        roundedRect(tx, y + 12, chipW, 28, 6,
-                    spy ? hex(UiTheme::HEX_SPY_CHIP_BG) : hex(UiTheme::HEX_RES_CHIP_BG), rc, 1);
-        drawSpriteTinted(spy ? "v16_mask" : "v16_shield", tx + 8, y + 18, 16, 16,
-                         spy ? hex(UiTheme::HEX_SPY_TEXT) : C_CMD);
-        drawTextFit(g_fontUi800, spy ? "TIME VERMELHO" : "TIME AZUL", 14,
-                    spy ? hex(UiTheme::HEX_SPY_TEXT) : C_CMD, tx + chipW / 2 + 10, y + 27, chipW - 34, 1, 12);
-
-        int nameSz = (n <= 6) ? 46 : ((n <= 8) ? 40 : 34);
-        drawPlayerName(p.name, nameSz, C_TEXT, tx, y + 82, tw, 0);
+        // Chip de facção (selo compartilhado)
+        SealSpec chip = sealTone(spy ? SealTone::FactionSpy : SealTone::FactionRes,
+                                 spy ? "TIME VERMELHO" : "TIME AZUL",
+                                 spy ? "v16_mask" : "v16_shield");
+        chip.h = 28; chip.fontPx = 14; chip.centerText = true;
+        chip.centerTextDx = 10; chip.fitSlack = 34;
+        drawSealBox(tx, y + 12, std::min(tw, 150), chip);
         drawTextFit(g_fontUi800, meta.name, 18,
                     spy ? hex(UiTheme::HEX_SPY_SOFT) : hex(UiTheme::HEX_BLUE_SOFT), tx, y + 126, tw, 0, 15);
     }

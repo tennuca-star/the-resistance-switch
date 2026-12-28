@@ -1,4 +1,4 @@
-// ui_scoreboard.h — Placar/HUD: pílulas R1–R5 e placar da rodada
+// ui_scoreboard.h — Placar/HUD: pílulas R1–R5, lados do placar e rejeições
 // Componente compartilhado (seleção inteligente): editar aqui muda em todas as telas.
 // Incluído por ui_gfx.h na ordem certa; não incluir direto em tela nova sem ui_gfx.h.
 #pragma once
@@ -26,39 +26,66 @@ static inline void drawRoundPillV16(int x, int y, int w, int h, int roundNum, in
     }
 }
 
-// HUD superior compacto v1.6 (Placar Azul x Vermelho + pílulas ovais R1..R5 + Rejeições)
-static inline void drawHudV16(int resScore, int spyScore, const int roundStates[5], int rejections) {
-    setColor({8, 12, 19, 240});
-    SDL_Rect bar{0, 0, W, 86}; SDL_RenderFillRect(g_ren, &bar);
+// Faixa inferior do card com as 5 pílulas ovais R1–R5 (Convocação e Votação).
+// states[m]: 0=futura/fora, 1=foi+sucesso, 2=foi+sabotagem, 3=atual na batalha,
+// 4=atual fora. barDy/barH/pillDy preservam a geometria de cada tela.
+static inline void drawRoundPillsBar(int x, int y, int w, int h, const int states[5],
+                                     int barDy, int barH, int pillDy, int padX, int pGap) {
+    setColor(hex(UiTheme::HEX_HEADER, 244));
+    SDL_Rect bar{x + 3, y + h - barDy, w - 6, barH}; SDL_RenderFillRect(g_ren, &bar);
     setColor(C_BORDER);
-    SDL_Rect ln{0, 85, W, 1}; SDL_RenderFillRect(g_ren, &ln);
-
-    // Placar à esquerda
-    roundedRect(48, 22, 134, 42, 10, hex(UiTheme::HEX_RES_CHIP_BG), C_RES, 1);
-    drawText(g_fontUi800, "AZUL", 15, C_CMD, 64, 44, 0);
-    drawText(g_fontDisp800, std::to_string(resScore), 30, C_TEXT, 158, 44, 2);
-
-    drawText(g_fontDisp800, "×", 24, C_MUTED, 196, 44, 1);
-
-    roundedRect(210, 22, 144, 42, 10, hex(UiTheme::HEX_SPY_CHIP_BG), C_SPY, 1);
-    drawText(g_fontUi800, "ESPIÕES", 15, hex(UiTheme::HEX_SPY_TEXT), 226, 44, 0);
-    drawText(g_fontDisp800, std::to_string(spyScore), 30, C_TEXT, 338, 44, 2);
-
-    // Pílulas ovais R1..R5 no centro
-    int pw = 66, ph = 30, pgap = 10;
-    int totW = 5 * pw + 4 * pgap;
-    int px0 = (W - totW) / 2;
-    for (int i = 0; i < 5; i++) {
-        drawRoundPillV16(px0 + i * (pw + pgap), 28, pw, ph, i + 1, roundStates[i], false);
+    SDL_Rect ln{x + 3, y + h - barDy, w - 6, 1}; SDL_RenderFillRect(g_ren, &ln);
+    int pw = (w - 2 * padX - 4 * pGap) / 5;
+    for (int m = 0; m < 5; m++) {
+        drawRoundPillV16(x + padX + m * (pw + pGap), y + h - pillDy, pw, 26, m + 1, states[m], true);
     }
+}
 
-    // Rejeições à direita (L3: bolinhas maiores + "1 de 5")
-    int rx = W - 48 - 252;
-    roundedRect(rx, 20, 252, 46, 10, hex(UiTheme::HEX_AZUL_FUNDO_131D2D), rejections >= 4 ? C_AMBER : C_BORDER, 1);
-    drawText(g_fontUi800, "REJEIÇÕES", 15, rejections >= 4 ? hex(UiTheme::HEX_AMBER_TEXT) : C_MUTED, rx + 14, 44, 0);
-    for (int i = 0; i < 5; i++) {
-        Color dc = (i < rejections) ? (rejections >= 4 ? C_SPY : C_AMBER) : hex(UiTheme::HEX_BORDER);
-        fillCircle(rx + 118 + i * 18, 43, 7, dc);
+// Lados do placar (variações do mesmo objeto): Resistência à esquerda,
+// Espiões à direita espelhado. Ícone + nome do time + placar "N / 3".
+enum class ScoreSide { Resistance, Spy };
+
+static inline void drawScoreSide(ScoreSide side, int score) {
+    bool res = (side == ScoreSide::Resistance);
+    Color accent = res ? C_RES : C_SPY;
+    int iconX = res ? 48 : W - 48 - 62;
+    setColor(accent);
+    SDL_Rect line{res ? 0 : W - 348, 107, 348, 3}; SDL_RenderFillRect(g_ren, &line);
+    roundedRect(iconX, 24, 62, 62, 14,
+                res ? Color{46, 155, 255, 42} : Color{224, 51, 63, 42}, accent, 2);
+    drawSpriteTinted(res ? "v16_shield" : "v16_mask", iconX + 10, 34, 42, 42,
+                     res ? C_ACCENT : hex(UiTheme::HEX_SPY_TEXT));
+    std::string num = std::to_string(score);
+    if (res) {
+        drawText(g_fontUi800, "RESISTÊNCIA", 16, C_CMD, 126, 36);
+        drawText(g_fontDisp800, num, 42, C_TEXT, 126, 72);
+        int sw = textWidth(g_fontDisp800, num, 42);
+        drawText(g_fontDisp700, " / 3", 24, C_MUTED, 126 + sw + 2, 78);
+    } else {
+        int textRight = W - 48 - 62 - 16;
+        drawText(g_fontUi800, "ESPIÕES", 16, hex(UiTheme::HEX_SPY_TEXT), textRight, 36, 2);
+        int swSlash = textWidth(g_fontDisp700, " / 3", 24);
+        drawText(g_fontDisp700, " / 3", 24, C_MUTED, textRight, 78, 2);
+        drawText(g_fontDisp800, num, 42, C_TEXT, textRight - swSlash - 2, 72, 2);
     }
-    drawText(g_fontUi800, std::to_string(rejections) + " de 5", 15, C_TEXT2, rx + 238, 44, 2);
+}
+
+// Rejeições seguidas centradas: "REJEIÇÕES ●●○○○ N de 5" (vermelho se >= 4).
+static inline void drawRejectionsRow(int rejections, int cy) {
+    std::string cnt = std::to_string(rejections) + " de 5";
+    int lblW = textWidth(g_fontUi800, "REJEIÇÕES", 16);
+    int cntW = textWidth(g_fontUi800, cnt, 16);
+    int dotsW = 4 * 24;
+    int groupX = (W - (lblW + 16 + dotsW + 16 + cntW)) / 2;
+    bool danger = rejections >= 4;
+    drawText(g_fontUi800, "REJEIÇÕES", 16, danger ? hex(UiTheme::HEX_SPY_TEXT) : C_MUTED, groupX, cy, 0);
+    int dStartX = groupX + lblW + 22;
+    for (int k = 0; k < 5; k++) {
+        bool on = k < rejections;
+        int dx = dStartX + k * 24;
+        fillCircle(dx, cy, 9, on ? hex(UiTheme::HEX_VERMELHO_GELO_FFC2C8) : hex(UiTheme::HEX_AZUL_MEDIO_46586E));
+        fillCircle(dx, cy, 7, on ? C_SPY : hex(UiTheme::HEX_AZUL_ESCURO_1B2839));
+    }
+    drawText(g_fontUi800, cnt, 16, danger ? hex(UiTheme::HEX_SPY_TEXT) : C_TEXT2,
+             dStartX + dotsW + 22, cy, 0);
 }

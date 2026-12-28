@@ -4,6 +4,7 @@
 #pragma once
 
 static inline void drawBackdrop(double /*t*/ = 0.0, int mood = 0, bool useThemeBg = false) {
+    g_uiFrame++; // 1x por frame: relogio de idade do cache de texto
     SDL_Texture* bg = nullptr;
     if (!useThemeBg) {
         bg = backgroundTex(mood == 3 ? "bg_redalert_v16" : "bg_warroom_v16");

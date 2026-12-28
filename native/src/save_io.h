@@ -38,7 +38,8 @@ static void loadProfiles() {
 
 static void saveProfiles() {
     std::string tmp = std::string(kProfilesPath) + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
+    FILE* f = fopen(tmp.c_str(), "w");
+    if (!f) { g_diag.event(diag::EV_SAVE_FAIL); return; }
     for (int i = 0; i < 18; i++) {
         fprintf(f, "%d %d %d %d %s\n", g_sel[i] ? 1 : 0, g_botFlag[i] ? 1 : 0,
                 g_customColor[i] % 10, g_customAvatar[i] % 10, g_customNames[i].c_str());
@@ -58,7 +59,8 @@ static void loadFamilyStats() {
 
 static void saveFamilyStats() {
     std::string tmp = std::string(kStatsPath) + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
+    FILE* f = fopen(tmp.c_str(), "w");
+    if (!f) { g_diag.event(diag::EV_SAVE_FAIL); return; }
     fprintf(f, "%d %d %d\n", g_statsResWins, g_statsSpyWins, g_statsGames);
     fflush(f); fsync(fileno(f)); fclose(f);
     remove(kStatsPath); rename(tmp.c_str(), kStatsPath);
@@ -85,7 +87,8 @@ static void loadConfig() {
 
 static void saveConfig() {
     std::string tmp = std::string(kConfigPath) + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "w"); if (!f) return;
+    FILE* f = fopen(tmp.c_str(), "w");
+    if (!f) { g_diag.event(diag::EV_SAVE_FAIL); return; }
     fprintf(f, "%d %d %d %d %d %d %d %d\n", g_rumble ? 1 : 0, g_controlMode, g_themeIdx,
             g_timerOption, g_voteStyle, g_volumeLevel, g_mediatorMode ? 1 : 0, g_avatarStyle);
     fflush(f); fsync(fileno(f)); fclose(f);
@@ -95,9 +98,11 @@ static void saveConfig() {
 static void autoSave() {
     if (!g_hasGame || g_game.phase == game::Phase::GameOver) return;
     FILE* f = fopen(kSavePath, "w");
-    if (!f) return;
+    if (!f) { g_diag.event(diag::EV_SAVE_FAIL); return; }
     std::string s = game::serialize(g_game);
-    fwrite(s.data(), 1, s.size(), f); fflush(f); fsync(fileno(f)); fclose(f);
+    size_t wrote = fwrite(s.data(), 1, s.size(), f);
+    fflush(f); fsync(fileno(f)); fclose(f);
+    g_diag.event(wrote == s.size() ? diag::EV_SAVE_OK : diag::EV_SAVE_FAIL);
     g_hasSave = true;
 }
 
@@ -108,7 +113,8 @@ static bool loadSave() {
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0) s.append(buf, n);
     fclose(f);
     game::GameState st;
-    if (!game::deserialize(s, st)) return false;
+    if (!game::deserialize(s, st)) { g_diag.event(diag::EV_LOAD_FAIL); return false; }
+    g_diag.event(diag::EV_LOAD_OK);
     g_game = st; g_hasGame = true;
     g_setupMode = st.mode; g_setupOpts = st.roleOptions;
     g_preMatchSummary = false;

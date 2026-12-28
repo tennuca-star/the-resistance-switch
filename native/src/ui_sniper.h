@@ -11,7 +11,7 @@ static void drawAssassinationPhase(double t) {
         g_vib.pulseAll(VibPattern::Click);
     }
     auto& assassin = g_game.players[g_game.assassinId];
-    drawImpactBanner(W / 2, 120, 1020, 62, hex(UiTheme::HEX_ROLE_RED_TOP, 245), C_SPY,
+    drawImpactBanner(W / 2, 120, 1020, 62, BannerTone::Fail,
                      "TIRO FINAL DO ASSASSINO — 1 ÚNICA CHANCE",
                      assassin.isBot
                          ? (assassin.name + " (CPU) está mirando no Comandante...")

@@ -7,7 +7,7 @@ static void drawPreMatchSummary(double t) {
     using namespace game;
     int n = int(g_game.players.size());
     MissionTableRow row; missionTable(n, row);
-    drawImpactBanner(W / 2, 122, 920, 56, hex(UiTheme::HEX_AZUL_FUNDO_161E2B, 245), C_FOCUS,
+    drawImpactBanner(W / 2, 122, 920, 56, BannerTone::Info,
                      "RESUMO DA OPERAÇÃO — CONFIRA A MESA");
 
     roundedRect(96, 194, 336, 52, 12, C_RES_DEEP, C_RES, 2);
@@ -26,7 +26,7 @@ static void drawPreMatchSummary(double t) {
         int px = 96 + col * (cw + gapX), py = 266 + r * (ch + gapY);
         const auto& p = g_game.players[i];
         Color ac = playerAccentColor(p);
-        roundedRect(px + 3, py + 5, cw, ch, 12, {0, 0, 0, 140}, {0, 0, 0, 0}, 0);
+        drawCardShadow(px + 1, py, cw, ch, 12, 140, 5);
         roundedRect(px, py, cw, ch, 12, C_CARD, ac, 2);
         drawSpriteRect(playerPortraitKey(p), px + 6, py + 6, cw - 12, ch - 52);
         setColor({10, 14, 20, 220});

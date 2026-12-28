@@ -57,7 +57,17 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
     drawText(g_fontUi800, std::string("v") + versionStr, FONT_HOME_VERSION, C_TEXT2, W - MARGIN_X, 48, 2);
 
     // 2. Cards (2 sem save / 3 com save) — A7: menos vazio, textos maiores
-    auto cards = buildHomeCards(hasSave, saveDesc);
+    // Cards em cache: so reconstrui quando o save/descricao muda (antes:
+    // vector + strings alocados a cada frame da Home). Mesmo desenho.
+    static std::vector<HomeCardSpec> cardsCache;
+    static bool cardsCacheHasSave = false;
+    static std::string cardsCacheDesc;
+    if (cardsCache.empty() || cardsCacheHasSave != hasSave || cardsCacheDesc != saveDesc) {
+        cardsCache = buildHomeCards(hasSave, saveDesc);
+        cardsCacheHasSave = hasSave;
+        cardsCacheDesc = saveDesc;
+    }
+    const std::vector<HomeCardSpec>& cards = cardsCache;
     int count = int(cards.size());
     const int gap = 24;
     const int cw = std::min(440, (W - 2 * MARGIN_X - (count - 1) * gap) / count);
@@ -83,7 +93,7 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
         if (f) {
             focusGlow(bx, by, cw, ch, RADIUS_HOME_CARD, C_FOCUS, t);
         } else {
-            roundedRect(bx + 2, by + 10, cw, ch, RADIUS_HOME_CARD, {0, 0, 0, 120}, {0, 0, 0, 0}, 0);
+            drawCardShadow(bx, by, cw, ch, RADIUS_HOME_CARD, 120, 10);
         }
 
         roundedRectGrad(bx, by, cw, ch, RADIUS_HOME_CARD, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT),
@@ -103,16 +113,12 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
         drawTextFit(g_fontUi700, cards[i].desc, descSz, dCol, bx + cw / 2, titleY + 44, cw - 24, 1, 18);
 
         if (!cards[i].saveTag.empty()) {
-            int tw = textWidth(g_fontUi800, cards[i].saveTag, FONT_HOME_SAVE_CHIP);
-            int chipW = 12 + 20 + 6 + tw + 14;
-            int chipH = 34;
-            int cx = bx + (cw - chipW) / 2;
-            int cy = titleY + 68;
-            Color bgChip{10, 16, 26, Uint8((235 * int(alpha)) / 255)};
-            Color bdChip = C_GREEN; bdChip.a = alpha;
-            roundedRect(cx, cy, chipW, chipH, 14, bgChip, bdChip, 2);
-            drawSpriteTinted("v16_check", cx + 10, cy + 7, 20, 20, hex(HEX_GREEN_ICON), alpha);
-            drawText(g_fontUi800, cards[i].saveTag, FONT_HOME_SAVE_CHIP, hex(HEX_GREEN_TEXT, alpha), cx + 38, cy + 18, 0);
+            SealSpec chip = sealTone(SealTone::SaveChip, cards[i].saveTag, "v16_check");
+            chip.h = 34; chip.radius = 14; chip.fontPx = FONT_HOME_SAVE_CHIP; chip.minPx = FONT_HOME_SAVE_CHIP;
+            chip.iconSz = 20; chip.iconDx = 10; chip.textDx = 38;
+            chip.widthPad = 52; chip.fitSlack = 52; chip.alpha = alpha;
+            int chipW = measureSealFit(chip);
+            drawSealFit(bx + (cw - chipW) / 2, titleY + 68, chipW, chip);
         }
 
         onHit(bx, by, cw, ch, i);

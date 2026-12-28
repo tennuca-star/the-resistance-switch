@@ -3,7 +3,8 @@
 // Incluído por ui_gfx.h na ordem certa; não incluir direto em tela nova sem ui_gfx.h.
 #pragma once
 
-static inline void drawHoldRing(int cx, int cy, int r, double progress, Color accent) {
+static inline void drawHoldRing(int cx, int cy, int r, double progress, Color accent,
+                                const char* letter = "A") {
     fillCircle(cx, cy, r + 9, C_HEADER);
     strokeCircle(cx, cy, r + 2, 5, C_BORDER);
     double clamped = std::max(0.0, std::min(1.0, progress));
@@ -14,12 +15,19 @@ static inline void drawHoldRing(int cx, int cy, int r, double progress, Color ac
             fillCircle(cx + int(cos(a) * r), cy + int(sin(a) * r), 4, accent);
         }
     }
-    drawText(g_fontDisplay, "A", 36, clamped > 0.05 ? accent : C_TEXT, cx + g_shakeOx, cy + 1 + g_shakeOy, 1);
+    drawText(g_fontDisplay, letter, 36, clamped > 0.05 ? accent : C_TEXT, cx + g_shakeOx, cy + 1 + g_shakeOy, 1);
+}
+
+// Sombra padrão do card (a mesma em todas as telas; foco usa focusGlow).
+static inline void drawCardShadow(int x, int y, int w, int h, int radius,
+                                  int alpha = 120, int dy = 8) {
+    if (alpha <= 0) return;
+    roundedRect(x + 2, y + dy, w, h, radius, {0, 0, 0, Uint8(alpha)}, {0, 0, 0, 0}, 0);
 }
 
 static inline void focusGlow(int x, int y, int w, int h, int r, Color accent = C_FOCUS, double /*t*/ = 0.0) {
     // Foco AAA v1.6: sombra deslocada + 4 cantoneiras táticas 22px afastadas 9px (SEM barra amarela!)
-    roundedRect(x + 2, y + 12, w, h, r, {0, 0, 0, 155}, {0, 0, 0, 0}, 0);
+    drawCardShadow(x, y, w, h, r, 155, 12);
     drawTacticalCorners(x - 9, y - 9, w + 18, h + 18, 22, accent, 3);
 }
 

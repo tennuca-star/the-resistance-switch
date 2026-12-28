@@ -77,7 +77,7 @@ static void drawPause() {
     setColor({4, 7, 11, 224}); SDL_Rect full{0, 0, W, H}; SDL_RenderFillRect(g_ren, &full);
 
     int px = 76, py = 74, pw = 1128, ph = 556;
-    roundedRect(px + 4, py + 12, pw, ph, 22, {0, 0, 0, 170}, {0, 0, 0, 0}, 0);
+    drawCardShadow(px + 2, py, pw, ph, 22, 170, 12);
     roundedRectGrad(px, py, pw, ph, 22, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), C_BORDER, 2);
 
     // Coluna esquerda: JOGO PAUSADO + 5 opções grandes (legível a 3m!)
@@ -147,5 +147,13 @@ static void drawPause() {
     drawSpriteTinted("v16_check", rx + 18, py + 487, 24, 24, hex(HEX_GREEN_ICON));
     drawText(g_fontUi700, "Partida salva automaticamente no SD", 17, hex(HEX_GREEN_TEXT), rx + 52, py + 499);
 
+    // Linha discreta: onde fica o diagnostico local anonimo (so totais).
+    {
+        char diagLine[128];
+        snprintf(diagLine, sizeof(diagLine),
+                 "Diagnóstico local anônimo no SD: FPS médio %.0f · the-resistance-diagnostico.txt",
+                 g_diag.fpsAvg());
+        drawText(g_fontUi600, diagLine, 14, C_MUTED, lx, py + ph - 24);
+    }
     drawFooter({{"D-Pad", "Escolher"}, {"A", "Confirmar"}, {"B", "Voltar ao jogo"}}, -1, 0.0);
 }

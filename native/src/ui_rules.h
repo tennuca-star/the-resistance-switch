@@ -35,7 +35,7 @@ static void drawRules() {
         int cw = (bw - 3 * gap) / 4, ch = 456;
         for (int i = 0; i < 4; i++) {
             int cx = bx + i * (cw + gap);
-            roundedRect(cx + 4, by + 6, cw, ch, 16, {0, 0, 0, 120}, {0, 0, 0, 0}, 0);
+            drawCardShadow(cx + 2, by, cw, ch, 16, 120, 6);
             roundedRect(cx, by, cw, ch, 16, C_CARD, cards[i].accent, 2);
             roundedRect(cx + 3, by + 3, cw - 6, 178, 13, cards[i].topBg, cards[i].topBg, 0);
             roundedRect(cx + 22, by + 14, 96, 26, 13, cards[i].accent, cards[i].accent, 0);

@@ -13,6 +13,7 @@
 #include <ctime>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -102,10 +103,14 @@ static inline void loadAllFonts() {
 
 static SDL_Renderer* g_ren = nullptr;
 
-struct TextTex { SDL_Texture* tex; int w, h; };
-static std::map<std::string, TextTex> g_textCache;
-static std::map<std::string, SDL_Texture*> g_sprites;
-static std::map<std::string, SDL_Texture*> g_backgrounds;
+struct TextTex { SDL_Texture* tex; int w, h; unsigned lastUse = 0; };
+// std::less<> (transparente) permite buscar por std::string_view sem
+// construir std::string a cada desenho (v0.10.0, desempenho).
+static std::map<std::string, TextTex, std::less<>> g_textCache;
+struct SpriteTex { SDL_Texture* tex; int w, h; };
+static std::map<std::string, SpriteTex, std::less<>> g_sprites;
+static std::map<std::string, SDL_Texture*, std::less<>> g_backgrounds;
+static unsigned g_uiFrame = 0; // avanca 1x/frame em drawBackdrop (idade do cache de texto)
 static SDL_Texture* g_circleTex = nullptr;
 static SDL_Texture* g_ringTex = nullptr;
 static SDL_Texture* g_bgTex = nullptr;
@@ -169,19 +174,54 @@ static inline std::vector<unsigned int> utf8Decode(const std::string& s) {
     return out;
 }
 
-static inline int textWidth(Font& font, const std::string& text, int px) {
+// Medida exata do texto SEM alocar memoria: decodifica UTF-8 no ato
+// (antes: um std::vector por chamada, varias vezes por frame em
+// fitFontPx/drawWrapped/rodape). Resultado identico ao anterior.
+static inline int textWidthRaw(Font& font, const std::string& text, int px) {
     if (!font.ok || text.empty()) return 0;
-    auto cps = utf8Decode(text);
     float scale = stbtt_ScaleForPixelHeight(&font.info, float(px));
     int width = 0;
-    for (size_t i = 0; i < cps.size(); i++) {
+    int prevCp = -1;
+    for (size_t i = 0; i < text.size();) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        unsigned int cp;
+        if (c < 0x80) { cp = c; i += 1; }
+        else if ((c & 0xE0) == 0xC0 && i + 1 < text.size()) { cp = ((c & 0x1F) << 6) | (text[i+1] & 0x3F); i += 2; }
+        else if ((c & 0xF0) == 0xE0 && i + 2 < text.size()) { cp = ((c & 0x0F) << 12) | ((text[i+1] & 0x3F) << 6) | (text[i+2] & 0x3F); i += 3; }
+        else { cp = '?'; i += 1; }
+        if (prevCp >= 0)
+            width += int(stbtt_GetCodepointKernAdvance(&font.info, prevCp, int(cp)) * scale);
         int adv = 0, lsb = 0;
-        stbtt_GetCodepointHMetrics(&font.info, int(cps[i]), &adv, &lsb);
+        stbtt_GetCodepointHMetrics(&font.info, int(cp), &adv, &lsb);
         width += int(adv * scale);
-        if (i + 1 < cps.size())
-            width += int(stbtt_GetCodepointKernAdvance(&font.info, int(cps[i]), int(cps[i+1])) * scale);
+        prevCp = int(cp);
     }
     return width + 4;
+}
+
+// Cache de larguras: medir o mesmo texto/fonte/tamanho de novo (rodape,
+// fitFontPx dos nomes, placar — dezenas de vezes por frame) vira uma busca
+// em mapa em vez de varrer glifo a glifo na fonte. Valor exato (o mesmo de
+// textWidthRaw); fontes sao carregadas 1x e nunca trocam, entao nao expira.
+// Teto com descarte parcial (so inteiros, sem textura p/ destruir).
+static std::map<std::string, int, std::less<>> g_widthCache;
+static inline int textWidth(Font& font, const std::string& text, int px) {
+    if (!font.ok || text.empty()) return 0;
+    char keybuf[640];
+    int klen = snprintf(keybuf, sizeof(keybuf), "%d|%p|%s", px,
+                        (const void*)&font, text.c_str());
+    if (klen < 0 || klen >= int(sizeof(keybuf))) return textWidthRaw(font, text, px);
+    std::string_view key(keybuf, size_t(klen));
+    auto it = g_widthCache.find(key);
+    if (it != g_widthCache.end()) return it->second;
+    int w = textWidthRaw(font, text, px);
+    if (g_widthCache.size() > 2048) { // descarta metade (ordem do mapa)
+        auto mid = g_widthCache.begin();
+        std::advance(mid, g_widthCache.size() / 2);
+        g_widthCache.erase(g_widthCache.begin(), mid);
+    }
+    g_widthCache[std::string(key)] = w;
+    return w;
 }
 
 static float g_fontScale = 1.0f; // 1.5f na Dock (1080p nativo na TV), 1.0f no Portátil (720p OLED)
@@ -190,17 +230,48 @@ static inline void clearTextCache() {
     for (auto& kv : g_textCache) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
     g_textCache.clear();
 }
+// Cache cheio: descarta primeiro o que nao e desenhado ha ~15s; se ainda
+// passar do teto, descarta os mais antigos ate voltar a 600. Antes o cache
+// inteiro (750 texturas) era destruido de uma vez e tudo era re-renderizado
+// nos frames seguintes (travadinha periodica, ex.: relogio/contagem).
+static inline void evictTextCache() {
+    for (auto it = g_textCache.begin(); it != g_textCache.end();) {
+        if (g_uiFrame - it->second.lastUse > 900) {
+            if (it->second.tex) SDL_DestroyTexture(it->second.tex);
+            it = g_textCache.erase(it);
+        } else ++it;
+    }
+    while (g_textCache.size() > 600) {
+        auto oldest = g_textCache.begin();
+        for (auto it = g_textCache.begin(); it != g_textCache.end(); ++it)
+            if (it->second.lastUse < oldest->second.lastUse) oldest = it;
+        if (oldest->second.tex) SDL_DestroyTexture(oldest->second.tex);
+        g_textCache.erase(oldest);
+    }
+}
 
 static inline TextTex renderText(Font& font, const std::string& text, int px, Color col) {
     if (!font.ok || !g_ren || text.empty()) return {nullptr, 0, 0};
     float fs = std::max(1.0f, std::min(2.0f, g_fontScale));
     int rpx = std::max(8, int(round(px * fs)));
-    char fbuf[32]; snprintf(fbuf, sizeof(fbuf), "%p", (const void*)&font);
-    std::string key = std::to_string(rpx) + "|" + std::string(fbuf)
-        + "|" + std::to_string((col.r << 16) | (col.g << 8) | col.b) + "|" + text;
-    auto it = g_textCache.find(key);
-    if (it != g_textCache.end()) return it->second;
-    if (g_textCache.size() > 750) clearTextCache();
+    // Chave montada em buffer de pilha e buscada por string_view: zero
+    // alocacao no caminho comum (texto ja em cache, o caso de quase todo
+    // drawText). A std::string da chave so nasce ao inserir texto novo.
+    char keybuf[640];
+    int klen = snprintf(keybuf, sizeof(keybuf), "%d|%p|%d|%s", rpx,
+                        (const void*)&font,
+                        (col.r << 16) | (col.g << 8) | col.b, text.c_str());
+    std::string keyStorage;
+    std::string_view keyView;
+    if (klen >= 0 && klen < int(sizeof(keybuf))) {
+        keyView = std::string_view(keybuf, size_t(klen));
+    } else { // texto gigante: caminho antigo, sem truncar a chave
+        keyStorage = std::to_string(rpx) + "|" + std::to_string((col.r << 16) | (col.g << 8) | col.b) + "|" + text;
+        keyView = keyStorage;
+    }
+    auto it = g_textCache.find(keyView);
+    if (it != g_textCache.end()) { it->second.lastUse = g_uiFrame; return it->second; }
+    if (g_textCache.size() > 750) evictTextCache();
     auto cps = utf8Decode(text);
     float scale = stbtt_ScaleForPixelHeight(&font.info, float(rpx));
     int ascent = 0, descent = 0, lineGap = 0;
@@ -247,8 +318,8 @@ static inline TextTex renderText(Font& font, const std::string& text, int px, Co
     SDL_Texture* tex = surf ? SDL_CreateTextureFromSurface(g_ren, surf) : nullptr;
     if (surf) SDL_FreeSurface(surf);
     if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-    TextTex tt{tex, int(round(width / fs)), int(round(height / fs))};
-    g_textCache[key] = tt;
+    TextTex tt{tex, int(round(width / fs)), int(round(height / fs)), g_uiFrame};
+    g_textCache[std::string(keyView)] = tt;
     return tt;
 }
 
@@ -357,14 +428,13 @@ static inline void drawTacticalCorners(int x, int y, int w, int h, int len, Colo
     if (!g_ren) return;
     int rx = x + g_shakeOx, ry = y + g_shakeOy;
     setColor(c);
-    SDL_Rect r1{rx, ry, len, thick}; SDL_RenderFillRect(g_ren, &r1);
-    SDL_Rect r2{rx, ry, thick, len}; SDL_RenderFillRect(g_ren, &r2);
-    SDL_Rect r3{rx + w - len, ry, len, thick}; SDL_RenderFillRect(g_ren, &r3);
-    SDL_Rect r4{rx + w - thick, ry, thick, len}; SDL_RenderFillRect(g_ren, &r4);
-    SDL_Rect r5{rx, ry + h - thick, len, thick}; SDL_RenderFillRect(g_ren, &r5);
-    SDL_Rect r6{rx, ry + h - len, thick, len}; SDL_RenderFillRect(g_ren, &r6);
-    SDL_Rect r7{rx + w - len, ry + h - thick, len, thick}; SDL_RenderFillRect(g_ren, &r7);
-    SDL_Rect r8{rx + w - thick, ry + h - len, thick, len}; SDL_RenderFillRect(g_ren, &r8);
+    SDL_Rect rs[8] = {
+        {rx, ry, len, thick}, {rx, ry, thick, len},
+        {rx + w - len, ry, len, thick}, {rx + w - thick, ry, thick, len},
+        {rx, ry + h - thick, len, thick}, {rx, ry + h - len, thick, len},
+        {rx + w - len, ry + h - thick, len, thick}, {rx + w - thick, ry + h - len, thick, len},
+    };
+    SDL_RenderFillRects(g_ren, rs, 8); // mesmos pixels, 1 chamada (antes: 8)
 }
 
 
@@ -380,6 +450,22 @@ static inline void roundedRectGrad(int x, int y, int w, int h, int r, Color topC
     }
     r = std::min(r, std::min(w / 2, h / 2));
     int rx = x + g_shakeOx, ry = y + g_shakeOy;
+    // Desempenho (v0.10.0): antes era 1 SDL_RenderFillRect por linha do card
+    // (centenas por card, milhares por frame na grade de jogadores). Linhas
+    // consecutivas com a MESMA cor final vao juntas num SDL_RenderFillRects:
+    // os pixels sao exatamente os mesmos, so cai o numero de chamadas.
+    static std::vector<SDL_Rect> batch;
+    batch.clear();
+    Color batchCol{0, 0, 0, 0};
+    bool batchOpen = false;
+    auto flushBatch = [&]() {
+        if (batchOpen && !batch.empty()) {
+            setColor(batchCol);
+            SDL_RenderFillRects(g_ren, batch.data(), int(batch.size()));
+            batch.clear();
+        }
+        batchOpen = false;
+    };
     for (int row = 0; row < h; row++) {
         int inset = 0;
         if (r > 0) {
@@ -398,10 +484,17 @@ static inline void roundedRectGrad(int x, int y, int w, int h, int r, Color topC
             Uint8(topCol.b + (botCol.b - topCol.b) * f),
             Uint8((int(topCol.a + (botCol.a - topCol.a) * f) * int(alpha)) / 255)
         };
-        setColor(c);
-        SDL_Rect line{rx + inset, ry + row, std::max(0, w - 2 * inset), 1};
-        if (line.w > 0) SDL_RenderFillRect(g_ren, &line);
+        int lineW = std::max(0, w - 2 * inset);
+        if (lineW <= 0) continue;
+        if (!batchOpen || c.r != batchCol.r || c.g != batchCol.g ||
+            c.b != batchCol.b || c.a != batchCol.a) {
+            flushBatch();
+            batchCol = c;
+            batchOpen = true;
+        }
+        batch.push_back(SDL_Rect{rx + inset, ry + row, lineW, 1});
     }
+    flushBatch();
 }
 
 // Grade tática interna 32px para artes dos cards (Home / Setup)
@@ -409,12 +502,11 @@ static inline void drawSceneGrid(int x, int y, int w, int h, int step = 32, Colo
     if (!g_ren || w <= 0 || h <= 0) return;
     int rx = x + g_shakeOx, ry = y + g_shakeOy;
     setColor(c);
-    for (int gx = step; gx < w; gx += step) {
-        SDL_Rect vl{rx + gx, ry, 1, h}; SDL_RenderFillRect(g_ren, &vl);
-    }
-    for (int gy = step; gy < h; gy += step) {
-        SDL_Rect hl{rx, ry + gy, w, 1}; SDL_RenderFillRect(g_ren, &hl);
-    }
+    static std::vector<SDL_Rect> lines; // reutilizado, sem alocacao por frame
+    lines.clear();
+    for (int gx = step; gx < w; gx += step) lines.push_back(SDL_Rect{rx + gx, ry, 1, h});
+    for (int gy = step; gy < h; gy += step) lines.push_back(SDL_Rect{rx, ry + gy, w, 1});
+    if (!lines.empty()) SDL_RenderFillRects(g_ren, lines.data(), int(lines.size()));
 }
 
 // Rebites metálicos sutis nos 4 cantos de painéis AAA (Foto1 / Foto5)
@@ -434,40 +526,42 @@ static inline void drawMetalRivets(int x, int y, int w, int h) {
 // Switch LIGADO / DESLIGADO estilo Foto5
 
 // ---------- sprites e fundos reais (cache sob demanda + fallback seguro) ----------
-static inline SDL_Texture* sprite(const std::string& name) {
-    auto it = g_sprites.find(name);
+static inline SpriteTex spriteEntry(const std::string& name) {
+    auto it = g_sprites.find(std::string_view(name));
     if (it != g_sprites.end()) return it->second;
     std::string path = g_romfsPrefix + "sprites/" + name + ".png";
     int w = 0, h = 0, comp = 0;
     unsigned char* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
     SDL_Texture* tex = nullptr;
     if (px && w > 0 && h > 0 && w <= 1024 && h <= 1024) {
-        SDL_Surface* s = SDL_CreateRGBSurfaceFrom(px, w, h, 32, w * 4,
+        SDL_Surface* surf = SDL_CreateRGBSurfaceFrom(px, w, h, 32, w * 4,
             0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000);
-        tex = s ? SDL_CreateTextureFromSurface(g_ren, s) : nullptr;
-        if (s) SDL_FreeSurface(s);
-        stbi_image_free(px);
+        tex = surf ? SDL_CreateTextureFromSurface(g_ren, surf) : nullptr;
+        if (surf) SDL_FreeSurface(surf);
         if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     }
-    g_sprites[name] = tex;
-    return tex;
+    if (px) stbi_image_free(px);
+    SpriteTex entry{tex, tex ? w : 0, tex ? h : 0};
+    g_sprites[name] = entry;
+    return entry;
 }
+static inline SDL_Texture* sprite(const std::string& name) { return spriteEntry(name).tex; }
 
 static inline SDL_Texture* backgroundTex(const std::string& name) {
-    auto it = g_backgrounds.find(name);
+    auto it = g_backgrounds.find(std::string_view(name));
     if (it != g_backgrounds.end()) return it->second;
     std::string path = g_romfsPrefix + "backgrounds/" + name + ".png";
     int w = 0, h = 0, comp = 0;
     unsigned char* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
     SDL_Texture* tex = nullptr;
     if (px && w > 0 && h > 0 && w <= 2048 && h <= 2048) {
-        SDL_Surface* s = SDL_CreateRGBSurfaceFrom(px, w, h, 32, w * 4,
+        SDL_Surface* surf = SDL_CreateRGBSurfaceFrom(px, w, h, 32, w * 4,
             0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000);
-        tex = s ? SDL_CreateTextureFromSurface(g_ren, s) : nullptr;
-        if (s) SDL_FreeSurface(s);
-        stbi_image_free(px);
+        tex = surf ? SDL_CreateTextureFromSurface(g_ren, surf) : nullptr;
+        if (surf) SDL_FreeSurface(surf);
         if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     }
+    if (px) stbi_image_free(px);
     g_backgrounds[name] = tex;
     return tex;
 }
@@ -491,10 +585,11 @@ static inline void drawSpriteRect(const std::string& name, int x, int y, int w, 
 }
 
 static inline void drawSpriteCover(const std::string& name, int x, int y, int w, int h, Uint8 alpha = 255) {
-    SDL_Texture* t = sprite(name);
+    SpriteTex entry = spriteEntry(name); // dimensoes em cache (sem QueryTexture por frame)
+    SDL_Texture* t = entry.tex;
     if (!t || w <= 0 || h <= 0) return;
-    int tw = 0, th = 0;
-    if (SDL_QueryTexture(t, nullptr, nullptr, &tw, &th) != 0 || tw <= 0 || th <= 0) return;
+    int tw = entry.w, th = entry.h;
+    if (tw <= 0 || th <= 0) return;
     double dstRatio = double(w) / double(h);
     double srcRatio = double(tw) / double(th);
     SDL_Rect src{0, 0, tw, th};
@@ -527,6 +622,8 @@ static inline void drawSpriteTinted(const std::string& name, int x, int y, int w
 
 // Extrai 1 ou 2 iniciais maiúsculas (UTF-8 simples) para monograma neutro no avatar
 #include "ui_card.h"
+#include "ui_seal.h"
+#include "ui_layout.h"
 static inline void rebuildBgTex() {
     if (!g_ren) return;
     Uint32 key = (Uint32(C_BG.r) << 16) | (Uint32(C_BG.g) << 8) | Uint32(C_BG.b);
@@ -565,20 +662,26 @@ static inline void uiShutdown() {
     if (g_bgTex) { SDL_DestroyTexture(g_bgTex); g_bgTex = nullptr; }
     for (auto& kv : g_textCache) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
     g_textCache.clear();
-    for (auto& kv : g_sprites) if (kv.second) SDL_DestroyTexture(kv.second);
+    for (auto& kv : g_sprites) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
     g_sprites.clear();
     for (auto& kv : g_backgrounds) if (kv.second) SDL_DestroyTexture(kv.second);
     g_backgrounds.clear();
 }
 
 // ---------- Relógio do Sistema (HH:MM) estilo Nintendo Switch ----------
-static inline std::string currentClockHHMM() {
+static inline const std::string& currentClockHHMM() {
+    static std::string cached = "--:--";
+    static time_t cachedMinute = -1;
     time_t now = time(nullptr);
-    struct tm lt{};
-    localtime_r(&now, &lt);
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%02d:%02d", lt.tm_hour, lt.tm_min);
-    return buf;
+    if (now / 60 != cachedMinute) { // mesmo texto dentro do minuto
+        cachedMinute = now / 60;
+        struct tm lt{};
+        localtime_r(&now, &lt);
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%02d:%02d", lt.tm_hour, lt.tm_min);
+        cached = buf;
+    }
+    return cached;
 }
 
 // ---------- Rodapé fixo estilo Console Pro (SPEC 4.3 — y = 656..720) ----------

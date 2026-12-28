@@ -27,9 +27,12 @@
 # Para lancar versao nova: subir APP_VERSION em native/Makefile E
 # kLocalVersion em native/src/update_check.cpp (o CI confere os dois e
 # falha se divergirem, senao o jogo ofereceria update para sempre).
-# Changelog opcional: arquivo changelog-nativo.txt na raiz (1 linha);
-# sem ele, o CI monta a partir dos assuntos dos commits desde a tag
-# anterior.
+# Changelog curto (dentro do jogo + manifest): arquivo
+# changelog-nativo.txt na raiz (1 linha); sem ele, o CI monta a
+# partir dos assuntos dos commits desde a tag anterior.
+# Notas bonitas da Release: secao "## [X.Y.Z]" do CHANGELOG.md
+# vira o corpo da Release; sem secao, usa o changelog curto.
+# O formato do manifest-nativo.json nao muda.
 
 name: Build e Release Nativo
 
@@ -42,6 +45,7 @@ on:
       - "icon.jpg"
       - "tools/**"
       - "changelog-nativo.txt"
+      - "CHANGELOG.md"
       - ".github/workflows/build-release.yml"
   workflow_dispatch:
     inputs:
@@ -74,6 +78,9 @@ jobs:
           g++ -std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra \
             -I native/src native/tests/test_manifest.cpp -o /tmp/test_manifest
           /tmp/test_manifest
+          g++ -std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra \
+            -I native/src native/tests/test_diagnostics.cpp -o /tmp/test_diagnostics
+          /tmp/test_diagnostics
       # native/tests/render_preview.cpp NAO roda aqui: precisa de SDL2 do
       # host e so gera screenshots de preview; nao bloqueia release.
 
@@ -390,21 +397,68 @@ jobs:
           CHANGELOG="$(printf '%s' "$CHANGELOG" | tr -d '"\\' | head -c 500)"
           echo "changelog: $CHANGELOG"
 
+          # Notas bonitas da Release: secao da versao no CHANGELOG.md.
+          # O manifest continua com o texto curto acima (formato
+          # identico); so o corpo da Release fica bonito. Sem secao
+          # no CHANGELOG.md, cai no changelog-nativo.txt (antigo).
+          RELEASE_NOTES_FILE=""
+          if [ -f CHANGELOG.md ]; then
+            if VERSION="$VERSION" python3 - <<'PY'
+          import os, re, sys
+          version = os.environ['VERSION']
+          text = open('CHANGELOG.md', encoding='utf-8').read()
+          pat = re.compile(r'^##\s+\[?v?' + re.escape(version) + r'\]?\b.*$', re.M)
+          m = pat.search(text)
+          if not m:
+              sys.exit(1)
+          rest = text[m.end():]
+          nxt = re.search(r'^##\s+', rest, re.M)
+          body = (rest[:nxt.start()] if nxt else rest).strip()
+          # Tira a linha separadora --- do fim da secao, se houver.
+          body = re.sub(r'\n-{3,}\s*$', '', body).strip()
+          if not body:
+              sys.exit(1)
+          with open('/tmp/release-notes-body.md', 'w', encoding='utf-8') as f:
+              f.write('# The Resistance v' + version + '\n\n' + body + '\n')
+          PY
+            then
+              RELEASE_NOTES_FILE=/tmp/release-notes-body.md
+              echo "notas da release: secao v$VERSION do CHANGELOG.md"
+            else
+              echo "CHANGELOG.md sem secao v$VERSION: usando changelog-nativo.txt"
+            fi
+          fi
+
           FINAL_SIZE="$BUILT_SIZE"
           FINAL_SHA="$BUILT_SHA"
 
           case "$MODE" in
             skip)
               echo "Versao $VERSION ja publicada e manifest confere: nada a republicar."
+              if [ -n "$RELEASE_NOTES_FILE" ]; then
+                gh release edit "$TAG" --notes-file "$RELEASE_NOTES_FILE" --latest \
+                  || echo "aviso: nao consegui atualizar o texto da release $TAG"
+              fi
               ;;
             publish_new)
-              {
-                echo "$CHANGELOG"
-                echo
-                echo "Build automatico (GitHub Actions) do commit $GITHUB_SHA."
-                echo "Tamanho: $BUILT_SIZE bytes"
-                echo "SHA-256: $BUILT_SHA"
-              } > /tmp/release-notes.md
+              if [ -n "$RELEASE_NOTES_FILE" ]; then
+                {
+                  cat "$RELEASE_NOTES_FILE"
+                  echo
+                  echo "---"
+                  echo "Build automatico (GitHub Actions) do commit $GITHUB_SHA."
+                  echo "Tamanho: $BUILT_SIZE bytes · SHA-256: $BUILT_SHA"
+                  echo "Para atualizar: no Switch, abra o jogo e aperte ZL+ZR."
+                } > /tmp/release-notes.md
+              else
+                {
+                  echo "$CHANGELOG"
+                  echo
+                  echo "Build automatico (GitHub Actions) do commit $GITHUB_SHA."
+                  echo "Tamanho: $BUILT_SIZE bytes"
+                  echo "SHA-256: $BUILT_SHA"
+                } > /tmp/release-notes.md
+              fi
               gh release create "$TAG" dist/the-resistance-nativo.nro \
                 --title "The Resistance v$VERSION" \
                 --notes-file /tmp/release-notes.md \
@@ -413,9 +467,14 @@ jobs:
               ;;
             force_replace)
               gh release upload "$TAG" dist/the-resistance-nativo.nro --clobber
-              gh release edit "$TAG" --title "The Resistance v$VERSION" \
-                --notes "$CHANGELOG (republicado manualmente via CI, commit $GITHUB_SHA)" \
-                --latest
+              if [ -n "$RELEASE_NOTES_FILE" ]; then
+                gh release edit "$TAG" --title "The Resistance v$VERSION" \
+                  --notes-file "$RELEASE_NOTES_FILE" --latest
+              else
+                gh release edit "$TAG" --title "The Resistance v$VERSION" \
+                  --notes "$CHANGELOG (republicado manualmente via CI, commit $GITHUB_SHA)" \
+                  --latest
+              fi
               ;;
             repair_manifest)
               # Nao troca o asset publicado: o manifest passa a apontar

@@ -53,7 +53,7 @@ static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color /*ma
 static void drawCurtain(const std::string& who, const std::string& /*hint*/, double holdProgress = -1.0) {
     // Cortina v1.6 centrada em linguagem simples ("É A SUA VEZ" + nome gigante UMA vez só)
     int cx = W / 2, cw = 680, ch = 468, x = cx - cw / 2, y = 148;
-    roundedRect(x + 4, y + 10, cw, ch, 20, {0, 0, 0, 145}, {0, 0, 0, 0}, 0);
+    drawCardShadow(x + 2, y, cw, ch, 20, 145, 10);
     roundedRectGrad(x, y, cw, ch, 20, hex(UiTheme::HEX_AZUL_ESCURO_1C2C46), hex(UiTheme::HEX_AZUL_FUNDO_111D2F), C_FOCUS, 2);
     drawTacticalCorners(x - 8, y - 8, cw + 16, ch + 16, 20, C_FOCUS, 3);
 

@@ -305,7 +305,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         g.votes[0] = 1; g.votes[1] = 0; g.votes[2] = 1;
         drawScoreBarReal(g, 0.0);
         std::string sub = "EQUIPE: " + listNamesFull(g, g.proposedTeam) + " · 3 DE 6 JÁ VOTARAM";
-        drawImpactBanner(W / 2, 114, 960, 58, hex(0x16233A, 245), C_ACCENT, "VOTAÇÃO SECRETA", sub);
+        drawImpactBanner(W / 2, 114, 960, 58, BannerTone::Neutral, "VOTAÇÃO SECRETA", sub);
         drawPlayerGridReal(g, -1, g.proposedTeam, {}, 182, 0.0, 1, 3, false);
 
         int optY = 516, optH = 128, optW = 568;
@@ -330,7 +330,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         g.voteBannerActive = true;
         drawScoreBarReal(g, 0.0);
         std::string sub = "4 APROVARAM × 2 REJEITARAM · EQUIPE: " + listNamesFull(g, g.proposedTeam);
-        drawImpactBanner(W / 2, 118, 960, 62, hex(0x0C3520, 245), C_GREEN, "EQUIPE APROVADA!", sub);
+        drawImpactBanner(W / 2, 118, 960, 62, BannerTone::Success, "EQUIPE APROVADA!", sub);
         drawPlayerGridReal(g, -1, g.proposedTeam, {}, 196, 0.0, 2, -1, false);
         drawFooter({{"A", "Ir à missão"}, {"X", "Dossiê"}, {"-", "Pausar"}}, 0, 0.0);
         return;
@@ -340,7 +340,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         auto g = makeDemoState(6, 1, 0, 1, 0);
         g.missionCards = {1, -1, -1};
         drawScoreBarReal(g, 0.0);
-        drawImpactBanner(W / 2, 114, 960, 56, hex(UiTheme::HEX_PANEL_DARK, 244), C_ACCENT,
+        drawImpactBanner(W / 2, 114, 960, 56, BannerTone::Neutral,
                          "EXECUÇÃO SECRETA DA MISSÃO", "1 DE 3 CARTAS SELADAS");
 
         int qn = int(g.missionQueue.size());
@@ -406,7 +406,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         int totalW = n * cardWFull + (n - 1) * cardGap;
         int bx0 = (W - totalW) / 2;
         if (id == "revelacao_embaralhando") {
-            drawImpactBanner(W / 2, 122, 1020, 68, hex(UiTheme::HEX_PANEL, 245), C_ACCENT,
+            drawImpactBanner(W / 2, 122, 1020, 68, BannerTone::Neutral,
                              "EMBARALHANDO CARTAS EM SIGILO...",
                              "Ordem 100% misturada — ninguém sabe quem jogou qual carta!");
             double elapsed = 0.85, prog = elapsed / 2.1, spread = sin(prog * 3.14159265);
@@ -426,7 +426,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
             drawFooter({{"X", "Dossiê"}, {"-", "Pausar"}}, -1, 0.0);
         } else {
             int cards[3] = {1, 0, 1};
-            drawImpactBanner(W / 2, 122, 1080, 72, hex(UiTheme::HEX_ROLE_RED_TOP, 248), C_SPY,
+            drawImpactBanner(W / 2, 122, 1080, 72, BannerTone::Fail,
                              "OPERAÇÃO 2 — MISSÃO SABOTADA!",
                              "1 sabotagem(ns) · Ordem embaralhada (ninguém sabe quem jogou o quê)");
             for (int i = 0; i < n; i++) {
@@ -455,7 +455,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
     if (id == "tiro_final") {
         auto g = makeDemoState(6, 3, 1, 3, 0);
         drawScoreBarReal(g, 0.0);
-        drawImpactBanner(W / 2, 120, 1020, 62, hex(UiTheme::HEX_ROLE_RED_TOP, 245), C_SPY,
+        drawImpactBanner(W / 2, 120, 1020, 62, BannerTone::Fail,
                          "TIRO FINAL DO ASSASSINO — 1 ÚNICA CHANCE",
                          "CARLA, mire no Comandante e SEGURE (A) por 1,2 segundo para atirar!");
         drawPlayerGridReal(g, 0, {}, {2}, 198, 0.0, 0, -1, true);
@@ -467,7 +467,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         auto g = makeDemoState(6, 3, 1, 3, 0);
         g.phase = Phase::GameOver;
         drawScoreBarReal(g, 0.0);
-        drawImpactBanner(W / 2, 114, 1208, 68, hex(UiTheme::HEX_ROLE_BLUE_TOP, 245), C_RES,
+        drawImpactBanner(W / 2, 114, 1208, 68, BannerTone::Resistance,
                          "A RESISTÊNCIA VENCEU!", "O Assassino errou o tiro final!");
 
         struct Trophy { const char* title; int pid; const char* stat; Color col; };

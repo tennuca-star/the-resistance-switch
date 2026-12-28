@@ -1,2 +1,1 @@
-v0.9.9: atualizacao simples: uma barrinha de progresso e pronto, sem log na tela. Corrigido o aviso de atualizar para a mesma versao. De qualquer versao antiga o jogo baixa direto a mais nova, instala sozinho e reabre atualizado.
-v0.9.8: desfragmentacao geral sem mudar o jogo: cada tela em arquivo proprio e objetos compartilhados unicos (banner, placar, card, rodape, animacoes e todas as cores em tokens), igual selecao inteligente: mudar uma cor ou componente uma vez muda no jogo inteiro. Visual e regras iguais aos da v0.9.7.
+v0.10.0: GitHub organizado e bonito com regras, como jogar e changelog nas releases. Jogo mais leve e rapido, diagnostico local anonimo em TXT no cartao (sem nomes nem segredos) e componentes agrupados com variacoes para editar facil.

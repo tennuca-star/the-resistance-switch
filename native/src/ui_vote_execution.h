@@ -8,11 +8,9 @@ static void drawTeamVotePhase(double t) {
     std::string teamNames = listNamesFull(g_game.proposedTeam);
     if (g_game.voteBannerActive) {
         auto& vr = g_game.lastVoteResult;
-        Color barBg = vr.approved ? hex(UiTheme::HEX_VERDE_FUNDO_0C3520, 245) : hex(UiTheme::HEX_SPY_DEEP, 245);
-        Color barCol = vr.approved ? C_GREEN : C_SPY;
         std::string sub = std::to_string(vr.approvals) + " APROVARAM × " + std::to_string(vr.rejections) +
                           " REJEITARAM · EQUIPE: " + listNamesFull(vr.teamIds);
-        drawImpactBanner(W / 2, 118, 960, 62, barBg, barCol,
+        drawImpactBanner(W / 2, 118, 960, 62, vr.approved ? BannerTone::Success : BannerTone::Fail,
                          vr.approved ? "EQUIPE APROVADA!" : "EQUIPE REJEITADA!", sub);
         drawPlayerGrid(-1, vr.teamIds, C_RES, {}, 196, t, 2);
         drawFooter({{"A", vr.approved ? "Ir à missão" : "Próximo líder"}, {"X", "Dossiê"}, {"-", "Pausar"}}, 0, t);
@@ -37,7 +35,7 @@ static void drawTeamVotePhase(double t) {
             return;
         }
         g_roomVoteReady = true;
-        drawImpactBanner(W / 2, 118, 1100, 58, hex(UiTheme::HEX_AZUL_FUNDO_141F31, 245), C_GREEN,
+        drawImpactBanner(W / 2, 118, 1100, 58, BannerTone::Success,
                          "VOTAÇÃO NA SALA",
                          g_game.consecutiveRejections >= 4
                              ? "ÚLTIMA CHANCE: se rejeitar, os Espiões vencem"
@@ -59,26 +57,29 @@ static void drawTeamVotePhase(double t) {
     else
         sub = "EQUIPE: " + teamNames + " · " + std::to_string(doneCnt) + " DE " +
               std::to_string(g_game.players.size()) + " JÁ VOTARAM";
-    drawImpactBanner(W / 2, 114, 1184, 58, hex(UiTheme::HEX_AZUL_FUNDO_16233A, 245), C_ACCENT, "VOTAÇÃO SECRETA", sub);
+    drawImpactBanner(W / 2, 114, 1184, 58, BannerTone::Neutral, "VOTAÇÃO SECRETA", sub);
 
     // Cards HORIZONTAIS + 2 botões PROTAGONISTAS GIGANTES (Y) APROVAR / (A) REJEITAR embaixo!
     drawPlayerGrid(-1, g_game.proposedTeam, C_RES, {}, 182, t, 1, activeSeat);
 
     int optY = 510, optH = 138, optW = 568;
     int lx = W / 2 - optW - 18, rx = W / 2 + 18;
-    // Esquerda: (Y) APROVAR (Verde)
-    roundedRectGrad(lx, optY, optW, optH, 20, hex(UiTheme::HEX_VERDE_ESCURO_114E2F), hex(UiTheme::HEX_VERDE_FUNDO_092918), C_GREEN, 3);
-    drawGlyph(lx + 42, optY + optH / 2, "Y");
-    drawText(g_fontDisp800, "APROVAR EQUIPE", 50, hex(UiTheme::HEX_VERDE_CLARO_86EFAC), lx + 92, optY + 46);
-    drawText(g_fontUi700, "Aperte (Y) em segredo", 19, C_TEXT2, lx + 92, optY + 90);
-    drawSpriteTinted("v16_check", lx + optW - 82, optY + 35, 58, 58, hex(UiTheme::HEX_GREEN_ICON));
+    // Cartões de escolha (agrupamento único): (Y) aprova à esquerda, (A) rejeita à direita
+    ChoiceCardSpec approve;
+    approve.glyph = "Y"; approve.title = "APROVAR EQUIPE"; approve.sub = "Aperte (Y) em segredo";
+    approve.icon = "v16_check";
+    approve.topCol = hex(UiTheme::HEX_VERDE_ESCURO_114E2F); approve.botCol = hex(UiTheme::HEX_VERDE_FUNDO_092918);
+    approve.border = C_GREEN; approve.titleColor = hex(UiTheme::HEX_VERDE_CLARO_86EFAC);
+    approve.subColor = C_TEXT2; approve.iconColor = hex(UiTheme::HEX_GREEN_ICON);
+    drawChoiceCard(lx, optY, optW, optH, approve);
 
-    // Direita: (A) REJEITAR (Vermelho)
-    roundedRectGrad(rx, optY, optW, optH, 20, hex(UiTheme::HEX_VERMELHO_ESCURO_57131F), hex(UiTheme::HEX_VERMELHO_FUNDO_300A11), C_SPY, 3);
-    drawGlyph(rx + 42, optY + optH / 2, "A");
-    drawText(g_fontDisp800, "REJEITAR EQUIPE", 50, hex(UiTheme::HEX_SPY_TEXT), rx + 92, optY + 46);
-    drawText(g_fontUi700, "Aperte (A) em segredo", 19, C_TEXT2, rx + 92, optY + 90);
-    drawSpriteTinted("v16_x", rx + optW - 82, optY + 35, 58, 58, hex(UiTheme::HEX_SPY_TEXT));
+    ChoiceCardSpec reject;
+    reject.glyph = "A"; reject.title = "REJEITAR EQUIPE"; reject.sub = "Aperte (A) em segredo";
+    reject.icon = "v16_x";
+    reject.topCol = hex(UiTheme::HEX_VERMELHO_ESCURO_57131F); reject.botCol = hex(UiTheme::HEX_VERMELHO_FUNDO_300A11);
+    reject.border = C_SPY; reject.titleColor = hex(UiTheme::HEX_SPY_TEXT);
+    reject.subColor = C_TEXT2; reject.iconColor = hex(UiTheme::HEX_SPY_TEXT);
+    drawChoiceCard(rx, optY, optW, optH, reject);
 
     drawFooter({{"X", "Dossiê"}, {"-", "Pausar"}}, -1, t);
     return;
@@ -97,14 +98,13 @@ static void drawMissionExecutionPhase(double t) {
         ? (g_game.players[activeSeat].name + ", escolha sua carta em segredo · " +
            std::to_string(sealedCnt) + " de " + std::to_string(g_game.missionQueue.size()) + " cartas seladas")
         : (std::to_string(sealedCnt) + " DE " + std::to_string(g_game.missionQueue.size()) + " CARTAS SELADAS");
-    drawImpactBanner(W / 2, 114, 960, 56, hex(UiTheme::HEX_PANEL_DARK, 244), C_ACCENT,
+    drawImpactBanner(W / 2, 114, 960, 56, BannerTone::Neutral,
                      "EXECUÇÃO SECRETA DA MISSÃO", cntS);
 
     // Linha superior: cards proporcionais (drawAgentAvatarV16 — ZERO achatamento!) dos agentes na missão
     int qn = int(g_game.missionQueue.size());
     int gap = 18, cw = 188, ch = 210;
-    int totalW = qn * cw + std::max(0, qn - 1) * gap;
-    int sx = (W - totalW) / 2;
+    int sx = centeredRowStartX(qn, cw, gap);
     int cyTop = 182;
 
     for (int i = 0; i < qn; i++) {
@@ -117,31 +117,35 @@ static void drawMissionExecutionPhase(double t) {
         int y = cyTop + (isTurn ? -6 : 0);
         Uint8 alpha = (submitted || isTurn) ? 255 : 190;
 
-        if (isTurn) focusGlow(x, y, cw, ch, 16, C_FOCUS, t);
-        else roundedRect(x + 2, y + 8, cw, ch, 16, {0, 0, 0, 125}, {0, 0, 0, 0}, 0);
-
-        Color bd = submitted ? C_GREEN : (isTurn ? C_FOCUS : C_BORDER);
-        roundedRectGrad(x, y, cw, ch, 16, hex(UiTheme::HEX_CARD_TOP), hex(UiTheme::HEX_CARD_BOT), bd, 3, alpha);
-        drawAgentAvatarV16(x + 3, y + 3, cw - 6, ch - 6, p.name, 0, alpha, false, avIdx);
-
-        // Degradê escuro na base para o NOME GIGANTE
-        for (int gy = 0; gy < 92; gy += 4) {
-            float k = float(gy) / 92.0f;
-            setColor({5, 8, 14, Uint8(k * k * 245)});
-            SDL_Rect st{x + 3, y + ch - 3 - 92 + gy, cw - 6, 4};
-            SDL_RenderFillRect(g_ren, &st);
-        }
+        // Banner vertical (agrupamento único): foto + degradê + nome gigante
+        PlayerBannerSpec banner;
+        banner.kind = PlayerBannerKind::Vertical;
+        banner.name = p.name;
+        banner.avatarIdx = avIdx;
+        banner.alpha = alpha;
+        banner.border = submitted ? C_GREEN : (isTurn ? C_FOCUS : C_BORDER);
+        banner.borderW = 3;
+        banner.radius = 16;
+        banner.focused = isTurn;
+        banner.t = t;
+        banner.shadowAlpha = 125;
+        banner.pad = 3;
+        banner.namePx = 36;
+        banner.nameY = ch - 44;
+        banner.gradientH = 92;
+        drawPlayerBanner(x, y, cw, ch, banner);
 
         if (submitted) {
-            roundedRect(x + 10, y + 10, cw - 20, 32, 8, hex(UiTheme::HEX_VERDE_FUNDO_0A3D22, 245), C_GREEN, 2);
-            drawSpriteTinted("v16_check", x + 22, y + 18, 16, 16, hex(UiTheme::HEX_GREEN_ICON));
-            drawText(g_fontUi800, "CARTA SELADA", 15, hex(UiTheme::HEX_GREEN_TEXT), x + cw / 2 + 10, y + 27, 1);
+            SealSpec seal = sealTone(SealTone::SuccessDeep, "CARTA SELADA", "v16_check");
+            seal.h = 32; seal.fontPx = 15; seal.minPx = 15;
+            seal.iconDx = 12; seal.centerText = true; seal.centerTextDx = 10; seal.fitSlack = 0;
+            drawSealBox(x + 10, y + 10, cw - 20, seal);
         } else if (isTurn) {
-            roundedRect(x + 16, y + 10, cw - 32, 32, 8, hex(UiTheme::HEX_AMARELO_FUNDO_2A2008, 248), C_AMBER, 2);
-            drawText(g_fontUi800, liveMulti ? "VOTE AGORA!" : "SUA VEZ!", 15, hex(UiTheme::HEX_AMBER_TEXT), x + cw / 2, y + 27, 1);
+            SealSpec seal = sealTone(SealTone::Amber, liveMulti ? "VOTE AGORA!" : "SUA VEZ!", nullptr);
+            seal.h = 32; seal.fontPx = 15; seal.minPx = 15;
+            seal.centerText = true; seal.fitSlack = 0;
+            drawSealBox(x + 16, y + 10, cw - 32, seal);
         }
-
-        drawPlayerName(p.name, 36, C_TEXT, x + cw / 2, y + ch - 44, cw - 16, 1);
         drawText(g_fontUi800, submitted ? "CONFIRMADO" : (isTurn ? "ESCOLHA ABAIXO" : "AGUARDANDO"),
                  15, submitted ? hex(UiTheme::HEX_GREEN_ICON) : (isTurn ? C_ACCENT : C_MUTED), x + cw / 2, y + ch - 16, 1);
     }
@@ -151,21 +155,24 @@ static void drawMissionExecutionPhase(double t) {
     int leftX = W / 2 - cardW - 22;
     int rightX = W / 2 + 22;
 
-    roundedRectGrad(leftX, cardY, cardW, cardH, 20, hex(UiTheme::HEX_AZUL_ESCURO_113B66), hex(UiTheme::HEX_ART_BLUE_BOT), C_RES, 3);
-    roundedRect(leftX + 28, cardY + 52, 132, 132, 24, {46, 155, 255, 45}, C_RES, 2);
-    drawSpriteTinted("v16_check", leftX + 52, cardY + 76, 84, 84, C_ACCENT);
-    drawText(g_fontDisp800, "SUCESSO", 56, C_TEXT, leftX + 184, cardY + 72);
-    drawText(g_fontUi700, "APOIAR A MISSÃO", 20, C_CMD, leftX + 184, cardY + 120);
-    drawGlyph(leftX + 196, cardY + 174, "Y");
-    drawText(g_fontUi700, "Enviar em segredo", 19, C_TEXT2, leftX + 236, cardY + 175);
+    // Mesma função, mesma estrutura dos dois lados (anti-entrega visual)
+    ChoiceCardSpec success;
+    success.kind = ChoiceCardKind::Large;
+    success.glyph = "Y"; success.title = "SUCESSO"; success.sub = "APOIAR A MISSÃO";
+    success.hint = "Enviar em segredo"; success.icon = "v16_check";
+    success.topCol = hex(UiTheme::HEX_AZUL_ESCURO_113B66); success.botCol = hex(UiTheme::HEX_ART_BLUE_BOT);
+    success.border = C_RES; success.titleColor = C_TEXT; success.subColor = C_CMD;
+    success.iconColor = C_ACCENT; success.iconBoxFill = {46, 155, 255, 45};
+    drawChoiceCard(leftX, cardY, cardW, cardH, success);
 
-    roundedRectGrad(rightX, cardY, cardW, cardH, 20, hex(UiTheme::HEX_VERMELHO_ESCURO_52131E), hex(UiTheme::HEX_VERMELHO_FUNDO_2E0A11), C_SPY, 3);
-    roundedRect(rightX + 28, cardY + 52, 132, 132, 24, {224, 51, 63, 45}, C_SPY, 2);
-    drawSpriteTinted("v16_x", rightX + 52, cardY + 76, 84, 84, hex(UiTheme::HEX_SPY_TEXT));
-    drawText(g_fontDisp800, "SABOTAR", 56, C_TEXT, rightX + 184, cardY + 72);
-    drawText(g_fontUi700, "FRACASSAR A MISSÃO", 20, hex(UiTheme::HEX_SPY_TEXT), rightX + 184, cardY + 120);
-    drawGlyph(rightX + 196, cardY + 174, "A");
-    drawText(g_fontUi700, "Enviar em segredo", 19, C_TEXT2, rightX + 236, cardY + 175);
+    ChoiceCardSpec sabotage;
+    sabotage.kind = ChoiceCardKind::Large;
+    sabotage.glyph = "A"; sabotage.title = "SABOTAR"; sabotage.sub = "FRACASSAR A MISSÃO";
+    sabotage.hint = "Enviar em segredo"; sabotage.icon = "v16_x";
+    sabotage.topCol = hex(UiTheme::HEX_VERMELHO_ESCURO_52131E); sabotage.botCol = hex(UiTheme::HEX_VERMELHO_FUNDO_2E0A11);
+    sabotage.border = C_SPY; sabotage.titleColor = C_TEXT; sabotage.subColor = hex(UiTheme::HEX_SPY_TEXT);
+    sabotage.iconColor = hex(UiTheme::HEX_SPY_TEXT); sabotage.iconBoxFill = {224, 51, 63, 45};
+    drawChoiceCard(rightX, cardY, cardW, cardH, sabotage);
 
     drawFooter({{"X", "Dossiê"}, {"-", "Pausar"}}, -1, t);
     return;

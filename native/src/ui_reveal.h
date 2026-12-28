@@ -14,8 +14,7 @@ static void drawMissionRevealPhase(double t) {
     const int cardWFull = (n <= 4) ? 224 : 204;
     const int cardH = 328;
     const int cardGap = (n <= 4) ? 26 : 18;
-    int totalW = n * cardWFull + std::max(0, n - 1) * cardGap;
-    int bx0 = (W - totalW) / 2;
+    int bx0 = centeredRowStartX(n, cardWFull, cardGap);
 
     if (shuffling) {
         int sTick = int(elapsed / 0.42);
@@ -24,7 +23,7 @@ static void drawMissionRevealPhase(double t) {
             g_sfx.play(Sfx::Shuffle);
             g_vib.pulseAll(VibPattern::Click);
         }
-        drawImpactBanner(W / 2, 122, 1020, 68, hex(UiTheme::HEX_PANEL, 245), C_ACCENT,
+        drawImpactBanner(W / 2, 122, 1020, 68, BannerTone::Neutral,
                          "EMBARALHANDO CARTAS EM SIGILO...",
                          "Ordem 100% misturada — ninguém sabe quem jogou qual carta!");
         double prog = elapsed / kShuffleDur;
@@ -35,7 +34,7 @@ static void drawMissionRevealPhase(double t) {
             double orbY = cos(elapsed * 9.5 + i * 2.4) * 44.0 * spread;
             int x = int(base * (1.0 - spread * 0.70) + (W / 2 - cardWFull / 2) * (spread * 0.70) + orbX);
             int y = 232 + int(orbY);
-            roundedRect(x + 6, y + 12, cardWFull, cardH, 22, {0, 0, 0, 165}, {0, 0, 0, 0}, 0);
+            drawCardShadow(x + 4, y, cardWFull, cardH, 22, 165, 12);
             roundedRectGrad(x, y, cardWFull, cardH, 22, hex(UiTheme::HEX_CARD_TOP), hex(UiTheme::HEX_CARD_BOT), C_ACCENT, 3);
             roundedRect(x + 14, y + 14, cardWFull - 28, cardH - 28, 14, hex(UiTheme::HEX_HEADER, 175), C_BORDER, 1);
             drawSpriteTinted("v16_shield", x + (cardWFull - 86) / 2, y + 82, 86, 86, C_ACCENT);
@@ -66,10 +65,9 @@ static void drawMissionRevealPhase(double t) {
             g_vib.pulseAll(VibPattern::Short);
         }
     }
-    Color banBg = shown >= n ? (ok ? hex(UiTheme::HEX_ROLE_BLUE_TOP, 248) : hex(UiTheme::HEX_ROLE_RED_TOP, 248))
-                             : hex(UiTheme::HEX_PANEL, 245);
-    Color banBd = shown >= n ? (ok ? C_RES : C_SPY) : C_ACCENT;
-    drawImpactBanner(W / 2, 122, 1080, 72, banBg, banBd,
+    BannerTone banTone = shown >= n ? (ok ? BannerTone::Resistance : BannerTone::Fail)
+                                    : BannerTone::Neutral;
+    drawImpactBanner(W / 2, 122, 1080, 72, banTone,
                      "OPERAÇÃO " + std::to_string(g_game.missionIndex + 1) +
                      (shown >= n ? (ok ? " — CUMPRIDA COM SUCESSO!" : " — MISSÃO SABOTADA!") : " — REVELANDO CARTAS..."),
                      shown >= n ? (std::to_string(g_game.missionRevealSabotages) + (g_game.missionRevealSabotages == 1 ? " sabotagem" : " sabotagens") + " · Ordem embaralhada (ninguém sabe quem jogou o quê)")
@@ -85,7 +83,7 @@ static void drawMissionRevealPhase(double t) {
         int cw = int(cardWFull * scaleX);
         int x = cx - cw / 2;
         int y = 228;
-        roundedRect(x + 6, y + 12, cw, cardH, 22, {0, 0, 0, 165}, {0, 0, 0, 0}, 0);
+        drawCardShadow(x + 4, y, cw, cardH, 22, 165, 12);
         Color topC = vis ? (success ? hex(UiTheme::HEX_ROLE_BLUE_TOP) : hex(UiTheme::HEX_ROLE_RED_TOP))
                          : hex(UiTheme::HEX_CARD_TOP);
         Color botC = vis ? (success ? hex(UiTheme::HEX_ROLE_BLUE_BOT) : hex(UiTheme::HEX_ROLE_RED_BOT))
