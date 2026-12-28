@@ -579,8 +579,10 @@ static void drawGame(double t) {
 int main(int argc, char* argv[]) {
     g_bootTick = armGetSystemTick();
     { uint32_t entropy[8] = {0};
-      if (R_SUCCEEDED(randomInitialize())) { randomGet(entropy, sizeof(entropy)); randomExit(); }
-      else { u64 t = armGetSystemTick(); entropy[0] = u32(t); entropy[1] = u32(t >> 32); }
+      u64 t = armGetSystemTick();
+      entropy[0] = u32(t); entropy[1] = u32(t >> 32);
+      entropy[2] = u32(time(nullptr)); entropy[3] = u32(reinterpret_cast<uintptr_t>(&g_rng));
+      entropy[4] = u32(reinterpret_cast<uintptr_t>(argv) >> 16);
       game::seedRngFromEntropy(g_rng, entropy, 8); }
     mkdir("sdmc:/switch/the-resistance", 0777);
     g_log = fopen("sdmc:/switch/the-resistance/diagnostico-nativo.log", "w");
