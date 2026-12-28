@@ -306,6 +306,11 @@ static constexpr unsigned HEX_VERMELHO_FUNDO_2E0A11 = 0x2E0A11;
 static constexpr unsigned HEX_VERMELHO_FUNDO_300A11 = 0x300A11;
 static constexpr unsigned HEX_VERMELHO_FUNDO_360C14 = 0x360C14;
 static constexpr unsigned HEX_VERMELHO_GELO_FCA5A5 = 0xFCA5A5;
+static constexpr unsigned HEX_CARD_BORDER_4E7491 = 0x4E7491;
+static constexpr unsigned HEX_VERDE_2ECC71 = 0x2ECC71;
+static constexpr unsigned HEX_VERMELHO_E74C3C = 0xE74C3C;
+static constexpr unsigned HEX_CARD_TOP_1D4561 = 0x1D4561;
+static constexpr unsigned HEX_CARD_BOT_0C1A26 = 0x0C1A26;
 static constexpr unsigned HEX_VERMELHO_GELO_FFC2C8 = 0xFFC2C8;
 static constexpr unsigned HEX_VERMELHO_GELO_FFD7DB = 0xFFD7DB;
 

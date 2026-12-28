@@ -24,6 +24,9 @@
 #include "ui_grid.h"
 #include "ui_dossier.h"
 #include "version.h"
+static game::GameState g_game;
+static int g_customColor[18] = {0};
+static Color playerAccentColor(const game::Player& p){ int fi=p.familyId; if(fi>=0&&fi<18) return C_AVATAR[g_customColor[fi]%10]; return C_AVATAR[p.id%10]; }
 
 static const char* kDemoNames[10] = {
     "ANA", "BRUNO", "CARLA", "DIEGO", "ELENA",
@@ -49,6 +52,7 @@ static std::string playerPortraitKey(const game::Player& p) {
     return "portrait_" + std::to_string(std::max(0, p.id) % 10);
 }
 
+#include "ui_prematch.h"
 static std::string listNamesFull(const game::GameState& g, const std::vector<int>& ids) {
     if (ids.empty()) return "Ninguém";
     std::string out;
@@ -262,6 +266,7 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         return;
     }
 
+    if (id == "revisao") { g_game = makeDemoState(paramN, 0, 0, 0, 0); drawPreMatchSummary(0.0); return; }
     if (id == "convocacao") {
         auto g = makeDemoState(paramN, 1, 0, 1, 1);
         drawScoreBarReal(g, 0.0, 94);

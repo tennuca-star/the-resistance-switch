@@ -680,7 +680,7 @@ static inline void drawSpriteCover(const std::string& name, int x, int y, int w,
 // v0.13.0: foto "cover" com cantos ARREDONDADOS (mesma linha do card):
 // miolo em 1 retângulo, zonas de canto em faixas com recuo circular.
 static inline void drawSpriteCoverRounded(const std::string& name, int x, int y, int w, int h,
-                                          int radius, Uint8 alpha = 255) {
+                                          int radius, Uint8 alpha = 255, double focusY = 0.06) {
     SpriteTex entry = spriteEntry(name);
     SDL_Texture* t = entry.tex;
     if (!t || w <= 0 || h <= 0) return;
@@ -694,7 +694,7 @@ static inline void drawSpriteCoverRounded(const std::string& name, int x, int y,
         src.x = (tw - cropW) / 2; src.w = cropW;
     } else if (srcRatio < dstRatio) {
         int cropH = std::max(1, int(std::round(double(tw) / dstRatio)));
-        src.y = std::max(0, int((th - cropH) * 0.06));
+        src.y = std::max(0, std::min(th - cropH, int((th - cropH) * focusY)));
         src.h = cropH;
     }
     SDL_SetTextureColorMod(t, 255, 255, 255);

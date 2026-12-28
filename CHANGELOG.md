@@ -1,5 +1,13 @@
 # O que mudou em cada versão — The Resistance (Switch)
 
+## v0.14.4 — Tela de revisão nova (Confira a Mesa)
+
+- Revisão antes de começar redesenhada: badges com ícone (agentes
+  azuis, espiões vermelhos), selo central com o total de jogadores,
+  cards verticais com degradê e a foto preenchendo o card com foco
+  no rosto (sem esticar), nome gigante em faixa dedicada e rodapé
+  em cápsula (A Começar, B Voltar). Funciona de 5 a 10 jogadores.
+
 ## v0.14.3 — Home inteligente
 
 - A ação principal manda na Home: com partida salva, CONTINUAR grande à

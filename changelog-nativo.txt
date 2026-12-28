@@ -1,1 +1,1 @@
-v0.14.3: Home inteligente - acao principal grande (Continuar com resumo ou Nova Partida), Regras quieta a direita, foco ja na acao principal, rodape minimo.
+v0.14.4: Tela de revisao nova (Confira a Mesa) - badges com icone, selo de jogadores, foto preenchendo o card com foco no rosto, nome gigante, rodape em capsula.
