@@ -313,13 +313,13 @@ void updateNetShutdown() {
     if (g_socketUp) { socketExit(); g_socketUp = false; }
     curl_global_cleanup();
 }
-static std::string ipStr(u32 v) {
+static __attribute__((unused)) std::string ipStr(u32 v) {
     const unsigned char* b = reinterpret_cast<const unsigned char*>(&v);
     char buf[16];
     snprintf(buf, sizeof(buf), "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
     return buf;
 }
-static void nifmDiag(Diag& diag) {
+static __attribute__((unused)) void nifmDiag(Diag& diag) {
     bool wifiOn = false;
     if (R_SUCCEEDED(nifmIsWirelessCommunicationEnabled(&wifiOn)))
         diag += std::string("rede: wifi ligado=") + (wifiOn ? "sim" : "NAO") + "\n";
@@ -466,6 +466,9 @@ static void __attribute__((unused)) dnsProbe(const char* host, Diag& diag) {
     }
     diag += buf;
 }
+static int netAbortCb(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return (g_netStop.load() || g_dlCancel.load()) ? 1 : 0;
+}
 static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/" APP_VERSION_STR);
@@ -483,10 +486,7 @@ static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 100L);
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 5L);
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION,
-        +[](void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int {
-            return (g_netStop.load() || g_dlCancel.load()) ? 1 : 0;
-        });
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, netAbortCb);
 }
 
 
