@@ -207,3 +207,5 @@ Aqui fica o histórico do jogo, da versão mais nova para a mais antiga, em ling
 
 ### 🗂️ Organização
 - Galeria com as **23 telas reais do jogo** (`preview_real/`) e guia visual completo, para conferir qualquer mudança de visual comparando com o jogo de verdade.
+
+<!-- nova tentativa do CI v0.14.7 -->
