@@ -158,7 +158,7 @@ struct HomeInput {
 
 // O que o main.cpp deve executar depois da decisão da Home.
 enum class HomeCommand {
-    None,          // só navegação (ou nada)
+    NoCommand,          // só navegação (ou nada)
     ForceUpdate,   // ZL+ZR: checar atualização e ir para a tela de rede
     OpenTutorial,  // (X)
     OpenSetup,     // (+) ou card NOVA PARTIDA
@@ -179,7 +179,7 @@ struct HomeDecision {
 // (next depois prev), depois ZL+ZR > X > + > − > B > A.
 static inline HomeDecision homeHandleInput(int focus, const std::vector<HomeCardSpec>& items,
                                            const HomeInput& in) {
-    HomeDecision d{focus, 0, HomeCommand::None};
+    HomeDecision d{focus, 0, HomeCommand::NoCommand};
     const int count = int(items.size());
     if (count <= 0) return d;
     if (d.focus >= count) d.focus = count - 1;

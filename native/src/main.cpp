@@ -2044,7 +2044,7 @@ int main(int argc, char* argv[]) {
             g_titleFocus = hd.focus;
             for (int i = 0; i < hd.navClicks; i++) clickFeedback();
             switch (hd.command) {
-                case HomeCommand::None: break;
+                case HomeCommand::NoCommand: break;
                 case HomeCommand::ForceUpdate:
                     clickFeedback(Sfx::Confirm);
                     g_updateAnswered = false;
