@@ -1,8 +1,8 @@
 {
-  "version": "0.14.3",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.3/the-resistance-nativo.nro",
+  "version": "0.14.4",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.4/the-resistance-nativo.nro",
   "sizeBytes": 15715630,
-  "sha256": "30f0b8162894f9ecc56e31a20fb8e26b3a7115a0002e985c7dc99daee18a34dc",
-  "changelog": "v0.14.3: Home inteligente - acao principal grande (Continuar com resumo ou Nova Partida), Regras quieta a direita, foco ja na acao principal, rodape minimo. ",
+  "sha256": "343a1a1b6687c4723372d87fe171d2b2f7b1ed57a4b3f35ed30c97e632ee393d",
+  "changelog": "v0.14.4: Tela de revisao nova (Confira a Mesa) - badges com icone, selo de jogadores, foto preenchendo o card com foco no rosto, nome gigante, rodape em capsula. ",
   "buildDate": "2026-12-28"
 }
