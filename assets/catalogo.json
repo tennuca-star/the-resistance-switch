@@ -1,0 +1,717 @@
+{
+ "versao_jogo": "0.14.5",
+ "total": 79,
+ "assets": [
+  {
+   "caminho": "native/romfs/backgrounds/bg_red_alert.png",
+   "arquivo": "bg_red_alert.png",
+   "categoria": "Fundos",
+   "bytes": 1026548,
+   "largura": 1280,
+   "altura": 720,
+   "uso": "Fundo das telas (sala de guerra / alerta)"
+  },
+  {
+   "caminho": "native/romfs/backgrounds/bg_redalert_v16.png",
+   "arquivo": "bg_redalert_v16.png",
+   "categoria": "Fundos",
+   "bytes": 69686,
+   "largura": 1280,
+   "altura": 720,
+   "uso": "Fundo das telas (sala de guerra / alerta)"
+  },
+  {
+   "caminho": "native/romfs/backgrounds/bg_tactical.png",
+   "arquivo": "bg_tactical.png",
+   "categoria": "Fundos",
+   "bytes": 675260,
+   "largura": 1280,
+   "altura": 720,
+   "uso": "Fundo das telas (sala de guerra / alerta)"
+  },
+  {
+   "caminho": "native/romfs/backgrounds/bg_warroom.png",
+   "arquivo": "bg_warroom.png",
+   "categoria": "Fundos",
+   "bytes": 1030706,
+   "largura": 1280,
+   "altura": 720,
+   "uso": "Fundo das telas (sala de guerra / alerta)"
+  },
+  {
+   "caminho": "native/romfs/backgrounds/bg_warroom_v16.png",
+   "arquivo": "bg_warroom_v16.png",
+   "categoria": "Fundos",
+   "bytes": 71401,
+   "largura": 1280,
+   "altura": 720,
+   "uso": "Fundo das telas (sala de guerra / alerta)"
+  },
+  {
+   "caminho": "native/romfs/fonts/Barlow-Bold.ttf",
+   "arquivo": "Barlow-Bold.ttf",
+   "categoria": "Fontes",
+   "bytes": 108220,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/Barlow-ExtraBold.ttf",
+   "arquivo": "Barlow-ExtraBold.ttf",
+   "categoria": "Fontes",
+   "bytes": 110228,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/Barlow-Medium.ttf",
+   "arquivo": "Barlow-Medium.ttf",
+   "categoria": "Fontes",
+   "bytes": 103536,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/Barlow-SemiBold.ttf",
+   "arquivo": "Barlow-SemiBold.ttf",
+   "categoria": "Fontes",
+   "bytes": 108348,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/SairaCondensed-Bold.ttf",
+   "arquivo": "SairaCondensed-Bold.ttf",
+   "categoria": "Fontes",
+   "bytes": 96428,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/SairaCondensed-ExtraBold.ttf",
+   "arquivo": "SairaCondensed-ExtraBold.ttf",
+   "categoria": "Fontes",
+   "bytes": 96580,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/SairaCondensed-SemiBold.ttf",
+   "arquivo": "SairaCondensed-SemiBold.ttf",
+   "categoria": "Fontes",
+   "bytes": 96028,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/body-bold.ttf",
+   "arquivo": "body-bold.ttf",
+   "categoria": "Fontes",
+   "bytes": 108220,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/body.ttf",
+   "arquivo": "body.ttf",
+   "categoria": "Fontes",
+   "bytes": 103536,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/fonts/display.ttf",
+   "arquivo": "display.ttf",
+   "categoria": "Fontes",
+   "bytes": 96580,
+   "largura": null,
+   "altura": null,
+   "uso": "Fonte do jogo (títulos ou interface)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_0.png",
+   "arquivo": "agent_0.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 67098,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_1.png",
+   "arquivo": "agent_1.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 68154,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_2.png",
+   "arquivo": "agent_2.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 68376,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_3.png",
+   "arquivo": "agent_3.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 67850,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_4.png",
+   "arquivo": "agent_4.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 68789,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_5.png",
+   "arquivo": "agent_5.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 65185,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_6.png",
+   "arquivo": "agent_6.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 64449,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_7.png",
+   "arquivo": "agent_7.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 66418,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_8.png",
+   "arquivo": "agent_8.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 64373,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/agent_9.png",
+   "arquivo": "agent_9.png",
+   "categoria": "Avatares dos jogadores",
+   "bytes": 64092,
+   "largura": 192,
+   "altura": 192,
+   "uso": "Avatar do jogador (setup e telas de papel)"
+  },
+  {
+   "caminho": "native/romfs/sprites/assassin_crosshair.png",
+   "arquivo": "assassin_crosshair.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 96966,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/blind_spy.png",
+   "arquivo": "blind_spy.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 83400,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/bodyguard_shield.png",
+   "arquivo": "bodyguard_shield.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 76685,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/card_sabotage.png",
+   "arquivo": "card_sabotage.png",
+   "categoria": "Cartas de missão",
+   "bytes": 105457,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/card_success.png",
+   "arquivo": "card_success.png",
+   "categoria": "Cartas de missão",
+   "bytes": 102012,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/commander_star.png",
+   "arquivo": "commander_star.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 92651,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/deep_cover.png",
+   "arquivo": "deep_cover.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 89697,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/false_commander.png",
+   "arquivo": "false_commander.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 101159,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/home_continue.png",
+   "arquivo": "home_continue.png",
+   "categoria": "Ícones da Home",
+   "bytes": 162079,
+   "largura": 340,
+   "altura": 260,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/home_play.png",
+   "arquivo": "home_play.png",
+   "categoria": "Ícones da Home",
+   "bytes": 155071,
+   "largura": 340,
+   "altura": 260,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/home_rules.png",
+   "arquivo": "home_rules.png",
+   "categoria": "Ícones da Home",
+   "bytes": 159491,
+   "largura": 340,
+   "altura": 260,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/home_updates.png",
+   "arquivo": "home_updates.png",
+   "categoria": "Ícones da Home",
+   "bytes": 161852,
+   "largura": 340,
+   "altura": 260,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/leader_crown.png",
+   "arquivo": "leader_crown.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 87160,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_0.png",
+   "arquivo": "portrait_0.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 113402,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_1.png",
+   "arquivo": "portrait_1.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 126336,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_2.png",
+   "arquivo": "portrait_2.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 120088,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_3.png",
+   "arquivo": "portrait_3.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 125244,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_4.png",
+   "arquivo": "portrait_4.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 116148,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_5.png",
+   "arquivo": "portrait_5.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 137542,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_6.png",
+   "arquivo": "portrait_6.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 116883,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_7.png",
+   "arquivo": "portrait_7.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 132885,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_8.png",
+   "arquivo": "portrait_8.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 128387,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/portrait_9.png",
+   "arquivo": "portrait_9.png",
+   "categoria": "Retratos dos jogadores",
+   "bytes": 113139,
+   "largura": 256,
+   "altura": 320,
+   "uso": "Foto do jogador nos cards (revisão, votação, convocação)"
+  },
+  {
+   "caminho": "native/romfs/sprites/resistance_shield.png",
+   "arquivo": "resistance_shield.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 111678,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/skull_alert.png",
+   "arquivo": "skull_alert.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 116093,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/spy_mask.png",
+   "arquivo": "spy_mask.png",
+   "categoria": "Ícones de papel e símbolos",
+   "bytes": 89278,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_agent.png",
+   "arquivo": "v16_agent.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 3758,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_audio.png",
+   "arquivo": "v16_audio.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 4600,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_book.png",
+   "arquivo": "v16_book.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 3566,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_bot.png",
+   "arquivo": "v16_bot.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 3077,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_check.png",
+   "arquivo": "v16_check.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 3466,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_clock.png",
+   "arquivo": "v16_clock.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 6303,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_crosshair.png",
+   "arquivo": "v16_crosshair.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 5723,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_crown.png",
+   "arquivo": "v16_crown.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 4552,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_dossier.png",
+   "arquivo": "v16_dossier.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 2367,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_dpad.png",
+   "arquivo": "v16_dpad.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 8689,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_exit.png",
+   "arquivo": "v16_exit.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 2999,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_eye.png",
+   "arquivo": "v16_eye.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 6787,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_eye_off.png",
+   "arquivo": "v16_eye_off.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 6473,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_gamepad.png",
+   "arquivo": "v16_gamepad.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 5398,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_gamepads.png",
+   "arquivo": "v16_gamepads.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 5636,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_history.png",
+   "arquivo": "v16_history.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 6512,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_lock.png",
+   "arquivo": "v16_lock.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 3794,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_mask.png",
+   "arquivo": "v16_mask.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 5736,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_mediator.png",
+   "arquivo": "v16_mediator.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 5489,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_pass.png",
+   "arquivo": "v16_pass.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 2753,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_play.png",
+   "arquivo": "v16_play.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 1787,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_shield.png",
+   "arquivo": "v16_shield.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 4962,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_swords.png",
+   "arquivo": "v16_swords.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 3051,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_trophy.png",
+   "arquivo": "v16_trophy.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 4707,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_users.png",
+   "arquivo": "v16_users.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 6318,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_vibration.png",
+   "arquivo": "v16_vibration.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 2499,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Reserva (ainda não desenhado nas telas)"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_warning.png",
+   "arquivo": "v16_warning.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 3703,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  },
+  {
+   "caminho": "native/romfs/sprites/v16_x.png",
+   "arquivo": "v16_x.png",
+   "categoria": "Ícones de interface (v16)",
+   "bytes": 2953,
+   "largura": 256,
+   "altura": 256,
+   "uso": "Ícone desenhado nas telas"
+  }
+ ]
+}

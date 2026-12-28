@@ -1,5 +1,17 @@
 # O que mudou em cada versão — The Resistance (Switch)
 
+## v0.14.5 — Assets organizados e baixáveis pelo GitHub
+
+- Novo guia [`docs/ASSETS.md`](docs/ASSETS.md): onde cada asset mora
+  (`native/romfs/`), catálogo completo dos 79 arquivos visuais (retratos,
+  avatares, ícones, fundos e fontes) com tamanho, dimensões e onde é usado.
+- Como baixar tudo pelo GitHub (Code → Download ZIP), como substituir um
+  asset mantendo nome/tamanho/PNG transparente sem texto, e como pedir
+  asset novo para outra IA gerar e o Muse introduzir.
+- Pasta `assets/` com README curto e `catalogo.json` legível por máquina,
+  sem duplicar nenhuma imagem. Estrutura do repositório explicada em
+  linguagem simples. Sem mudança visual no jogo.
+
 ## v0.14.4 — Tela de revisão nova (Confira a Mesa)
 
 - Revisão antes de começar redesenhada: badges com ícone (agentes

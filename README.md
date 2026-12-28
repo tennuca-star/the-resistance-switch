@@ -200,6 +200,7 @@ O jogo é um homebrew nativo em **C++ (`libnx` + `SDL2`)**, feito para rodar lis
 | Entender onde fica cada tela e cada arquivo | [`MAPA_DOS_ARQUIVOS.md`](MAPA_DOS_ARQUIVOS.md) |
 | Ver todas as 23 telas reais do jogo | [`GUIA_VISUAL_PARA_IA.md`](GUIA_VISUAL_PARA_IA.md) · [`preview_real/`](preview_real/) |
 | Entender a arquitetura do código | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) |
+| Baixar e trocar os assets (fotos, ícones, fundos) | [`docs/ASSETS.md`](docs/ASSETS.md) · [`assets/catalogo.json`](assets/catalogo.json) |
 | Entender como funciona a atualização | [`docs/ATUALIZADOR.md`](docs/ATUALIZADOR.md) |
 | Saber o que mudou em cada versão | [`CHANGELOG.md`](CHANGELOG.md) |
 | Ler as regras com calma | [`docs/COMO-JOGAR.md`](docs/COMO-JOGAR.md) |
