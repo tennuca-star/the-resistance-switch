@@ -1,5 +1,19 @@
 # O que mudou em cada versão — The Resistance (Switch)
 
+## v0.14.1 — atualização e saída sem travar
+
+- **Causa provada:** desde a v0.11.0, a função que entrega o resultado da
+  verificação chamava a si mesma segurando o cadeado da thread de rede.
+  O resultado nunca chegava à tela ("uma hora aparece, outra não") e sair
+  do jogo pendurava esperando essa thread. Corrigido.
+- Rede sem nifm e sem reiniciar o socket entre tentativas: nada no jogo
+  chama o serviço de rede do sistema, então o diálogo 2160-8007
+  (servidor da Nintendo bloqueado no desbloqueio) não é disparado pelo jogo.
+- Saída com prazo: cancela a rede e espera no máximo ~3s; nunca pendura.
+- "Procurando atualização..." tem prazo de 30s e vira erro simples com
+  Tentar de novo; conexão morta aborta em 5s sem dados.
+
+
 Aqui fica o histórico do jogo, da versão mais nova para a mais antiga, em linguagem simples.
 
 > Como funciona: a cada versão nova, a seção dela aqui embaixo vira automaticamente o texto da página de download (Release) no GitHub. O texto curtinho que aparece dentro do jogo continua vindo do `changelog-nativo.txt`.

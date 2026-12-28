@@ -229,6 +229,7 @@ static int g_roomVoteCountBeep = -1;
 static bool g_roomVoteReady = false;
 static bool g_updateModal = false, g_updateAnswered = false;
 static bool g_checkingModal = false, g_upToDateModal = false, g_checkFailedModal = false;
+static double g_checkingSince = 0.0; // v0.14.1: modal de verificacao tem prazo
 static std::string g_remoteVersion, g_toast, g_argv0;
 static UpdateResult g_updateInfo;
 static bool g_downloading = false, g_updateDone = false;
@@ -1562,6 +1563,16 @@ int main(int argc, char* argv[]) {
                 logLine("conteudo: aplicado versao " + std::to_string(g_content.versao));
             }
         }
+        // v0.14.1: "Procurando atualizacao" nunca fica eterno: 30s sem
+        // resposta vira a tela simples de erro com Tentar de novo (a
+        // thread continua tentando em segundo plano e avisa se achar).
+        if (g_checkingModal) {
+            if (g_checkingSince == 0.0) g_checkingSince = t;
+            else if (t - g_checkingSince > 30.0) {
+                g_checkingModal = false; g_checkingSince = 0.0;
+                g_checkFailedModal = true;
+            }
+        } else g_checkingSince = 0.0;
         UpdateResult ur;
         if (updateCheckPoll(ur)) {
             g_diag.event(ur.manifestOk ? diag::EV_UPDATE_CHECK_OK : diag::EV_UPDATE_CHECK_FAIL);

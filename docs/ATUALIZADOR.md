@@ -45,3 +45,29 @@ A instalação é transacional: baixa para arquivo temporário, confere tamanho 
 ## Futuro: skills de design por tela
 
 Com cada tela em arquivo próprio (desfragmentação v0.9.7/v0.9.8), o plano do Thiago é aplicar as skills de design instaladas tela por tela — uma tela por atualização, aprovando vendo o resultado. O mapa de onde fica cada tela está em `MAPA_DOS_ARQUIVOS.md`.
+
+## v0.14.1 — rede e saída sem travar (causas provadas)
+
+Sintomas no aparelho (v0.12.0): ZL+ZR mostrava o diálogo do sistema
+2160-8007, a atualização "uma hora aparece, outra não" e sair do jogo
+pendurava. Causas encontradas no código:
+
+1. **Trava da thread de rede (provada):** desde a v0.11.0,
+   `publishResult()` chamava a si mesma segurando o mutex — recursão com
+   deadlock. O resultado da verificação nunca era entregue à tela e o
+   encerramento esperava essa thread para sempre no join.
+2. **Diálogo do sistema:** o jogo inicializava o serviço de rede do
+   sistema (nifm, mesmo "só leitura") e reiniciava o socket entre
+   tentativas, derrubando a conexão. Removidos: socket puro criado na
+   main, vivo até sair, sem nifm — igual Sphaira/OQB. O 2160-8007 é a
+   checagem dos servidores da Nintendo (bloqueados de propósito no
+   desbloqueio); o jogo baixa do GitHub e não precisa dela.
+3. **Sem prazo em nada:** saída agora cancela a rede e espera no máximo
+   ~3s; o modal "Procurando atualização..." vira erro simples com
+   Tentar de novo após 30s; conexão sem dados aborta em 5s
+   (LOW_SPEED) e todo download respeita o cancelamento.
+
+Se mesmo assim não atualizar: confira em Configurações → Internet →
+sua rede → Alterar configurações, os valores de DNS primário/secundário
+e conte para o Muse. **Não remova o bloqueio dos servidores da
+Nintendo** (proteção do aparelho); o jogo não precisa dele liberado.

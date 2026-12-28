@@ -112,7 +112,11 @@ static std::string getDlDetail() {
     std::lock_guard<std::mutex> lk(g_detailMutex); return g_dlDetail;
 }
 static void publishResult(const UpdateResult& r) {
-    std::lock_guard<std::mutex> lk(g_detailMutex); publishResult(r);
+    // v0.14.1: BUG GRAVE desde a v0.11.0 — aqui chamava publishResult(r)
+    // de novo (recursao) segurando o mutex: a thread de rede travava para
+    // sempre, o resultado nunca chegava a tela e sair do jogo pendurava
+    // no join da thread. O certo e guardar o resultado.
+    std::lock_guard<std::mutex> lk(g_detailMutex); g_result = r;
 }
 static void setInstalled(const std::string& target, const std::string& slotPath,
                          const std::string& version) {
@@ -294,12 +298,18 @@ void updateNetEarlyInit() {
 // dono via Sphaira "sem internet" apos sair. Para a thread periodica,
 // espera ela terminar e fecha os servicos na ordem inversa.
 void updateNetShutdown() {
+    // v0.14.1: saida NUNCA pendura. Cancela tudo e espera no maximo ~3s
+    // pelas threads; se alguma nao terminar (rede morta), sai mesmo
+    // assim sem socketExit (o processo esta encerrando) em vez de
+    // travar na tela e obrigar a fechar na mao.
     g_netStop = true;
     g_dlCancel = true;
-    joinCheckThread();
-    joinDownloadThread();
-    if (g_nifmReqOpen) { nifmRequestClose(&g_nifmReq); g_nifmReqOpen = false; }
-    if (g_nifmUp) { nifmExit(); g_nifmUp = false; }
+    g_forceCheck = true; // acorda a contagem de nova tentativa
+    for (int i = 0; i < 30 && (g_checkRunning.load() || g_dlRunning.load()); i++)
+        svcSleepThread(100000000ULL); // ate ~3s
+    if (!g_checkRunning.load()) joinCheckThread();
+    if (!g_dlRunning.load()) joinDownloadThread();
+    if (g_checkRunning.load() || g_dlRunning.load()) return; // sai sem fechar servicos
     if (g_socketUp) { socketExit(); g_socketUp = false; }
     curl_global_cleanup();
 }
@@ -330,6 +340,14 @@ static void nifmDiag(Diag& diag) {
     }
 }
 static bool nifmUp(Diag& diag, bool /*submitRequest*/) {
+    // v0.14.1: nifm REMOVIDO de vez. Nem leitura passiva: inicializar o
+    // servico de rede do sistema dentro do jogo pode disparar o dialogo
+    // de erro do sistema (2160-8007, servidor da Nintendo bloqueado no
+    // desbloqueio) e derrubar/reiniciar a conexao. Socket puro, igual
+    // Sphaira/OQB. DNS: 8.8.8.8/1.1.1.1 + DoH + resolvedor do sistema.
+    diag += "rede: sem nifm (socket puro, sem dialogo do sistema)\n";
+    return true;
+#if 0
     // v0.3.7: NUNCA chamar nifmCreateRequest/nifmRequestSubmit no Atmosphere!
     // Submeter um NifmRequest aciona a checagem oficial da Nintendo
     // (ctest.cdn.nintendo.net), bloqueada pelo DNS MITM/anti-ban do Switch
@@ -344,6 +362,7 @@ static bool nifmUp(Diag& diag, bool /*submitRequest*/) {
     }
     nifmDiag(diag);
     return true;
+#endif
 }
 static bool socketUp(Diag& diag, int variant) {
     if (g_socketUp) { diag += "rede: socket ja inicializado (main)\n"; return true; }
@@ -459,6 +478,15 @@ static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
     curl_easy_setopt(curl, CURLOPT_IPRESOLVE, (long)CURL_IPRESOLVE_V4);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    // v0.14.1: conexao morta nao segura a thread (nem a saida do jogo):
+    // aborta se ficar abaixo de 100 B/s por 5s e respeita cancelamento.
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 100L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 5L);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION,
+        +[](void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> int {
+            return (g_netStop.load() || g_dlCancel.load()) ? 1 : 0;
+        });
 }
 
 
@@ -627,18 +655,7 @@ static int tcpProbeTo(const std::string& ip, int port, int timeoutSec,
     return out;
 }
 static void gatewayProbe(Diag& diag) {
-    if (g_gateway.empty() || g_gateway == "0.0.0.0") {
-        // Leitura de IP/gateway via nifm (so leitura, sem pedido). Nas
-        // variantes sem nifm isto roda DEPOIS do TCP-probe externo, entao
-        // nao contamina a decisao da variante.
-        if (!g_nifmUp) {
-            Result rc = nifmInitialize(NifmServiceType_User);
-            diag += "rede: nifmInitialize (leitura gateway) rc=0x" +
-                    std::to_string((unsigned)rc) + "\n";
-            if (R_SUCCEEDED(rc)) g_nifmUp = true;
-        }
-        if (g_nifmUp) nifmDiag(diag);
-    }
+    // v0.14.1: sem nifm, gateway desconhecido e normal; sonda pulada.
     if (g_gateway.empty() || g_gateway == "0.0.0.0") {
         diag += "rede: sonda gateway pulada (gateway desconhecido)\n";
         return;
@@ -844,16 +861,13 @@ static bool waitRetryCountdown(int attempt, double deadline, bool semRede = true
     return !g_netStop.load() && nowSec() < deadline;
 }
 static void socketReinit(Diag& diag) {
-    // So a thread de verificacao usa socket neste momento (download
-    // aguarda g_checkThreadDone; main nao usa rede).
-    if (g_nifmReqOpen) { nifmRequestClose(&g_nifmReq); g_nifmReqOpen = false; }
-    if (g_nifmUp) { nifmExit(); g_nifmUp = false; }
-    if (g_socketUp) { socketExit(); g_socketUp = false; g_earlySocket = false; }
+    // v0.14.1: NAO reinicializa mais o socket entre tentativas.
+    // socketExit+socketInitialize derrubava a conexao do aparelho
+    // (Sphaira mostrava "sem internet" depois) e podia disparar o
+    // dialogo de erro do sistema. Socket nasce na main e vive ate sair;
+    // entre tentativas so limpa o cache de DNS resolvido.
     g_resolved.clear();
-    Result rc = socketInitializeDefault();
-    if (R_SUCCEEDED(rc)) { g_socketUp = true; g_earlySocket = true; }
-    diag += "rede: socket reinicializado entre tentativas rc=0x" +
-            std::to_string((unsigned)rc) + "\n";
+    diag += "rede: nova tentativa sem reiniciar socket (conexao preservada)\n";
 }
 static void checkWorker() {
     g_checkRunning = true; g_checkThreadDone = false;
