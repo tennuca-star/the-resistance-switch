@@ -1,8 +1,8 @@
 {
-  "version": "0.14.1",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.1/the-resistance-nativo.nro",
-  "sizeBytes": 15711534,
-  "sha256": "78565fefd492e9dbc21351154491910a32a7d9ee31ecc14945c70881438c2e07",
-  "changelog": "v0.14.1: correcao da atualizacao e da saida - a verificacao nao trava mais, sair do jogo nao pendura e o dialogo de erro de rede do sistema nao aparece mais. v0.14.0: agora textos, cores e tempos mudam sem recompilar o jogo - edicao pontual em 1 minuto pelo conteudo.json, baixado no ZL+ZR. Visual igual ao da v0.13.0. ",
+  "version": "0.14.2",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.2/the-resistance-nativo.nro",
+  "sizeBytes": 15715630,
+  "sha256": "c79d57c4e06918595d45cb8ad82798f6ba896f41a2884f8d86fae73a8c9d06ad",
+  "changelog": "v0.14.2: auditoria homebrew completa (Sphaira/App Store) - TLS verificado explicito, saida protegida, teste automatico contra a trava voltar. ",
   "buildDate": "2026-12-28"
 }
