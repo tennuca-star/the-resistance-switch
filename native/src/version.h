@@ -10,3 +10,4 @@
 // 1 pixel), degrade em passos de pixel do aparelho, primitivas 384px,
 // fundo procedural na resolucao de saida. Ver docs/RESOLUCAO.md.
 // v0.11.0
+// (nova tentativa do CI: container devkitPro falhou de forma transitoria)
