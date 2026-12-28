@@ -1,8 +1,8 @@
 {
-  "version": "0.14.6",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.6/the-resistance-nativo.nro",
+  "version": "0.14.7",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.7/the-resistance-nativo.nro",
   "sizeBytes": 15715630,
-  "sha256": "27e40d42b7508647cc770ddd3ee97274b187ccbbcf2fb222ad8bd0125eb7e552",
-  "changelog": "v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retratos cinza), docs consolidados em docs/historico, raiz limpa para IA. ",
+  "sha256": "b57797602fa11c21eeafa6eef8489bf402462526ed8c5f0feeb7f22e0dd2e3b7",
+  "changelog": "v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal, secundarios com icone grande, selo de versao em capsula. v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retratos cinza), docs consolidados em docs/historico, raiz limpa para IA. ",
   "buildDate": "2026-12-28"
 }
