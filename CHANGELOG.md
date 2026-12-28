@@ -1,3 +1,5 @@
+## v0.14.6 — Repositório organizado
+
 # O que mudou em cada versão — The Resistance (Switch)
 
 ## v0.14.5 — Assets organizados e baixáveis pelo GitHub

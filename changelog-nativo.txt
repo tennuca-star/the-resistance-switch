@@ -1,2 +1,1 @@
-v0.14.5: Assets organizados no GitHub - guia docs/ASSETS.md com catalogo dos 79 assets, como baixar (Code > Download ZIP), substituir e pedir asset novo para outra IA. Sem mudanca visual.
-v0.14.4: Tela de revisao nova (Confira a Mesa) - badges com icone, selo de jogadores, foto preenchendo o card com foco no rosto, nome gigante, rodape em capsula.
+v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retratos cinza), docs consolidados em docs/historico, raiz limpa para IA.

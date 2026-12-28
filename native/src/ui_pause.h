@@ -44,7 +44,7 @@ static void drawPeekOverlay(double t) {
             const auto& p = g_game.players[i];
             if (f) focusGlow(x, y, cw, ch, 12);
             roundedRect(x, y, cw, ch, 12, f ? C_CARD_FOCUS : C_CARD, f ? C_FOCUS : playerAccentColor(p), f ? 3 : 1);
-            drawSprite(playerAvatarKey(p), x + 12, y + 11, 44);
+            drawSpriteCoverRounded(playerPortraitKey(p), x + 12, y + 6, 44, 54, 8);
             drawText(g_fontDisplay, p.name, 22, f ? C_FOCUS : C_TEXT, x + 70, y + 34);
         }
         drawFooter({{"D-Pad", "Escolher nome"}, {"A", "Confirmar"}, {"B", "Cancelar"}}, 1, t);

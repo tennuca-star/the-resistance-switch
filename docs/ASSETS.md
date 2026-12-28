@@ -2,7 +2,7 @@
 
 Todos os assets do The Resistance (fotos, ícones, fundos e fontes) já estão
 neste repositório, na pasta [`native/romfs/`](../native/romfs/). São
-**79 arquivos visuais**. Não existe cópia duplicada em outra pasta: a pasta
+**53 arquivos visuais**. Não existe cópia duplicada em outra pasta: a pasta
 [`assets/`](../assets/) só tem este guia resumido e o catálogo em JSON.
 
 ## Como baixar tudo pelo GitHub
@@ -73,23 +73,12 @@ gerados do jeito que você imagina, e menos desenho feito em código.
 
 | Arquivo | Tamanho | Dimensões | Onde é usado |
 |---|---|---|---|
-| `native/romfs/sprites/agent_0.png` | 66 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_1.png` | 67 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_2.png` | 67 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_3.png` | 66 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_4.png` | 67 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_5.png` | 64 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_6.png` | 63 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_7.png` | 65 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_8.png` | 63 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
-| `native/romfs/sprites/agent_9.png` | 63 KB | 192×192 | Avatar do jogador (setup e telas de papel) |
 
 ### Ícones de interface (v16) (28)
 
 | Arquivo | Tamanho | Dimensões | Onde é usado |
 |---|---|---|---|
 | `native/romfs/sprites/v16_agent.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_audio.png` | 4 KB | 256×256 | Reserva (ainda não desenhado nas telas) |
 | `native/romfs/sprites/v16_book.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_bot.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_check.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
@@ -97,7 +86,6 @@ gerados do jeito que você imagina, e menos desenho feito em código.
 | `native/romfs/sprites/v16_crosshair.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_crown.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_dossier.png` | 2 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_dpad.png` | 8 KB | 256×256 | Reserva (ainda não desenhado nas telas) |
 | `native/romfs/sprites/v16_exit.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_eye.png` | 7 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_eye_off.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
@@ -106,14 +94,11 @@ gerados do jeito que você imagina, e menos desenho feito em código.
 | `native/romfs/sprites/v16_history.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_lock.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_mask.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_mediator.png` | 5 KB | 256×256 | Reserva (ainda não desenhado nas telas) |
-| `native/romfs/sprites/v16_pass.png` | 3 KB | 256×256 | Reserva (ainda não desenhado nas telas) |
 | `native/romfs/sprites/v16_play.png` | 2 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_shield.png` | 5 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_swords.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_trophy.png` | 5 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_users.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_vibration.png` | 2 KB | 256×256 | Reserva (ainda não desenhado nas telas) |
 | `native/romfs/sprites/v16_warning.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
 | `native/romfs/sprites/v16_x.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
 
@@ -121,17 +106,12 @@ gerados do jeito que você imagina, e menos desenho feito em código.
 
 | Arquivo | Tamanho | Dimensões | Onde é usado |
 |---|---|---|---|
-| `native/romfs/sprites/home_continue.png` | 158 KB | 340×260 | Reserva (ainda não desenhado nas telas) |
-| `native/romfs/sprites/home_play.png` | 151 KB | 340×260 | Reserva (ainda não desenhado nas telas) |
-| `native/romfs/sprites/home_rules.png` | 156 KB | 340×260 | Reserva (ainda não desenhado nas telas) |
-| `native/romfs/sprites/home_updates.png` | 158 KB | 340×260 | Reserva (ainda não desenhado nas telas) |
 
 ### Cartas de missão (2)
 
 | Arquivo | Tamanho | Dimensões | Onde é usado |
 |---|---|---|---|
 | `native/romfs/sprites/card_sabotage.png` | 103 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/card_success.png` | 100 KB | 256×256 | Reserva (ainda não desenhado nas telas) |
 
 ### Ícones de papel e símbolos (10)
 
@@ -152,10 +132,7 @@ gerados do jeito que você imagina, e menos desenho feito em código.
 
 | Arquivo | Tamanho | Dimensões | Onde é usado |
 |---|---|---|---|
-| `native/romfs/backgrounds/bg_red_alert.png` | 1002 KB | 1280×720 | Fundo das telas (sala de guerra / alerta) |
 | `native/romfs/backgrounds/bg_redalert_v16.png` | 68 KB | 1280×720 | Fundo das telas (sala de guerra / alerta) |
-| `native/romfs/backgrounds/bg_tactical.png` | 659 KB | 1280×720 | Fundo das telas (sala de guerra / alerta) |
-| `native/romfs/backgrounds/bg_warroom.png` | 1007 KB | 1280×720 | Fundo das telas (sala de guerra / alerta) |
 | `native/romfs/backgrounds/bg_warroom_v16.png` | 70 KB | 1280×720 | Fundo das telas (sala de guerra / alerta) |
 
 ### Fontes (10)
@@ -169,8 +146,5 @@ gerados do jeito que você imagina, e menos desenho feito em código.
 | `native/romfs/fonts/SairaCondensed-Bold.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
 | `native/romfs/fonts/SairaCondensed-ExtraBold.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
 | `native/romfs/fonts/SairaCondensed-SemiBold.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/body-bold.ttf` | 106 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/body.ttf` | 101 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/display.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
 
 O arquivo `native/romfs/cacert.pem` não é visual: é o certificado que o jogo usa para baixar atualizações com segurança. Não mexa nele.

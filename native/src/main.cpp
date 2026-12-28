@@ -273,11 +273,6 @@ static Color playerAccentColor(const game::Player& p) {
     if (fi >= 0 && fi < 18) return C_AVATAR[g_customColor[fi] % 10];
     return C_AVATAR[p.id % 10];
 }
-static std::string playerAvatarKey(const game::Player& p) {
-    int fi = p.familyId;
-    int idx = (fi >= 0 && fi < 18) ? (g_customAvatar[fi] % 10) : (p.id % 10);
-    return "agent_" + std::to_string(idx);
-}
 static std::string playerPortraitKey(const game::Player& p) {
     int fi = p.familyId;
     int idx = (fi >= 0 && fi < 18) ? (g_customAvatar[fi] % 10) : (p.id % 10);

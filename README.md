@@ -1,4 +1,4 @@
-<div align="center"> · v0.13.0
+<div align="center"> · v0.14.6
 
 # 🕵️ The Resistance
 
@@ -6,7 +6,7 @@
 
 **5 a 10 jogadores · na TV ou no portátil · em português · um controle já basta**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.13.0-blue?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.6-blue?style=for-the-badge)
 ![Plataforma](https://img.shields.io/badge/plataforma-Nintendo%20Switch-e60012?style=for-the-badge)
 ![Jogadores](https://img.shields.io/badge/jogadores-5%20a%2010-green?style=for-the-badge)
 ![Idioma](https://img.shields.io/badge/idioma-portugu%C3%AAs--BR-yellow?style=for-the-badge)
@@ -215,3 +215,16 @@ A cada nova versão, o GitHub testa as regras do jogo, compila o `.nro`, publica
 Feito pelo **Thiago**, para jogar com os primos e a família na sala — sem cartas de papel, sem ninguém precisar ser o narrador e sem o segredo vazar pelo barulho dos botões.
 
 Este é um projeto de fã, sem fins comerciais, feito para uso em casa, inspirado no jogo de tabuleiro de dedução social *The Resistance*.
+
+## Estrutura do repositório (para pessoas e IAs)
+
+Leia nesta ordem: `AGENTS.md` → `MAPA_DOS_ARQUIVOS.md` → `docs/DESIGN.md`.
+
+| Pasta | O que tem |
+|---|---|
+| `native/src/` | Código do jogo; cada tela em um arquivo `ui_*.h` |
+| `native/romfs/` | Assets que entram no jogo (retratos cinza, ícones, fundos, fontes) |
+| `conteudo/` | Textos/cores que mudam sem recompilar |
+| `docs/` | Guias atuais; `docs/historico/` guarda versões antigas (não é verdade atual) |
+| `assets/` | Catálogo dos assets (`catalogo.json`) |
+| `preview_real/` | Fotos reais das telas |
