@@ -77,3 +77,6 @@ compartilhados — a nitidez nas duas resoluções vem de graça. Só evite:
 imagem nova menor que o tamanho exibido × 1,5, e degradê feito de faixas
 grossas desenhadas à mão (use `roundedRectGrad` ou
 `drawVerticalAlphaGradient`).
+
+> Nota: o log do jogo registra `saida real=...` na abertura e a cada troca
+> dock/portátil — é a prova no aparelho de qual resolução está valendo.
