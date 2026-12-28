@@ -91,6 +91,49 @@ static void drawHistoryOverlay() {
     renderDossierV16(d, elapsedSec());
 }
 
+static RoleViewData makeRoleViewData(const game::Player& p, int seatIdx, int stage, double holdProgress) {
+    using namespace game;
+    RoleViewData rd;
+    rd.stage = stage;
+    rd.playerName = p.name;
+    rd.seatNum = seatIdx + 1;
+    rd.avatarIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (seatIdx % 10);
+    rd.doneCount = std::max(0, g_game.revealCursor);
+    rd.totalPlayers = std::max(5, int(g_game.players.size()));
+    rd.holdProgress = holdProgress;
+
+    auto meta = roleMeta(p.role);
+    bool isSpy = (p.faction == Faction::Spy);
+    rd.isRed = isSpy;
+    rd.roleTitle = meta.name;
+    rd.roleDesc = meta.summary;
+    if (p.role == Role::Assassin) rd.roleIcon = "v16_crosshair";
+    else if (p.role == Role::FalseCommander) rd.roleIcon = "v16_mask";
+    else if (p.role == Role::DeepCover || p.role == Role::BlindSpy) rd.roleIcon = "v16_eye_off";
+    else if (isSpy) rd.roleIcon = "v16_mask";
+    else rd.roleIcon = "v16_shield";
+
+    auto know = knowledgeFor(p, g_game.players);
+    rd.knownTitle = know.headline.empty() ? (isSpy ? "ESPIÕES CONHECIDOS" : "INFORMAÇÃO SECRETA") : know.headline;
+    if (know.known.empty()) {
+        rd.knownNote = isSpy
+            ? "Você é o Espião Cego: não conhece os outros Espiões, mas eles sabem quem você é."
+            : "Você não conhece ninguém ainda. Observe a mesa e descubra quem está mentindo!";
+    } else {
+        rd.knownNote = isSpy
+            ? "Seus aliados. Não se entreguem na mesa!"
+            : "Convença a mesa sem revelar que você sabe.";
+        for (const auto& k : know.known) {
+            if (k.id >= 0 && k.id < int(g_game.players.size())) {
+                const auto& kp = g_game.players[k.id];
+                int kav = (kp.familyId >= 0 && kp.familyId < 18) ? g_customAvatar[kp.familyId] : (k.id % 10);
+                rd.known.push_back({kp.name, k.id + 1, kav, k.label});
+            }
+        }
+    }
+    return rd;
+}
+
 static void drawRoleCardSecret(const game::Player& p, double /*shownAge*/, bool /*isPeek*/, double t) {
     int seatIdx = 0;
     for (int i = 0; i < int(g_game.players.size()); i++) {

@@ -120,6 +120,8 @@ static void botConfirmStep() {
     }
 }
 
+static int gridCols() { int n = int(g_game.players.size()); return std::max(1, (n + 1) / 2); }
+
 static void gridMove(u64 down) {
     int n = int(g_game.players.size()), cols = gridCols();
     if (down & (HidNpadButton_Right | HidNpadButton_StickLRight)) g_gridFocus = std::min(n - 1, g_gridFocus + 1);
