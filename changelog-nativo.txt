@@ -1,1 +1,1 @@
-v0.11.0: botoes pela posicao estilo Nintendo, votacao com cards verticais e nome gigante, brasoes suaves, placar mais claro, tres modos de controle com Joy-Con deitado por posicao, sair a qualquer hora e correcoes de seguranca do save e da atualizacao.
+v0.12.0: Full HD de verdade na TV (1920x1080 na dock, 720p no portatil, sem esticar imagem), texto e degrade mais nitidos e troca de dock no meio da partida sem perder nada.
