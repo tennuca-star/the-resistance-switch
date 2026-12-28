@@ -1,6 +1,8 @@
-// ui_home.h — Tela 1: HOME (Conversão 1:1 do preview v1.6 para C++ / SDL2)
+// ui_home.h — Tela 1: HOME completa (cards + desenho + lógica de entrada).
+// Editar só a Home = editar este arquivo. Ver MAPA_DOS_ARQUIVOS.md na raiz.
 #pragma once
 #include "ui_gfx.h"
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -117,4 +119,92 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
     }
 
     drawFooter({{"D-Pad", "Escolher"}, {"A", "Abrir"}, {"ZL+ZR", "Atualizar o jogo"}}, 1, t);
+}
+
+// ============================================================================
+// LÓGICA DA HOME (piloto da modularização — v0.9.7)
+// Tudo que é só da tela Home mora neste arquivo: cards, desenho, descrição do
+// save, foco/navegação e decisão de comandos (incl. ZL+ZR = atualizar).
+// O main.cpp só traduz os botões físicos para HomeInput e executa o comando
+// retornado (trocar de tela, som, carregar save). Comportamento idêntico ao
+// que vivia no main.cpp — nenhuma mudança visual ou de regra nesta etapa.
+// Para editar SÓ a Home numa atualização futura, mexa neste arquivo.
+// ============================================================================
+
+// Descrição do card CONTINUAR a partir do estado da partida salva.
+static inline std::string homeSaveDesc(bool hasGame, int missionIndex,
+                                       int resistanceScore, int spyScore) {
+    if (!hasGame) return "Retomar partida salva";
+    return "Rodada " + std::to_string(missionIndex + 1) + " · Resistência " +
+           std::to_string(resistanceScore) + " × " + std::to_string(spyScore);
+}
+
+// Cards atuais da Home (2 sem save / 3 com save).
+static inline std::vector<HomeCardSpec> homeItems(bool hasSave, const std::string& saveDesc) {
+    return buildHomeCards(hasSave, saveDesc);
+}
+
+// Botões já traduzidos pelo main.cpp (sem depender de libnx aqui).
+struct HomeInput {
+    bool navNext = false; // Baixo/Direita (D-Pad ou analógico)
+    bool navPrev = false; // Cima/Esquerda
+    bool zlZr    = false; // ZL+ZR juntos = atualizar o jogo
+    bool x       = false; // tutorial
+    bool plus    = false; // nova partida (Setup)
+    bool minus   = false; // tela de rede/atualização
+    bool b       = false; // sair do jogo
+    bool a       = false; // abrir card em foco
+};
+
+// O que o main.cpp deve executar depois da decisão da Home.
+enum class HomeCommand {
+    None,          // só navegação (ou nada)
+    ForceUpdate,   // ZL+ZR: checar atualização e ir para a tela de rede
+    OpenTutorial,  // (X)
+    OpenSetup,     // (+) ou card NOVA PARTIDA
+    OpenNet,       // (−)
+    Quit,          // (B)
+    OpenRules,     // card REGRAS
+    ContinueSave,  // card CONTINUAR
+};
+
+struct HomeDecision {
+    int focus;           // foco resultante (já limitado aos cards existentes)
+    int navClicks;       // cliques de navegação a tocar (0, 1 ou 2 — igual ao original)
+    HomeCommand command; // comando a executar (None = nenhum)
+};
+
+// Decisão completa de um frame de entrada na Home.
+// Mesma ordem de prioridade que vivia no main.cpp: navegação primeiro
+// (next depois prev), depois ZL+ZR > X > + > − > B > A.
+static inline HomeDecision homeHandleInput(int focus, const std::vector<HomeCardSpec>& items,
+                                           const HomeInput& in) {
+    HomeDecision d{focus, 0, HomeCommand::None};
+    const int count = int(items.size());
+    if (count <= 0) return d;
+    if (d.focus >= count) d.focus = count - 1;
+    if (d.focus < 0) d.focus = 0;
+
+    if (in.navNext) {
+        d.focus = std::min(count - 1, d.focus + 1);
+        d.navClicks++;
+    }
+    if (in.navPrev) {
+        d.focus = std::max(0, d.focus - 1);
+        d.navClicks++;
+    }
+
+    if (in.zlZr)       d.command = HomeCommand::ForceUpdate;
+    else if (in.x)     d.command = HomeCommand::OpenTutorial;
+    else if (in.plus)  d.command = HomeCommand::OpenSetup;
+    else if (in.minus) d.command = HomeCommand::OpenNet;
+    else if (in.b)     d.command = HomeCommand::Quit;
+    else if (in.a) {
+        // Atualizar é só ZL+ZR no rodapé (sem card, sem action 2).
+        const int act = items[std::min(d.focus, count - 1)].action;
+        if (act == 0)      d.command = HomeCommand::OpenSetup;
+        else if (act == 1) d.command = HomeCommand::OpenRules;
+        else if (act == 5) d.command = HomeCommand::ContinueSave;
+    }
+    return d;
 }

@@ -4,7 +4,7 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ---
 
-## Principais Recursos (`v0.9.6` — Repositório Único Público + Redesign Visual TV 3m)
+## Principais Recursos (`v0.9.7` — Repositório Único Público + Redesign Visual TV 3m)
 
 > **Downloads diretos:** [Baixar a última Release (`the-resistance-nativo.nro`)](https://github.com/tennuca-star/the-resistance-switch/releases/latest) · **Visual atual para IAs/design:** [`GUIA_VISUAL_PARA_IA.md`](GUIA_VISUAL_PARA_IA.md) e [`docs/PREVIEW_VISUAL_ATUAL.html`](docs/PREVIEW_VISUAL_ATUAL.html)
 
@@ -22,6 +22,7 @@ Versão nativa em **C++ (`libnx` + `SDL2`)** de **The Resistance** feita especia
 
 ## Documentação do Projeto
 
+- **[`MAPA_DOS_ARQUIVOS.md`](MAPA_DOS_ARQUIVOS.md)** — Onde fica cada tela e cada arquivo, para editar uma tela por vez (Home completa em `ui_home.h`) e o plano de desfragmentação.
 - **[`GUIA_VISUAL_PARA_IA.md`](GUIA_VISUAL_PARA_IA.md)** — Galeria visual das 23 telas reais em `preview_real/`, mapa dos arquivos C++ e Regras de Ouro para análise por qualquer IA.
 - **[`docs/PREVIEW_VISUAL_ATUAL.html`](docs/PREVIEW_VISUAL_ATUAL.html)** — Painel HTML interativo com as 23 telas reais renderizadas pelo motor C++ embutidas em um único arquivo.
 - **[`docs/PACOTE-IA-DESIGN-COMPLETO.md`](docs/PACOTE-IA-DESIGN-COMPLETO.md)** — **Pacote único pronto** (com Contrato de Sincronização HTML ↔ C++ SDL2, todas as possibilidades de 5 a 10 jogadores, 11 telas e prompt pronto) para enviar junto com o preview HTML para outra IA redesenhar.

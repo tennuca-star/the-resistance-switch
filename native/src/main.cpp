@@ -466,14 +466,14 @@ static void drawScoreBar(double t = 0.0) {
              dStartX + dotsW + 22, 90, 0);
 }
 
-// ---------- HOME v1.6 (conversão 1:1 via ui_home.h) ----------
+// ---------- HOME (tudo em ui_home.h — piloto da modularização v0.9.7) ----------
+// Aqui só ficam os atalhos que leem o estado global e chamam ui_home.h.
 static std::string homeSaveDesc() {
-    if (!g_hasGame) return "Retomar partida salva";
-    return "Rodada " + std::to_string(g_game.missionIndex + 1) + " · Resistência " +
-           std::to_string(g_game.resistanceScore) + " × " + std::to_string(g_game.spyScore);
+    return ::homeSaveDesc(g_hasGame, g_game.missionIndex,
+                          g_game.resistanceScore, g_game.spyScore);
 }
 static std::vector<HomeCardSpec> homeItems() {
-    return buildHomeCards(g_hasSave, homeSaveDesc());
+    return ::homeItems(g_hasSave, homeSaveDesc());
 }
 
 static void drawIntro(double t) {
@@ -2030,35 +2030,47 @@ int main(int argc, char* argv[]) {
             }
             if (down & HidNpadButton_B) { clickFeedback(Sfx::Back); setScreen(SCR_RULES); }
         } else if (g_screen == SCR_TITLE) {
-            auto items = homeItems();
-            if (g_titleFocus >= int(items.size())) g_titleFocus = int(items.size()) - 1;
-            if (down & (HidNpadButton_Down | HidNpadButton_Right | HidNpadButton_StickLDown | HidNpadButton_StickLRight)) {
-                g_titleFocus = std::min(int(items.size()) - 1, g_titleFocus + 1);
-                clickFeedback();
-            }
-            if (down & (HidNpadButton_Up | HidNpadButton_Left | HidNpadButton_StickLUp | HidNpadButton_StickLLeft)) {
-                g_titleFocus = std::max(0, g_titleFocus - 1);
-                clickFeedback();
-            }
-            if ((held & HidNpadButton_ZL) && (held & HidNpadButton_ZR) && (down & (HidNpadButton_ZL | HidNpadButton_ZR))) {
-                clickFeedback(Sfx::Confirm);
-                g_updateAnswered = false;
-                updateCheckForce();
-                setScreen(SCR_NET);
-            } else if (down & HidNpadButton_X) { clickFeedback(Sfx::Confirm); g_tutorialOpen = true; g_tutorialStep = 0; }
-            else if (down & HidNpadButton_Plus) { clickFeedback(Sfx::Confirm); setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0; }
-            else if (down & HidNpadButton_Minus) { clickFeedback(Sfx::Confirm); setScreen(SCR_NET); }
-            else if (down & HidNpadButton_B) running = false;
-            else if (down & HidNpadButton_A) {
-                clickFeedback(Sfx::Confirm);
-                int act = items[std::min(g_titleFocus, int(items.size()) - 1)].action;
-                if (act == 0) { setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0; }
-                else if (act == 1) { setScreen(SCR_RULES); g_rulesTab = 0; }
-                // Atualizar é só ZL+ZR no rodapé (sem card, sem action 2).
-                else if (act == 5) {
+            // Home modularizada: ui_home.h decide, main.cpp só executa.
+            HomeInput hin;
+            hin.navNext = down & (HidNpadButton_Down | HidNpadButton_Right | HidNpadButton_StickLDown | HidNpadButton_StickLRight);
+            hin.navPrev = down & (HidNpadButton_Up | HidNpadButton_Left | HidNpadButton_StickLUp | HidNpadButton_StickLLeft);
+            hin.zlZr = (held & HidNpadButton_ZL) && (held & HidNpadButton_ZR) && (down & (HidNpadButton_ZL | HidNpadButton_ZR));
+            hin.x = down & HidNpadButton_X;
+            hin.plus = down & HidNpadButton_Plus;
+            hin.minus = down & HidNpadButton_Minus;
+            hin.b = down & HidNpadButton_B;
+            hin.a = down & HidNpadButton_A;
+            HomeDecision hd = homeHandleInput(g_titleFocus, homeItems(), hin);
+            g_titleFocus = hd.focus;
+            for (int i = 0; i < hd.navClicks; i++) clickFeedback();
+            switch (hd.command) {
+                case HomeCommand::None: break;
+                case HomeCommand::ForceUpdate:
+                    clickFeedback(Sfx::Confirm);
+                    g_updateAnswered = false;
+                    updateCheckForce();
+                    setScreen(SCR_NET);
+                    break;
+                case HomeCommand::OpenTutorial:
+                    clickFeedback(Sfx::Confirm); g_tutorialOpen = true; g_tutorialStep = 0;
+                    break;
+                case HomeCommand::OpenSetup:
+                    clickFeedback(Sfx::Confirm); setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
+                    break;
+                case HomeCommand::OpenNet:
+                    clickFeedback(Sfx::Confirm); setScreen(SCR_NET);
+                    break;
+                case HomeCommand::Quit:
+                    running = false;
+                    break;
+                case HomeCommand::OpenRules:
+                    clickFeedback(Sfx::Confirm); setScreen(SCR_RULES); g_rulesTab = 0;
+                    break;
+                case HomeCommand::ContinueSave:
+                    clickFeedback(Sfx::Confirm);
                     if (loadSave()) { setScreen(SCR_GAME); g_revealShown = false; g_nightActive = false; enterPhase(); }
                     else { toast("A partida salva não abriu. Comece uma nova."); clearSave(); }
-                }
+                    break;
             }
         } else if (g_screen == SCR_RULES) {
             if (down & HidNpadButton_R) { g_rulesTab = (g_rulesTab + 1) % 4; clickFeedback(); }
