@@ -93,7 +93,7 @@ static void drawMissionExecutionPhase(double t) {
     // v1.6: (Y) SUCESSO à esquerda, (A) SABOTAR à direita — 100% iguais para Resistência e Espiões, SEM cursor!
     bool liveMulti = g_secretSimultaneous;
     int activeSeat = secretFallbackSeat();
-    if (activeSeat < 0 && !liveMulti && g_missionCursorUi < int(g_missionQueueUi.size())) ? g_missionQueueUi[g_missionCursorUi] : -1;
+    if (activeSeat < 0 && !liveMulti && g_missionCursorUi < int(g_missionQueueUi.size())) activeSeat = g_missionQueueUi[g_missionCursorUi];
     int sealedCnt = 0;
     for (int c : g_game.missionCards) if (c >= 0) sealedCnt++;
 
