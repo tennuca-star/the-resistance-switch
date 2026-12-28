@@ -50,7 +50,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
     MissionTableRow row{};
     missionTable(d.playerCount, row);
 
-    drawSetupHeaderV16(d.tab, onHit);
+    if (d.tab != 2) drawSetupHeaderV16(d.tab, onHit); // aba Jogadores: cabeçalho do modelo do Thiago
 
     // ==================== ABA 0: 1 · COMO JOGAR ====================
     if (d.tab == 0) {
@@ -74,8 +74,8 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         }
 
         // Chips de alta visibilidade à direita: RESISTÊNCIA × ESPIÕES
-        std::string rTxt = std::to_string(row.resistance) + " RESISTÊNCIA";
-        std::string sTxt = std::to_string(row.spies) + " ESPIÕES";
+        std::string rTxt = std::to_string(row.resistance) + "  RESISTÊNCIA";
+        std::string sTxt = std::to_string(row.spies) + "  ESPIÕES";
         int sw = textWidth(g_fontUi800, sTxt, 18) + 28;
         int rw = textWidth(g_fontUi800, rTxt, 18) + 28;
         int sX = W - MARGIN_X - 20 - sw;
@@ -268,75 +268,102 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         return;
     }
 
-    // ==================== ABA 2: 3 · JOGADORES (FOCO TOTAL NO NOME + FOTO PROPORCIONAL 4:5) ====================
+    // ==================== ABA 2: 3 · JOGADORES (modelo Photoshop do Thiago, v0.14.9) ====================
     using namespace UiTheme;
-    drawText(g_fontDisp800, "ELENCO DA MESA", 30, C_TEXT, MARGIN_X, 102, 0);
-    std::string subCount = std::to_string(d.playerCount) + " agentes  ·  " +
-                           std::to_string(row.resistance) + " Resistência × " + std::to_string(row.spies) + " Espiões";
-    drawText(g_fontUi800, subCount, 18, C_CMD, W - MARGIN_X, 104, 2);
-
-    int n = d.playerCount;
-    int h = 246;
-    PlayerGridLayout grid = horizontalPlayerGrid(n, 132, h, 16);
-    int cols = grid.cols;
-    int w = grid.cardW;
-
-    for (int i = 0; i < n; i++) {
-        bool f = (d.focus == i);
-        UiRect cell = grid.cell(i, f ? -5 : 0);
-        int x = cell.x, y = cell.y;
-        Uint8 alpha = f ? 255 : 218;
-        std::string nm = d.names[i].empty() ? ("JOGADOR " + std::to_string(i + 1)) : d.names[i];
-
-        {
-            // Banner do jogador (agrupamento único): foto + NOME GIGANTE
-            PlayerBannerSpec banner;
-            banner.kind = (cols == 5) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
-            banner.name = nm;
-            banner.avatarIdx = d.avatars[i];
-            banner.seatNum = i + 1;
-            banner.goldTag = (i == 0);
-            banner.alpha = alpha;
-            banner.border = f ? C_FOCUS : C_BORDER;
-            banner.borderW = f ? 3 : 2;
-            banner.radius = RADIUS_PLAYER_CARD;
-            banner.focused = f;
-            banner.t = t;
-            banner.shadowAlpha = 125;
-            banner.pad = (cols == 5) ? 8 : 12;
-            banner.avatarW = (cols == 3) ? 168 : (cols == 4 ? 122 : 84);
-            banner.avatarH = h - 2 * banner.pad;
-            banner.infoGap = 14;
-            banner.infoRightPad = 12;
-            banner.namePx = (cols == 3) ? 54 : (cols == 4 ? 44 : 36);
-            banner.nameY = h / 2 - (d.isBot[i] ? 18 : 8);
-            banner.nameColor = hex(HEX_TEXT, alpha);
-            PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
-            int ix = info.infoX, iw = info.infoW;
-
-            setColor(f ? C_ACCENT : hex(HEX_BORDER, alpha));
-            SDL_Rect accent{ix, y + h / 2 + (d.isBot[i] ? 14 : 24), std::min(64, iw), 3};
-            SDL_RenderFillRect(g_ren, &accent);
-
-            if (d.isBot[i]) {
-                SealSpec bot = sealTone(SealTone::Accent, "ROBÔ", "v16_bot");
-                bot.h = 30; bot.fontPx = 15; bot.minPx = 15; bot.textDx = 30; bot.fitSlack = 30;
-                drawSealBox(ix, y + h / 2 + 28, std::min(iw, 104), bot);
-            }
-            if (f) {
-                // Setup mantém (−) trocar agente / (X) robô: são as ações da tela,
-                // sem pausa/dossiê aqui para confundir (documentado no relatório).
-                drawTextFit(g_fontUi700, cols == 5 ? "(A) Nome · (X) Robô" : "(A) Nome · (−) Foto · (X) Robô",
-                            16, C_ACCENT, ix, y + h - 22, iw, 0, 13);
-            }
+    const Color gold = hex(0xE8C476);
+    // Título gigante: CONFIGURANDO dourado + PARTIDA branco, centrado.
+    {
+        int w1 = textWidth(g_fontDisp800, "CONFIGURANDO ", 58);
+        int w2 = textWidth(g_fontDisp800, "PARTIDA", 58);
+        int tx = (W - w1 - w2) / 2;
+        drawText(g_fontDisp800, "CONFIGURANDO ", 58, gold, tx, 46, 0);
+        drawText(g_fontDisp800, "PARTIDA", 58, C_TEXT, tx + w1, 46, 0);
+    }
+    // "N AGENTES" nos dois cantos superiores.
+    {
+        std::string ag = std::to_string(d.playerCount) + " AGENTES";
+        drawText(g_fontDisp800, ag, 24, gold, MARGIN_X, 44, 0);
+        drawText(g_fontDisp800, ag, 24, gold, W - MARGIN_X, 44, 2);
+    }
+    setColor(C_BORDER);
+    SDL_Rect hline{0, 82, W, 1}; SDL_RenderFillRect(g_ren, &hline);
+    // Abas discretas (navegação L/R preservada), centradas sob o título.
+    {
+        const char* labels[3] = {"1 · COMO JOGAR", "2 · REGRAS", "3 · JOGADORES"};
+        int widths[3] = {150, 118, 150};
+        int totalW = widths[0] + widths[1] + widths[2] + 20;
+        int tx = (W - totalW) / 2;
+        for (int i = 0; i < 3; i++) {
+            bool act = (d.tab == i);
+            roundedRect(tx, 90, widths[i], 28, 14, act ? C_RES_DEEP : hex(HEX_AZUL_FUNDO_141E2D),
+                        act ? gold : C_BORDER, act ? 2 : 1);
+            drawText(g_fontDisp700, labels[i], 15, act ? C_TEXT : C_TEXT2, tx + widths[i] / 2, 105, 1);
+            onHit(tx, 90, widths[i], 28, 500 + i);
+            tx += widths[i] + 10;
         }
-        onHit(x, y, w, h, 400 + i);
+    }
+    // Badges centrados: Resistência azul / Espiões vermelho.
+    {
+        std::string rTxt = std::to_string(row.resistance) + "  RESISTÊNCIA";
+        std::string sTxt = std::to_string(row.spies) + "  ESPIÕES";
+        int rw = textWidth(g_fontDisp800, rTxt, 26) + 64;
+        int sw = textWidth(g_fontDisp800, sTxt, 26) + 64;
+        int bx = (W - rw - sw - 16) / 2, by = 126, bh = 46;
+        roundedRect(bx, by, rw, bh, 14, C_RES_DEEP, C_RES, 2);
+        drawSpriteTinted("v16_shield", bx + 14, by + 9, 28, 28, C_CMD);
+        drawText(g_fontDisp800, rTxt, 26, C_TEXT, bx + 50, by + bh / 2 + 1, 0);
+        roundedRect(bx + rw + 16, by, sw, bh, 14, C_SPY_DEEP, C_SPY, 2);
+        drawSpriteTinted("v16_x", bx + rw + 30, by + 10, 26, 26, hex(HEX_SPY_TEXT));
+        drawText(g_fontDisp800, sTxt, 26, C_TEXT, bx + rw + 66, by + bh / 2 + 1, 0);
     }
 
+    int n = d.playerCount;
+    int topCols = (n + 1) / 2;
+    const int areaX = 48, areaW = W - 96, areaY = 188, areaH = 452;
+    const int gapX = 16, gapY = 16;
+    int cw = std::min(280, (areaW - (topCols - 1) * gapX) / topCols); // card não alarga a ponto de cortar o rosto
+    int ch = (areaH - gapY) / 2;
+
+    for (int i = 0; i < n; i++) {
+        int r = (i < topCols) ? 0 : 1;
+        int col = (r == 0) ? i : i - topCols;
+        int inRow = (r == 0) ? topCols : n - topCols;
+        int rowW = inRow * cw + (inRow - 1) * gapX;
+        int x = areaX + (areaW - rowW) / 2 + col * (cw + gapX);
+        int y = areaY + r * (ch + gapY);
+        bool f = (d.focus == i);
+        std::string nm = d.names[i].empty() ? ("JOGADOR " + std::to_string(i + 1)) : d.names[i];
+
+        if (f) focusGlow(x, y, cw, ch, 18, gold, t);
+        else drawCardShadow(x, y, cw, ch, 18, 125, 6);
+        roundedRect(x, y, cw, ch, 18, C_CARD, f ? gold : C_BORDER, f ? 4 : 2);
+        // Foto cinza preenchendo o card, foco no rosto.
+        drawSpriteCoverRounded("portrait_" + std::to_string(((d.avatars[i] % 10) + 10) % 10),
+                               x + 4, y + 4, cw - 8, ch - 8, 15, f ? 255 : 232);
+        // Nome gigante branco na base, sobre faixa escura.
+        const int stripH = 54;
+        setColor({6, 10, 16, 228});
+        SDL_Rect strip{x + 4, y + ch - stripH - 4, cw - 8, stripH};
+        SDL_RenderFillRect(g_ren, &strip);
+        drawPlayerName(nm, 40, C_TEXT, x + cw / 2, y + ch - stripH / 2 - 5, cw - 24, 1);
+        // Selo P# no canto superior direito.
+        std::string ptag = "P" + std::to_string(i + 1);
+        int pw = textWidth(g_fontDisp800, ptag, 22) + 20;
+        roundedRect(x + cw - pw - 10, y + 10, pw, 36, 9, {8, 12, 19, 225},
+                    f ? gold : C_BORDER, f ? 2 : 1);
+        drawText(g_fontDisp800, ptag, 22, f ? gold : C_TEXT, x + cw - pw / 2 - 10, y + 29, 1);
+        if (d.isBot[i]) {
+            roundedRect(x + 10, y + 10, 74, 32, 16, {8, 12, 19, 225}, C_ACCENT, 1);
+            drawText(g_fontUi800, "ROBÔ", 15, C_CMD, x + 47, y + 27, 1);
+        }
+        onHit(x, y, cw, ch, 400 + i);
+    }
+
+    // Rodapé do modelo, botões reais do setup: A renomeia, − troca foto, + inicia.
     if (g_avatarStyle == 1)
-        drawFooter({{"D-Pad", "Escolher"}, {"A", "Editar nome"}, {"-", "Trocar agente"},
-                    {"X", "Robô"}, {"B", "Voltar"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Escolher"}, {"A", "Renomear"}, {"-", "Alterar Foto"},
+                    {"X", "Robô"}, {"B", "Voltar"}, {"+", "Iniciar Jogo"}}, 5, t);
     else
-        drawFooter({{"D-Pad", "Escolher"}, {"A", "Editar nome"}, {"X", "Robô"},
-                    {"B", "Voltar"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Escolher"}, {"A", "Renomear"}, {"X", "Robô"},
+                    {"B", "Voltar"}, {"+", "Iniciar Jogo"}}, 4, t);
 }

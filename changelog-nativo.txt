@@ -1,3 +1,4 @@
+v0.14.9: Tela de jogadores do setup redesenhada no modelo do Thiago: titulo gigante, badges, cards com foto preenchendo, nome gigante, selo P1-P10 e selecao dourada.
 v0.14.8: Botoes do rodape profissionais (pack flat-gamepad-icons, CC-BY-SA) em todas as telas, nitidos em Full HD.
 v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal, secundarios com icone grande, selo de versao em capsula.
 v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retratos cinza), docs consolidados em docs/historico, raiz limpa para IA.

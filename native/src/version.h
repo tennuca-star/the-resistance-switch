@@ -3,7 +3,7 @@
 // native/tests/render_preview.cpp leem daqui. Ao bumpar, atualize também
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
-#define APP_VERSION_STR "0.14.8"
+#define APP_VERSION_STR "0.14.9"
 
 // v0.14.0 — conteudo editavel sem recompilar (conteudo/conteudo.json,
 // docs/CONTEUDO.md): textos/cores/tempos baixados no ZL+ZR.
@@ -22,4 +22,4 @@
 
 // v0.14.3 (nova tentativa do CI)
 
-// v0.14.8 (nova tentativa do CI)
+// v0.14.9 (nova tentativa do CI)

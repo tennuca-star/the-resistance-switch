@@ -1,3 +1,13 @@
+## v0.14.9 — Jogadores do setup no modelo do Thiago
+
+- Aba Jogadores redesenhada fiel ao modelo feito pelo Thiago no Photoshop:
+  título gigante "CONFIGURANDO PARTIDA" (dourado + branco), "N AGENTES" nos
+  cantos, badges Resistência/Espiões, grade de cards com foto cinza
+  preenchendo, nome gigante na base, selo P1..P10 e card selecionado com
+  borda dourada brilhante.
+- Rodapé: Escolher / Renomear / Alterar Foto / Robô / Voltar / Iniciar Jogo
+  (botões reais do setup).
+
 ## v0.14.8 — Botões do rodapé profissionais
 
 Ícones de botões de todas as telas trocados pelo pack flat-gamepad-icons (RobTheFiveNine, CC-BY-SA 4.0): A/B/X/Y, ZL/ZR/L/R, +/−, direcional e SL/SR em PNG 256px, nítidos em Full HD. Atribuição e licença em docs/ASSETS.md e docs/LICENSE-flat-gamepad-icons.md.
