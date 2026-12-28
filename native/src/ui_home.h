@@ -22,13 +22,13 @@ static inline std::vector<HomeCardSpec> buildHomeCards(bool hasSave, const std::
     std::vector<HomeCardSpec> cards;
     // Ordem do HTML v1.6: REGRAS, NOVA PARTIDA, CONTINUAR (só com save).
     // Atualizar NÃO é card: comando discreto ZL+ZR no rodapé da Home.
-    cards.push_back({"v16_book", "REGRAS E AJUSTES", "Como jogar, papéis e configurações", "",
+    cards.push_back({"v16_book", g_content.homeRegrasTitulo, g_content.homeRegrasDesc, "",
                      hex(HEX_ART_BOOK_TOP), hex(HEX_ART_BOOK_BOT), hex(HEX_CMD), 1});
-    cards.push_back({"v16_shield", "NOVA PARTIDA", "5 a 10 jogadores na TV", "",
+    cards.push_back({"v16_shield", g_content.homeNovaTitulo, g_content.homeNovaDesc, "",
                      hex(HEX_ART_BLUE_TOP), hex(HEX_ART_BLUE_BOT), hex(HEX_ACCENT), 0});
     if (hasSave) {
-        cards.push_back({"v16_history", "CONTINUAR", saveDesc.empty() ? "Retomar partida salva" : saveDesc,
-                         "PARTIDA SALVA", hex(HEX_ART_PURP_TOP), hex(HEX_ART_PURP_BOT), hex(HEX_ART_PURP_ICO), 5});
+        cards.push_back({"v16_history", g_content.homeContinuarTitulo, saveDesc.empty() ? g_content.homeContinuarDesc : saveDesc,
+                         g_content.homeContinuarTag, hex(HEX_ART_PURP_TOP), hex(HEX_ART_PURP_BOT), hex(HEX_ART_PURP_ICO), 5});
     }
     return cards;
 }
@@ -68,10 +68,12 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
     static std::vector<HomeCardSpec> cardsCache;
     static bool cardsCacheHasSave = false;
     static std::string cardsCacheDesc;
-    if (cardsCache.empty() || cardsCacheHasSave != hasSave || cardsCacheDesc != saveDesc) {
+    static int cardsCacheContent = -1;
+    if (cardsCache.empty() || cardsCacheHasSave != hasSave || cardsCacheDesc != saveDesc || cardsCacheContent != g_content.versao) {
         cardsCache = buildHomeCards(hasSave, saveDesc);
         cardsCacheHasSave = hasSave;
         cardsCacheDesc = saveDesc;
+        cardsCacheContent = g_content.versao;
     }
     const std::vector<HomeCardSpec>& cards = cardsCache;
     int count = int(cards.size());
@@ -130,8 +132,8 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
         onHit(bx, by, cw, ch, i);
     }
 
-    drawFooter({{"D-Pad", "Escolher"}, {"A", "Abrir"}, {"X", "Tutorial"},
-                {"B", "Sair"}, {"ZL+ZR", "Atualizar"}}, 1, t);
+    drawFooter({{"D-Pad", g_content.rodapeEscolher}, {"A", g_content.rodapeAbrir}, {"X", g_content.rodapeTutorial},
+                {"B", g_content.rodapeSair}, {"ZL+ZR", g_content.rodapeAtualizar}}, 1, t);
 }
 
 // ============================================================================

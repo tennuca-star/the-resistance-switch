@@ -155,7 +155,7 @@ static ScreenTransition g_transition;
 struct Interstitial {
     bool on = false;
     double age = 0.0;
-    static constexpr double kDur = 1.5;
+    double kDur = 1.5; // vem do conteúdo (inter_duracao_ms)
     std::string icon;    // sprite v16_*
     std::string word;    // UMA palavra curta (ex.: "VOTAÇÃO")
     std::string sub;     // opcional, curtíssimo (ex.: "Aprovar ou rejeitar?")
@@ -163,6 +163,7 @@ struct Interstitial {
     void show(const std::string& ico, const std::string& w,
               const std::string& s, Color acc) {
         on = true; age = 0.0; icon = ico; word = w; sub = s; accent = acc;
+        kDur = g_content.interDuracaoMs / 1000.0;
     }
     void skip() { on = false; }
     bool active() const { return on && age < kDur; }
@@ -192,7 +193,7 @@ struct Interstitial {
         // Palavra protagonista sobe pousando.
         int wordY = 452 + int(26 * (1.0 - in));
         Color wc = C_TEXT; wc.a = Uint8(255 * a);
-        drawText(g_fontDisp800, word, 76, wc, W / 2, wordY, 1);
+        drawText(g_fontDisp800, word, g_content.interPalavraPx, wc, W / 2, wordY, 1);
         // Régua de cor sob a palavra, crescendo do centro.
         int ruleW = int(300 * in);
         Color rc = accent; rc.a = Uint8(255 * a);

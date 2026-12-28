@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include "content.h"
 #include <vector>
 
 // Atualizador nativo (v0.1.2): ao abrir, consulta manifest-nativo.json
@@ -82,3 +83,9 @@ bool updateLauncherChainload(const std::string& argv0, const std::string& arg1);
 // compatibilidade: nao envia nada. Diagnostico fica local no SD.
 // Unico caminho de atualizacao: GitHub HTTPS + SHA-256 + slot inativo.
 void updateSendInstallLog();
+// v0.14.0: conteúdo editável sem recompilar (conteudo/conteudo.json).
+// Baixado junto da verificação (ZL+ZR/boot), validado e guardado no SD;
+// aplicado só na Home. Inválido/offline = mantém o anterior/padrões.
+bool contentLoadStored(GameContent& out);   // lê do SD no boot (ou .bak)
+bool contentTakePending(GameContent& out);  // conteúdo novo baixado, 1x
+int contentStoredVersion();

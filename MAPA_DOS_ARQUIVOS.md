@@ -1,6 +1,6 @@
 # Mapa dos arquivos — The Resistance · v0.13.0
 
-Visual e regras: `docs/DESIGN.md`. Controles: `docs/CONTROLES.md`.
+Visual e regras: `docs/DESIGN.md`. Controles: `docs/CONTROLES.md`. **Textos/cores/tempos sem recompilar: `conteudo/conteudo.json` + `docs/CONTEUDO.md`** (parser em `native/src/content.h`).
 
 Este arquivo mostra **onde fica cada parte do jogo**, para editar uma tela por
 vez — ou mudar uma cor/componente **uma vez só** e valer no jogo inteiro

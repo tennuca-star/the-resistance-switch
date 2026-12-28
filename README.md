@@ -173,6 +173,8 @@ Na tela inicial do jogo, aperte **ZL + ZR** com o Switch conectado ao Wi-Fi.
 
 Detalhes em [`docs/ATUALIZADOR.md`](docs/ATUALIZADOR.md).
 
+Textos, cores e tempos mudam **sem recompilar o jogo**: editar [`conteudo/conteudo.json`](conteudo/conteudo.json), subir a versão do conteúdo e apertar ZL+ZR. Guia: [`docs/CONTEUDO.md`](docs/CONTEUDO.md).
+
 ---
 
 ## 🩺 Diagnóstico (arquivo local, sem segredos)

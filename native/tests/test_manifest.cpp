@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <string>
 #include "manifest_util.h"
+#define CONTENT_TESTS_INCLUDED
+#include "test_content.cpp"
 
 using namespace manifestutil;
 static int g_checks = 0, g_failures = 0;
@@ -120,6 +122,7 @@ int main() {
     CHECK(redactIpv4("sem ip aqui") == "sem ip aqui");
     CHECK(redactIpv4("999.1.1.1 nao e ip") == "999.1.1.1 nao e ip");
 
+    int contentFailures = runContentTests();
     std::printf("test_manifest: %d verificacoes, %d falhas\n", g_checks, g_failures);
-    return g_failures ? 1 : 0;
+    return (g_failures || contentFailures) ? 1 : 0;
 }

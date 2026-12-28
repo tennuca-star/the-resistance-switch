@@ -64,7 +64,7 @@ static void drawTeamVotePhase(double t) {
     int lx = W / 2 - optW - 18, rx = W / 2 + 18;
     // Cartões de escolha (agrupamento único): (Y) aprova à esquerda, (A) rejeita à direita
     ChoiceCardSpec approve;
-    approve.glyph = "Y"; approve.title = "APROVAR"; approve.sub = "";
+    approve.glyph = "Y"; approve.title = g_content.votoAprovar; approve.sub = "";
     approve.icon = "v16_check";
     approve.topCol = hex(UiTheme::HEX_VERDE_ESCURO_114E2F); approve.botCol = hex(UiTheme::HEX_VERDE_FUNDO_092918);
     approve.border = C_GREEN; approve.titleColor = hex(UiTheme::HEX_VERDE_CLARO_86EFAC);
@@ -72,7 +72,7 @@ static void drawTeamVotePhase(double t) {
     drawChoiceCard(lx, optY, optW, optH, approve);
 
     ChoiceCardSpec reject;
-    reject.glyph = "A"; reject.title = "REJEITAR"; reject.sub = "";
+    reject.glyph = "A"; reject.title = g_content.votoRejeitar; reject.sub = "";
     reject.icon = "v16_x";
     reject.topCol = hex(UiTheme::HEX_VERMELHO_ESCURO_57131F); reject.botCol = hex(UiTheme::HEX_VERMELHO_FUNDO_300A11);
     reject.border = C_SPY; reject.titleColor = hex(UiTheme::HEX_SPY_TEXT);
@@ -143,7 +143,7 @@ static void drawMissionExecutionPhase(double t) {
     // Mesma função, mesma estrutura dos dois lados (anti-entrega visual)
     ChoiceCardSpec success;
     success.kind = ChoiceCardKind::Large;
-    success.glyph = "Y"; success.title = "SUCESSO"; success.sub = "";
+    success.glyph = "Y"; success.title = g_content.missaoSucesso; success.sub = "";
     success.hint = "Em segredo"; success.icon = "v16_check";
     success.topCol = hex(UiTheme::HEX_AZUL_ESCURO_113B66); success.botCol = hex(UiTheme::HEX_ART_BLUE_BOT);
     success.border = C_RES; success.titleColor = C_TEXT; success.subColor = C_CMD;
@@ -152,7 +152,7 @@ static void drawMissionExecutionPhase(double t) {
 
     ChoiceCardSpec sabotage;
     sabotage.kind = ChoiceCardKind::Large;
-    sabotage.glyph = "A"; sabotage.title = "SABOTAR"; sabotage.sub = "";
+    sabotage.glyph = "A"; sabotage.title = g_content.missaoSabotar; sabotage.sub = "";
     sabotage.hint = "Em segredo"; sabotage.icon = "v16_x";
     sabotage.topCol = hex(UiTheme::HEX_VERMELHO_ESCURO_52131E); sabotage.botCol = hex(UiTheme::HEX_VERMELHO_FUNDO_2E0A11);
     sabotage.border = C_SPY; sabotage.titleColor = C_TEXT; sabotage.subColor = hex(UiTheme::HEX_SPY_TEXT);

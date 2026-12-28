@@ -22,6 +22,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #include "ui_theme.h"
+#include "content.h"
 #include "ui_scale.h"
 
 static const int W = UiTheme::SCREEN_W, H = UiTheme::SCREEN_H;
@@ -32,10 +33,18 @@ static std::string g_romfsPrefix = "romfs:/";
 static Color C_BG = hex(UiTheme::HEX_BG), C_CARD = hex(UiTheme::HEX_CARD), C_CARD_TOP = hex(UiTheme::HEX_CARD_TOP),
     C_CARD_FOCUS = hex(UiTheme::HEX_CARD_TOP), C_BORDER = hex(UiTheme::HEX_BORDER), C_FOCUS = hex(UiTheme::HEX_FOCUS),
     C_HEADER = hex(UiTheme::HEX_HEADER), C_TAB = hex(UiTheme::HEX_CARD), C_PANEL = hex(UiTheme::HEX_PANEL), C_LINE = hex(UiTheme::HEX_BORDER);
-static const Color C_RES = hex(UiTheme::HEX_RES), C_RES_DEEP = hex(UiTheme::HEX_RES_DEEP), C_CMD = hex(UiTheme::HEX_CMD),
-    C_ACCENT = hex(UiTheme::HEX_ACCENT), C_SPY = hex(UiTheme::HEX_SPY), C_SPY_DEEP = hex(UiTheme::HEX_SPY_DEEP),
+static Color C_RES = hex(UiTheme::HEX_RES), C_ACCENT = hex(UiTheme::HEX_ACCENT),
+    C_SPY = hex(UiTheme::HEX_SPY), C_GREEN = hex(UiTheme::HEX_GREEN), C_AMBER = hex(UiTheme::HEX_AMBER);
+static const Color C_RES_DEEP = hex(UiTheme::HEX_RES_DEEP), C_CMD = hex(UiTheme::HEX_CMD),
+    C_SPY_DEEP = hex(UiTheme::HEX_SPY_DEEP),
     C_TEXT = hex(UiTheme::HEX_TEXT), C_TEXT2 = hex(UiTheme::HEX_TEXT2), C_MUTED = hex(UiTheme::HEX_MUTED),
-    C_GREEN = hex(UiTheme::HEX_GREEN), C_DARK = hex(UiTheme::HEX_DARK), C_AMBER = hex(UiTheme::HEX_AMBER);
+    C_DARK = hex(UiTheme::HEX_DARK);
+// v0.14.0: cores principais vêm do conteúdo editável (conteudo.json).
+static inline void applyContentColors() {
+    C_RES = hex(g_content.corResistencia); C_SPY = hex(g_content.corEspioes);
+    C_GREEN = hex(g_content.corVerde); C_AMBER = hex(g_content.corAmbar);
+    C_ACCENT = hex(g_content.corDestaque); C_FOCUS = hex(g_content.corFoco);
+}
 
 static const char* kThemeNames[4] = {
     "Sala de Guerra (v1.6)", "OLED Clássico", "Ano Novo Dourado", "Natal Festivo"

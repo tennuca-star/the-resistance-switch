@@ -39,7 +39,7 @@ static void enterPhase() {
         g_roundBannerSub = "Líder da vez: " + g_game.players[g_game.leaderIndex].name +
             (mc.failsRequired > 1 ? "   •   EXIGE 2 SABOTAGENS!" : "");
         g_roundBannerUntil = 0.0; // v0.13.0: intersticial substitui a faixa
-        g_interstitial.show("v16_swords", "EQUIPE",
+        g_interstitial.show("v16_swords", g_content.interEquipe,
             "Líder: " + g_game.players[g_game.leaderIndex].name + " · " +
             std::to_string(mc.teamSize) + " agentes" +
             (mc.failsRequired > 1 ? " · exige 2 sabotagens" : ""), C_GREEN);
@@ -49,7 +49,7 @@ static void enterPhase() {
     if (g_game.phase != Phase::TeamVote && g_game.phase != Phase::MissionExecution)
         clearSecretLock();
     if (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive) {
-        g_interstitial.show("v16_users", "VOTAÇÃO", "Aprovar ou rejeitar?", C_AMBER);
+        g_interstitial.show("v16_users", g_content.interVotacao, g_content.interVotacaoSub, C_AMBER);
         g_transition.start(C_AMBER);
         lockSecretStyle(true);
         for (auto& p : g_game.players) if (p.isBot) castVote(g_game, p.id, botVote(g_game, p.id, g_rng));
@@ -66,7 +66,7 @@ static void enterPhase() {
         }
     }
     if (g_game.phase == Phase::MissionExecution) {
-        g_interstitial.show("v16_shield", "MISSÃO", "Cada um joga a sua carta, em segredo", C_GREEN);
+        g_interstitial.show("v16_shield", g_content.interMissao, g_content.interMissaoSub, C_GREEN);
         g_transition.start(C_GREEN);
         lockSecretStyle(false);
         int planned = 0;
@@ -94,11 +94,11 @@ static void enterPhase() {
         if (g_missionQueueUi.empty() && allMissionCardsIn(g_game)) resolveMission(g_game, g_rng);
     }
     if (g_game.phase == Phase::MissionReveal) {
-        g_interstitial.show("v16_eye", "REVELAÇÃO", "O que aconteceu na missão?", C_FOCUS);
+        g_interstitial.show("v16_eye", g_content.interRevelacao, g_content.interRevelacaoSub, C_FOCUS);
         g_transition.start(C_FOCUS);
     }
     if (g_game.phase == Phase::Assassination) {
-        g_interstitial.show("v16_crosshair", "TIRO FINAL", "Quem é o Comandante?", C_SPY);
+        g_interstitial.show("v16_crosshair", g_content.interTiro, g_content.interTiroSub, C_SPY);
         g_transition.start(C_SPY);
         g_sniperHold = 0.0; g_sniperHoldTarget = -1; g_touchHeld = false;
         if (g_gridFocus == g_game.assassinId)

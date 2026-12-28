@@ -609,6 +609,8 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < 8; i++) padInitialize(&pads[i], HidNpadIdType(i));
     PadState& pad = pads[0];
     loadConfig();
+    if (contentLoadStored(g_content)) logLine("conteudo: versao " + std::to_string(g_content.versao) + " carregada do SD");
+    applyContentColors();
     loadProfiles();
     loadFamilyStats();
     g_vib.init(g_rumble);
@@ -1550,6 +1552,16 @@ int main(int argc, char* argv[]) {
             diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false;
         }
         if (!updateStarted && frames >= 300) { updateStarted = true; updateCheckStart(); }
+        // Conteúdo novo só entra na Home: nunca no meio da partida.
+        if (g_screen == SCR_TITLE) {
+            GameContent novoConteudo;
+            if (contentTakePending(novoConteudo)) {
+                g_content = novoConteudo;
+                applyContentColors();
+                toast("Conteúdo atualizado (v" + std::to_string(g_content.versao) + ").", 4);
+                logLine("conteudo: aplicado versao " + std::to_string(g_content.versao));
+            }
+        }
         UpdateResult ur;
         if (updateCheckPoll(ur)) {
             g_diag.event(ur.manifestOk ? diag::EV_UPDATE_CHECK_OK : diag::EV_UPDATE_CHECK_FAIL);

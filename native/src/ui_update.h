@@ -44,7 +44,7 @@ static void drawCheckingModal(double t) {
 static void drawUpToDateModal() {
     drawModalShell(C_GREEN);
     drawText(g_fontDisplay, "Você já está na versão mais nova", 32, C_GREEN, W / 2, 300, 1);
-    drawText(g_fontBody, std::string("Versão atual: v") + kVersion, 19, C_TEXT, W / 2, 348, 1);
+    drawText(g_fontBody, std::string("Versão atual: v") + kVersion + "  ·  Conteúdo v" + std::to_string(g_content.versao), 19, C_TEXT, W / 2, 348, 1);
     drawModalButton(500, 412, 280, "(A) ENTENDI", true);
 }
 

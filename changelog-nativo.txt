@@ -1,1 +1,1 @@
-v0.13.0: jogo mais imersivo na TV - quem vai pra batalha fica verde no card (sem carimbo), menos texto na tela, respiro animado antes de votar e da missao, placar limpo e botoes do rodape desenhados nitidos.
+v0.14.0: agora textos, cores e tempos mudam sem recompilar o jogo - edicao pontual em 1 minuto pelo conteudo.json, baixado no ZL+ZR. Visual igual ao da v0.13.0.

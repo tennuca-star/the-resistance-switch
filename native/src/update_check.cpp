@@ -21,10 +21,17 @@
 #include "dns_util.h"
 #include "manifest_util.h"
 #include "version.h"
+#include "content.h"
 
 static const char* kLocalVersion = APP_VERSION_STR; // fonte única: version.h
 static const char* kManifestUrl =
     "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch/main/manifest-nativo.json";
+static const char* kContentPath = "sdmc:/switch/the-resistance-conteudo.json";
+static const char* kContentBakPath = "sdmc:/switch/the-resistance-conteudo.json.bak";
+static const char* kContentTmpPath = "sdmc:/switch/the-resistance-conteudo.json.tmp";
+static std::mutex g_contentMutex;
+static bool g_contentPending = false;
+static GameContent g_contentPendingValue;
 static const char* kDir = "sdmc:/switch/the-resistance";
 static const char* kPartPath = "sdmc:/switch/the-resistance/update.part";
 static const char* kBackupPath = "sdmc:/switch/the-resistance/backup-nativo.bak";
@@ -653,6 +660,101 @@ static __attribute__((unused)) bool lanSendLog(const std::string&, const std::st
     return false;
 }
 
+
+// ---------- conteúdo editável sem recompilar (v0.14.0) ----------
+static bool readSmallFile(const char* path, std::string& out) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    char buf[8192]; size_t n;
+    out.clear();
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        out.append(buf, n);
+        if (out.size() > 65536) { fclose(f); return false; }
+    }
+    fclose(f);
+    return !out.empty();
+}
+bool contentLoadStored(GameContent& out) {
+    std::string body;
+    if (readSmallFile(kContentPath, body) &&
+        contentutil::parseContent(body, kLocalVersion, out).empty()) return true;
+    // Rollback: arquivo principal ruim/ausente -> tenta a cópia anterior.
+    if (readSmallFile(kContentBakPath, body) &&
+        contentutil::parseContent(body, kLocalVersion, out).empty()) return true;
+    return false;
+}
+int contentStoredVersion() {
+    GameContent c;
+    return contentLoadStored(c) ? c.versao : 0;
+}
+bool contentTakePending(GameContent& out) {
+    std::lock_guard<std::mutex> lk(g_contentMutex);
+    if (!g_contentPending) return false;
+    out = g_contentPendingValue;
+    g_contentPending = false;
+    return true;
+}
+// Baixa conteudo.json (GitHub HTTPS, mesmo caminho do manifest), valida
+// inteiro e só grava se a versão for maior que a guardada. Gravação
+// atômica: .tmp -> anterior vira .bak -> .tmp vira principal.
+static void fetchContentGitHub(Diag& diag) {
+    const char* urls[2] = {
+        "https://api.github.com/repos/tennuca-star/the-resistance-switch/contents/conteudo/conteudo.json",
+        "https://raw.githubusercontent.com/tennuca-star/the-resistance-switch/main/conteudo/conteudo.json",
+    };
+    for (int attempt = 1; attempt <= 2; attempt++) {
+        CURL* curl = curl_easy_init();
+        if (!curl) return;
+        std::string body; char errbuf[CURL_ERROR_SIZE] = {0};
+        std::string url = std::string(urls[attempt - 1]) + "?t=" +
+                          std::to_string((unsigned long long)armGetSystemTick());
+        curlCommon(curl, url.c_str(), errbuf);
+        curl_slist* headers = curl_slist_append(nullptr, "Cache-Control: no-cache");
+        if (headers && attempt == 1)
+            headers = curl_slist_append(headers, "Accept: application/vnd.github.raw");
+        if (headers) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeStringCb);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 4L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 8L);
+        CURLcode res = curl_easy_perform(curl);
+        long http = 0; curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http);
+        curl_easy_cleanup(curl);
+        curl_slist_free_all(headers);
+        if (res != CURLE_OK || http != 200) continue;
+        GameContent parsed;
+        std::string reject = contentutil::parseContent(body, kLocalVersion, parsed);
+        if (!reject.empty()) {
+            diag += "conteudo: rejeitado campo=" + reject + " (mantem anterior)\n";
+            return;
+        }
+        if (parsed.versao <= contentStoredVersion()) {
+            diag += "conteudo: ja esta na versao " + std::to_string(parsed.versao) + "\n";
+            return;
+        }
+        FILE* f = fopen(kContentTmpPath, "wb");
+        if (!f) { diag += "conteudo: nao gravou tmp\n"; return; }
+        bool ok = fwrite(body.data(), 1, body.size(), f) == body.size();
+        fflush(f); fsync(fileno(f)); fclose(f);
+        if (!ok) { remove(kContentTmpPath); return; }
+        remove(kContentBakPath);
+        rename(kContentPath, kContentBakPath); // pode nao existir: tudo bem
+        if (rename(kContentTmpPath, kContentPath) != 0) {
+            rename(kContentBakPath, kContentPath); // rollback
+            diag += "conteudo: rename falhou, rollback\n";
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lk(g_contentMutex);
+            g_contentPendingValue = parsed;
+            g_contentPending = true;
+        }
+        diag += "conteudo: atualizado p/ versao " + std::to_string(parsed.versao) + "\n";
+        return;
+    }
+    diag += "conteudo: sem resposta (mantem anterior)\n";
+}
+
 // ---------- verificacao ----------
 static bool fetchManifestGitHub(UpdateResult& r, Diag& diag) {
     // v0.3.6: tentativa 1 usa GitHub API raw (sem cache de 5 min do CDN raw),
@@ -807,7 +909,7 @@ static void checkWorker() {
             publishResult(r); g_consumed = false; g_done = true; // pop-up JA
             published = true;
         }
-        if (manifestOk) break;
+        if (manifestOk) { fetchContentGitHub(diag); break; }
         if (g_netStop.load() || nowSec() >= deadline) break;
         if (!waitRetryCountdown(attempt, deadline, !manifestOk)) break;
     }

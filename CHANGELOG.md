@@ -8,6 +8,15 @@ Aqui fica o histórico do jogo, da versão mais nova para a mais antiga, em ling
 
 ---
 
+## [0.14.0]
+
+### ✨ Novidades
+- **Edição pontual em 1 minuto, sem recompilar:** textos, cores principais, tempos e tamanhos agora moram em `conteudo/conteudo.json`. Editar esse arquivo e apertar ZL+ZR na tela inicial já aplica — o robô que compila o jogo nem acorda. Dá para fazer centenas de ajustes pequenos assim.
+- **Seguro por desenho:** conteúdo inválido é rejeitado inteiro e o jogo segue com o anterior (cópia de segurança no cartão); conteúdo novo só entra na tela inicial, nunca no meio da partida; regras, controles e segredos nunca mudam pelo conteúdo.
+- Visual **idêntico** ao da v0.13.0 ao instalar — esta versão só ensina o jogo a ler o conteúdo externo. Guia em `docs/CONTEUDO.md`.
+
+---
+
 ## [0.13.0]
 
 ### ✨ Novidades
