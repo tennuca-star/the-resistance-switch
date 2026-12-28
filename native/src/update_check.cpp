@@ -347,22 +347,6 @@ static bool nifmUp(Diag& diag, bool /*submitRequest*/) {
     // Sphaira/OQB. DNS: 8.8.8.8/1.1.1.1 + DoH + resolvedor do sistema.
     diag += "rede: sem nifm (socket puro, sem dialogo do sistema)\n";
     return true;
-#if 0
-    // v0.3.7: NUNCA chamar nifmCreateRequest/nifmRequestSubmit no Atmosphere!
-    // Submeter um NifmRequest aciona a checagem oficial da Nintendo
-    // (ctest.cdn.nintendo.net), bloqueada pelo DNS MITM/anti-ban do Switch
-    // desbloqueado, e fechar o pedido derruba o Wi-Fi ao sair (exigindo modo
-    // aviao). Usamos nifm apenas para LEITURA passiva (sinal/IP/DNS) e
-    // socketInitializeDefault() puro na main, igual Sphaira e OQB Updater.
-    if (!g_nifmUp) {
-        Result rc = nifmInitialize(NifmServiceType_User);
-        diag += "rede: nifmInitialize (leitura passiva) rc=0x" + std::to_string((unsigned)rc) + "\n";
-        if (R_FAILED(rc)) return true; // nao bloqueia o socket mesmo se nifm falhar
-        g_nifmUp = true;
-    }
-    nifmDiag(diag);
-    return true;
-#endif
 }
 static bool socketUp(Diag& diag, int variant) {
     if (g_socketUp) { diag += "rede: socket ja inicializado (main)\n"; return true; }
@@ -473,6 +457,13 @@ static void curlCommon(CURL* curl, const char* url, char* errbuf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "TheResistance-Nativo/" APP_VERSION_STR);
     curl_easy_setopt(curl, CURLOPT_CAINFO, "romfs:/cacert.pem");
+    // v0.14.2 (auditoria homebrew, padrao hb-appstore): TLS verificado
+    // EXPLICITO (nunca o VERIFYPEER=0 do Sphaira) e HTTP de erro vira
+    // erro do curl, nao corpo "valido" p/ o parser tropecar.
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
+    curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);

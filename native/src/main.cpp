@@ -581,6 +581,10 @@ static void drawGame(double t) {
 // Votos simultâneos de TODOS os controles conectados (TeamVote + MissionExecution em Multi-Controle!)
 
 int main(int argc, char* argv[]) {
+    // v0.14.2 (padrao Sphaira): trava a saida forcada enquanto servicos
+    // sobem; destrava so no fim do teardown, p/ nunca fechar no meio
+    // de socket/SDL/escrita no SD.
+    appletLockExit();
     g_bootTick = armGetSystemTick();
     { uint32_t entropy[8] = {0};
       u64 t = armGetSystemTick();
@@ -600,6 +604,7 @@ int main(int argc, char* argv[]) {
     if (updateLauncherChainload(g_argv0, argc > 1 && argv[1] ? argv[1] : "")) {
         logLine("launcher: abrindo slot ativo pela chave; saindo p/ chainload");
         if (g_log) fclose(g_log);
+        appletUnlockExit();
         return 0;
     }
     logLine(std::string("romfsInit rc=") + std::to_string(unsigned(romfsInit())));
@@ -615,7 +620,7 @@ int main(int argc, char* argv[]) {
     loadProfiles();
     loadFamilyStats();
     g_vib.init(g_rumble);
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) { logLine(std::string("SDL_Init FALHOU: ") + SDL_GetError()); return 1; }
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { logLine(std::string("SDL_Init FALHOU: ") + SDL_GetError()); appletUnlockExit(); return 1; }
     g_sfx.init();
     g_sfx.setVolumeLevel(g_volumeLevel);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
@@ -625,11 +630,11 @@ int main(int argc, char* argv[]) {
     int winH = isDocked ? 1080 : H;
     g_renderScale = isDocked ? 1.5f : 1.0f; // refinado pela saida real abaixo
     SDL_Window* win = SDL_CreateWindow("The Resistance", 0, 0, winW, winH, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
-    if (!win) return 1;
+    if (!win) { appletUnlockExit(); return 1; }
     g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!g_ren) g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!g_ren) g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
-    if (!g_ren) { logLine(std::string("renderer FALHOU: ") + SDL_GetError()); return 1; }
+    if (!g_ren) { logLine(std::string("renderer FALHOU: ") + SDL_GetError()); appletUnlockExit(); return 1; }
     SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
     SDL_RenderSetLogicalSize(g_ren, W, H);
     {   // v0.12.0: escala a partir do tamanho REAL de saida (1920x1080 na
@@ -1625,5 +1630,6 @@ int main(int argc, char* argv[]) {
     if (g_log) fclose(g_log);
     uiShutdown();
     SDL_DestroyRenderer(g_ren); SDL_DestroyWindow(win); SDL_Quit(); romfsExit();
+    appletUnlockExit();
     return 0;
 }

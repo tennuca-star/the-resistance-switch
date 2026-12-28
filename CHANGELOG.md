@@ -1,5 +1,17 @@
 # O que mudou em cada versão — The Resistance (Switch)
 
+## v0.14.2 — homebrew auditado contra Sphaira e App Store
+
+- Pesquisa no código público de Sphaira, Homebrew App Store, Awoo e
+  JKSV e conferência do jogo linha a linha (`docs/HOMEBREW.md`).
+- TLS verificado explícito e erro HTTP tratado como erro (padrão
+  hb-appstore; o TLS não verificado do Sphaira não foi copiado).
+- `appletLockExit`/`appletUnlockExit` em todos os caminhos de saída
+  (padrão Sphaira): nunca fechar no meio de socket/escrita no SD.
+- Teste automático no GitHub contra a trava da v0.11–v0.14.0 voltar:
+  recursão no resultado, chamada nifm ou TLS desligado quebram a
+  compilação antes de publicar.
+
 ## v0.14.1 — atualização e saída sem travar
 
 - **Causa provada:** desde a v0.11.0, a função que entrega o resultado da

@@ -1,2 +1,1 @@
-v0.14.1: correcao da atualizacao e da saida - a verificacao nao trava mais, sair do jogo nao pendura e o dialogo de erro de rede do sistema nao aparece mais.
-v0.14.0: agora textos, cores e tempos mudam sem recompilar o jogo - edicao pontual em 1 minuto pelo conteudo.json, baixado no ZL+ZR. Visual igual ao da v0.13.0.
+v0.14.2: auditoria homebrew completa (Sphaira/App Store) - TLS verificado explicito, saida protegida, teste automatico contra a trava voltar.

@@ -122,6 +122,47 @@ int main() {
     CHECK(redactIpv4("sem ip aqui") == "sem ip aqui");
     CHECK(redactIpv4("999.1.1.1 nao e ip") == "999.1.1.1 nao e ip");
 
+    // --- v0.14.2: regressao homebrew (auditoria vs Sphaira/hb-appstore) ---
+    // O deadlock v0.11-v0.14.0 era publishResult chamando a si mesma com o
+    // mutex na mao. Trava estatica: o corpo de publishResult guarda o
+    // resultado e NUNCA se chama; nifm nao e chamado (dialogo 2160-8007);
+    // TLS verificado explicito + FAILONERROR presentes no curlCommon.
+    {
+        std::string src;
+        const char* paths[2] = {"native/src/update_check.cpp",
+                                "../native/src/update_check.cpp"};
+        for (auto* path : paths) {
+            FILE* f = std::fopen(path, "rb");
+            if (!f) continue;
+            char buf[8192]; size_t n;
+            while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) src.append(buf, n);
+            std::fclose(f);
+            if (!src.empty()) break;
+        }
+        CHECK(!src.empty());
+        size_t begin = src.find("static void publishResult");
+        CHECK(begin != std::string::npos);
+        if (begin != std::string::npos) {
+            size_t end = src.find("\n}\n", begin);
+            std::string body = src.substr(begin, end - begin);
+            CHECK(body.find("g_result = r") != std::string::npos);
+            CHECK(body.find("; publishResult(r)") == std::string::npos);
+        }
+        CHECK(src.find("nifmCreateRequest(") == std::string::npos);
+        CHECK(src.find("nifmRequestSubmit(") == std::string::npos);
+        CHECK(src.find("CURLOPT_SSL_VERIFYPEER, 1L") != std::string::npos);
+        CHECK(src.find("CURLOPT_SSL_VERIFYHOST, 2L") != std::string::npos);
+        CHECK(src.find("CURLOPT_FAILONERROR, 1L") != std::string::npos);
+        CHECK(src.find("VERIFYPEER, 0") == std::string::npos);
+    }
+    // Modos de falha do download: corpo truncado/404/lixo nunca viram
+    // "atualizacao valida" (parser rejeita, jogo mostra erro + retry).
+    CHECK(jsonString("{\"version\": \"0.14", "version").empty() ||
+          !versionGreater(jsonString("{\"version\": \"0.14", "version"), "0.14.1"));
+    CHECK(!urlAllowed("https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.2/outro.nro"));
+    CHECK(!urlAllowed("http://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.2/the-resistance-nativo.nro"));
+
+
     int contentFailures = runContentTests();
     std::printf("test_manifest: %d verificacoes, %d falhas\n", g_checks, g_failures);
     return (g_failures || contentFailures) ? 1 : 0;
