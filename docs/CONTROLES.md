@@ -288,3 +288,4 @@ Nada disto foi provado no Switch ainda. Conferir, nesta ordem:
   `NpadJoyLeft`, `NpadJoyRight` e configuração de entrada —
   https://switchbrew.org/w/index.php?title=HID_services&oldid=8890 e
   https://deepwiki.com/switchbrew/switch-examples/4-human-interface-devices-(hid)
+
