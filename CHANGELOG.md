@@ -1,3 +1,7 @@
+## v0.14.7 — Home redesenhada
+
+Home fiel à referência aprovada pelo Thiago: título solto no topo, card principal com ícone grande ciano sobre grade sutil, secundários com ícone grande à esquerda, selo de versão em cápsula e rodapé Escolher/Abrir/Sair/ZL+ZR Atualizar. Comportamento igual: foco no principal, ZL+ZR atualiza, B sai, X tutorial.
+
 ## v0.14.6 — Repositório organizado
 
 # O que mudou em cada versão — The Resistance (Switch)

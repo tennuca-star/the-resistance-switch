@@ -1,1 +1,2 @@
+v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal, secundarios com icone grande, selo de versao em capsula.
 v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retratos cinza), docs consolidados em docs/historico, raiz limpa para IA.

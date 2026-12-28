@@ -83,9 +83,9 @@ static constexpr unsigned HEX_ART_BLUE_TOP  = 0x12406E;
 static constexpr unsigned HEX_ART_BLUE_BOT  = 0x091F38;
 static constexpr unsigned HEX_ART_BOOK_TOP  = 0x1B3A5C;
 static constexpr unsigned HEX_ART_BOOK_BOT  = 0x0A1A2D;
-static constexpr unsigned HEX_ART_PURP_TOP  = 0x2A2140;
-static constexpr unsigned HEX_ART_PURP_BOT  = 0x151024;
-static constexpr unsigned HEX_ART_PURP_ICO  = 0xC4B0F0;
+static constexpr unsigned HEX_ART_PURP_TOP  = 0x14294D;
+static constexpr unsigned HEX_ART_PURP_BOT  = 0x0A1626;
+static constexpr unsigned HEX_ART_PURP_ICO  = 0x5ED6F2;
 static constexpr unsigned HEX_ART_GRN_TOP   = 0x173B2E;
 static constexpr unsigned HEX_ART_GRN_BOT   = 0x0A2118;
 

@@ -48,19 +48,14 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
                                  const std::string& novaDesc = "") {
     using namespace UiTheme;
     // 1. Cabeçalho limpo e bem legível
-    setColor(hex(HEX_HEADER, 245));
-    SDL_Rect topBar{0, 0, W, HEADER_HOME_H};
-    SDL_RenderFillRect(g_ren, &topBar);
-    setColor(C_BORDER);
-    SDL_Rect topLine{0, HEADER_HOME_H - 1, W, 1};
-    SDL_RenderFillRect(g_ren, &topLine);
+    // v0.14.7: sem barra de topo — título solto sobre o fundo, como na referência.
 
     int logoSz = 62;
     int wThe = textWidth(g_fontDisp800, "THE ", logoSz);
     int wRes = textWidth(g_fontDisp800, "RESISTANCE", logoSz);
     int titleX = (W - (wThe + wRes)) / 2;
     drawText(g_fontDisp800, "THE ", logoSz, C_TEXT, titleX, 48, 0);
-    drawText(g_fontDisp800, "RESISTANCE", logoSz, C_ACCENT, titleX + wThe, 48, 0);
+    drawText(g_fontDisp800, "RESISTANCE", logoSz, C_TEXT, titleX + wThe, 48, 0);
 
     // Versão em pílula no canto superior direito
     {
@@ -91,8 +86,8 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
     // Layout v0.14.3: principal grande à esquerda; secundários à direita
     // (um alto sem save; dois empilhados com save). Palco 1280x720.
     const int gap = 24;
-    const int baseY = 120;
-    const int totalH = 512;
+    const int baseY = 112;
+    const int totalH = 524;
     const int primW = 700;
     const int secX = MARGIN_X + primW + gap;
     const int secW = W - MARGIN_X - secX;
@@ -128,13 +123,13 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
             int ax = bx + 14, ay = by + 14, aw = 168, ah = ch - 28;
             roundedRectGrad(ax, ay, aw, ah, RADIUS_PLAYER_CARD - 4, cards[i].artTop, cards[i].artBot, C_BORDER, 1, alpha);
             drawSceneGrid(ax + 4, ay + 4, aw - 8, ah - 8, 28, hex(UiTheme::HEX_AZUL_MEDIO_3A506E, Uint8((48 * int(alpha)) / 255)));
-            drawSpriteTinted(cards[i].iconName, ax + (aw - 104) / 2, ay + (ah - 104) / 2, 104, 104, cards[i].iconColor, alpha);
+            drawSpriteTinted(cards[i].iconName, ax + (aw - 118) / 2, ay + (ah - 118) / 2, 118, 118, cards[i].iconColor, alpha);
             int tx = bx + 202;
             drawTextFit(g_fontDisp800, cards[i].title, 42, tCol, tx, by + ch / 2 - 26, cw - 218, 0, 30);
             drawTextFit(g_fontUi700, cards[i].desc, 20, dCol, tx, by + ch / 2 + 22, cw - 218, 0, 17);
         } else {
             int artH = primary ? 296 : 300;
-            int icoSz = primary ? 196 : 164;
+            int icoSz = primary ? 224 : 180;
             int ax = bx + 14, ay = by + 14, aw = cw - 28;
             roundedRectGrad(ax, ay, aw, artH, RADIUS_PLAYER_CARD - 4, cards[i].artTop, cards[i].artBot, C_BORDER, 1, alpha);
             drawSceneGrid(ax + 4, ay + 4, aw - 8, artH - 8, 32, hex(UiTheme::HEX_AZUL_MEDIO_3A506E, Uint8((56 * int(alpha)) / 255)));

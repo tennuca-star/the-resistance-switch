@@ -1,4 +1,4 @@
-<div align="center"> · v0.14.6
+<div align="center"> · v0.14.7
 
 # 🕵️ The Resistance
 
@@ -6,7 +6,7 @@
 
 **5 a 10 jogadores · na TV ou no portátil · em português · um controle já basta**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.6-blue?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.7-blue?style=for-the-badge)
 ![Plataforma](https://img.shields.io/badge/plataforma-Nintendo%20Switch-e60012?style=for-the-badge)
 ![Jogadores](https://img.shields.io/badge/jogadores-5%20a%2010-green?style=for-the-badge)
 ![Idioma](https://img.shields.io/badge/idioma-portugu%C3%AAs--BR-yellow?style=for-the-badge)
