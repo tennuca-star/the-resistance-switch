@@ -114,7 +114,7 @@ static inline void renderDossierV16(const DossierData& d, double t) {
         std::string ldr = (g.leaderIndex >= 0 && g.leaderIndex < int(g.players.size()))
                               ? g.players[g.leaderIndex].name : "-";
         drawSpriteTinted(isCur ? "v16_swords" : "v16_shield", mx + mw / 2 - 36, listY + 70, 72, 72,
-                         isCur ? C_ACCENT : hex(0x283548));
+                         isCur ? C_ACCENT : hex(UiTheme::HEX_AZUL_ESCURO_283548));
         drawText(g_fontDisp800, isCur ? "RODADA ATUAL — NENHUMA PROPOSTA AINDA" : "AGUARDANDO ESTA RODADA",
                  30, isCur ? C_TEXT : C_MUTED, mx + mw / 2, listY + 190, 1);
         if (isCur)
@@ -136,17 +136,17 @@ static inline void renderDossierV16(const DossierData& d, double t) {
             drawTextFit(g_fontUi800, line1, 20, C_TEXT, tx, by + 24, tw, 0, 15);
             std::string line2 = "Aprovaram (" + std::to_string(he.approverIds.size()) + "): " +
                                 dossierNames(g, he.approverIds);
-            drawTextFit(g_fontUi700, line2, 18, hex(0xB8F5CE), tx, by + 52, tw, 0, 15);
+            drawTextFit(g_fontUi700, line2, 18, hex(UiTheme::HEX_VERDE_GELO_B8F5CE), tx, by + 52, tw, 0, 15);
             std::string line3 = "Rejeitaram (" + std::to_string(he.rejecterIds.size()) + "): " +
                                 dossierNames(g, he.rejecterIds);
-            drawTextFit(g_fontUi700, line3, 18, hex(0xFFC2C8), tx, by + 80, tw, 0, 15);
+            drawTextFit(g_fontUi700, line3, 18, hex(UiTheme::HEX_VERMELHO_GELO_FFC2C8), tx, by + 80, tw, 0, 15);
             // Selo: placar da votação + resultado (+ sabotagens se resolveu)
             std::string seal = std::string(he.approved ? "APROVADA " : "REJEITADA ") +
                                std::to_string(he.approverIds.size()) + " × " +
                                std::to_string(he.rejecterIds.size());
             int sealW = 210, sealX = mx + mw - 22 - sealW - 16;
             roundedRect(sealX, by + 12, sealW, 34, 9,
-                        he.approved ? hex(0x0C4A28) : hex(0x4F121C), bd, 2);
+                        he.approved ? hex(UiTheme::HEX_VERDE_ESCURO_0C4A28) : hex(UiTheme::HEX_VERMELHO_ESCURO_4F121C), bd, 2);
             drawSpriteTinted(he.approved ? "v16_check" : "v16_x", sealX + 10, by + 20, 18, 18,
                              he.approved ? hex(HEX_GREEN_ICON) : hex(HEX_SPY_TEXT));
             drawTextFit(g_fontUi800, seal, 17, he.approved ? hex(HEX_GREEN_TEXT) : hex(HEX_SPY_TEXT),

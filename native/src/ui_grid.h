@@ -73,9 +73,9 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
             bool isDim = gridContains(o.dimmed, i);
             bool f = (o.focus == i);
             Uint8 alpha = isDim ? 90 : (f ? 255 : 215);
-            if (f) focusGlow(x, y, w, h, 18, hex(0xFF9AA3), o.t);
+            if (f) focusGlow(x, y, w, h, 18, hex(UiTheme::HEX_SPY_TEXT), o.t);
             else roundedRect(x + 2, y + 8, w, h, 18, {0, 0, 0, 125}, {0, 0, 0, 0}, 0);
-            Color bd = isDim ? hex(0x1C2533) : (f ? C_SPY : C_BORDER);
+            Color bd = isDim ? hex(UiTheme::HEX_AZUL_FUNDO_1C2533) : (f ? C_SPY : C_BORDER);
             roundedRectGrad(x, y, w, h, 18, hex(HEX_CARD_TOP), hex(HEX_CARD_BOT), bd, f ? 3 : 2, alpha);
             // Foto colorida preenchendo o card, sem verniz vermelho.
             drawAgentAvatarV16(x + 3, y + 3, w - 6, h - 6, p.name, 0, alpha, false, avOf(i));
@@ -92,22 +92,22 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
                 }
             }
             if (isDim) {
-                roundedRect(x + 12, y + 12, w - 24, 32, 8, hex(0x141B26, 240), hex(0x334155), 1);
+                roundedRect(x + 12, y + 12, w - 24, 32, 8, hex(UiTheme::HEX_AZUL_FUNDO_141B26, 240), hex(UiTheme::HEX_AZUL_ESCURO_334155), 1);
                 drawTextFit(g_fontUi800, "FORA DA MIRA", 15, C_MUTED, x + w / 2, y + 29, w - 32, 1, 13);
             } else if (f) {
                 roundedRect(x + 12, y + 12, w - 24, 32, 8, C_SPY, C_SPY, 0);
                 drawTextFit(g_fontUi800, "ALVO NA MIRA!", 15, C_TEXT, x + w / 2, y + 29, w - 32, 1, 13);
                 int crossSz = (h >= 300) ? 116 : 72;
                 drawSpriteTinted("v16_crosshair", x + (w - crossSz) / 2, y + (h - 84 - crossSz) / 2,
-                                 crossSz, crossSz, hex(0xFFD7DB));
+                                 crossSz, crossSz, hex(UiTheme::HEX_VERMELHO_GELO_FFD7DB));
                 // C2: anel de progresso de segurar (A) por 1,2 s sobre o alvo.
                 drawHoldRing(x + w / 2, y + (h - 84) / 2, (h >= 300) ? 44 : 34, o.sniperHold, C_SPY);
             }
-            drawPlayerName(p.name, (w >= 200) ? 42 : 36, isDim ? hex(0x64748B) : C_TEXT,
+            drawPlayerName(p.name, (w >= 200) ? 42 : 36, isDim ? hex(UiTheme::HEX_AZUL_MEDIO_64748B) : C_TEXT,
                            x + w / 2, y + h - 48, w - 16, 1);
             drawTextFit(g_fontUi800,
                         isDim ? "ATIRADOR" : (f ? "SEGURE (A) PARA ATIRAR" : "SUSPEITO"),
-                        16, isDim ? hex(0x475569) : (f ? hex(HEX_SPY_TEXT) : C_TEXT2),
+                        16, isDim ? hex(UiTheme::HEX_AZUL_MEDIO_475569) : (f ? hex(HEX_SPY_TEXT) : C_TEXT2),
                         x + w / 2, y + h - 18, w - 14, 1, 13);
             onHit(x, y, w, h, i);
         }
@@ -162,24 +162,24 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
         // Selo principal (ícone + texto, S6)
         std::string seal;
         const char* sealIco = nullptr;
-        Color sealBg = hex(0x0D1522), sealBd = C_BORDER, sealFg = C_MUTED;
+        Color sealBg = hex(UiTheme::HEX_AZUL_FUNDO_0D1522), sealBd = C_BORDER, sealFg = C_MUTED;
         if (secret) {
             if (voted) { // neutro branco: não entrega a escolha
                 seal = "VOTOU"; sealIco = "v16_check";
                 sealBg = hex(HEX_TEXT); sealBd = hex(HEX_TEXT); sealFg = hex(HEX_DARK);
             } else if (isTurn) { // sem âmbar cheio
                 seal = "SUA VEZ!"; sealIco = "v16_clock";
-                sealBg = hex(0x2A2008); sealBd = C_AMBER; sealFg = hex(HEX_AMBER_TEXT);
+                sealBg = hex(UiTheme::HEX_AMARELO_FUNDO_2A2008); sealBd = C_AMBER; sealFg = hex(HEX_AMBER_TEXT);
             } else {
                 seal = "AGUARDANDO"; sealIco = "v16_clock";
             }
         } else {
             if (curVote == 1) {
                 seal = "APROVOU"; sealIco = "v16_check";
-                sealBg = hex(0x0C4A28); sealBd = C_GREEN; sealFg = hex(HEX_GREEN_TEXT);
+                sealBg = hex(UiTheme::HEX_VERDE_ESCURO_0C4A28); sealBd = C_GREEN; sealFg = hex(HEX_GREEN_TEXT);
             } else if (curVote == 0) {
                 seal = "REJEITOU"; sealIco = "v16_x";
-                sealBg = hex(0x4F121C); sealBd = C_SPY; sealFg = hex(HEX_SPY_TEXT);
+                sealBg = hex(UiTheme::HEX_VERMELHO_ESCURO_4F121C); sealBd = C_SPY; sealFg = hex(HEX_SPY_TEXT);
             } else {
                 seal = "AGUARDANDO"; sealIco = "v16_clock";
             }
@@ -199,7 +199,7 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
             int bPx = fitFontPx(g_fontUi800, "NA BATALHA", 15, iw - 32, 12);
             int bw = std::min(iw, textWidth(g_fontUi800, "NA BATALHA", bPx) + 34);
             int by = y + h - 78;
-            roundedRect(ix, by, bw, 30, 8, hex(0x0C4A28, 248), C_GREEN, 2);
+            roundedRect(ix, by, bw, 30, 8, hex(UiTheme::HEX_VERDE_ESCURO_0C4A28, 248), C_GREEN, 2);
             drawSpriteTinted("v16_swords", ix + 8, by + 7, 16, 16, hex(HEX_GREEN_ICON));
             drawText(g_fontUi800, "NA BATALHA", bPx, hex(HEX_GREEN_TEXT), ix + 29, by + 16, 0);
         }

@@ -91,7 +91,7 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
 
         int ax = bx + 14, ay = by + 14, aw = cw - 28;
         roundedRectGrad(ax, ay, aw, artH, RADIUS_PLAYER_CARD - 4, cards[i].artTop, cards[i].artBot, C_BORDER, 1, alpha);
-        drawSceneGrid(ax + 4, ay + 4, aw - 8, artH - 8, 32, hex(0x3A506E, Uint8((56 * int(alpha)) / 255)));
+        drawSceneGrid(ax + 4, ay + 4, aw - 8, artH - 8, 32, hex(UiTheme::HEX_AZUL_MEDIO_3A506E, Uint8((56 * int(alpha)) / 255)));
 
         drawSpriteTinted(cards[i].iconName, ax + (aw - icoSz) / 2, ay + (artH - icoSz) / 2,
                          icoSz, icoSz, cards[i].iconColor, alpha);

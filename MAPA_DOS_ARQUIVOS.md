@@ -1,60 +1,84 @@
 # Mapa dos arquivos — The Resistance
 
 Este arquivo mostra **onde fica cada parte do jogo**, para editar uma tela por
-vez sem mexer no resto. O repositório é público: qualquer pessoa pode **ver**
-os arquivos, mas só você (e quem você convidar) pode **alterar**.
+vez — ou mudar uma cor/componente **uma vez só** e valer no jogo inteiro
+(igual à seleção inteligente do Illustrator).
+O repositório é público: qualquer pessoa pode **ver** os arquivos, mas só
+você (e quem você convidar) pode **alterar**.
 
-## A ideia em uma frase
+## A ideia em duas frases
 
-Cada tela tem (ou vai ter) um arquivo próprio `ui_<tela>.h` em `native/src/`.
-Para mudar só a Home, edita-se só `ui_home.h` — e sai uma atualização só dela.
+- **Tela** = um arquivo `ui_<tela>.h` em `native/src/`. Para mudar só a
+  Home, edita-se só `ui_home.h` e sai uma atualização só dela.
+- **Objeto compartilhado** (banner, placar, card, rodapé, cor, animação) =
+  um componente único. Mudar o banner em `ui_banner.h` muda o banner em
+  **todas** as telas de uma vez. Nunca redesenhar o mesmo objeto por tela.
 
-## Onde editar cada tela
+## Seleção inteligente: para mudar X no jogo inteiro, edite aqui
 
-| Tela | Arquivo principal | O que ainda fica no `main.cpp` |
-|---|---|---|
-| **Home** ✅ completa | `native/src/ui_home.h` — cards, desenho, foco, navegação e comandos (incl. ZL+ZR atualizar) | Só traduzir os botões e executar o comando (trocar de tela, som, carregar save) |
-| **Setup** (Como Jogar / Regras / Jogadores) | `native/src/ui_setup.h` — desenho das 3 abas | Entrada dos botões e teclado de nome |
-| **Papel** (olhos fechados → cortina → revelado) | `native/src/ui_role.h` — desenho dos 3 estágios | Segurar (A), vibração do papel, fila de jogadores |
-| **Convocação** | `native/src/ui_convoke.h` — desenho + selo NA BATALHA | Escolha da equipe e cronômetro |
-| **Dossiê** | `native/src/ui_dossier.h` — carta que desliza da direita | Abrir/fechar e trocar de página |
-| **Grade de jogadores** (Votação, Tiro Final) | `native/src/ui_grid.h` — cards, foto, nome, pílulas R1–R5, selos | Quem está na grade e o que cada modo significa |
-| **Votação** | desenho no `main.cpp` (função `drawGame`) usando a grade | Fila de votos, modos de controle, segredo do VOTOU |
-| **Execução** (Sucesso/Sabotar) | desenho no `main.cpp` (`drawGame`) | Regra anti-entrega e modos de controle |
-| **Revelação** (embaralhar e virar cartas) | desenho no `main.cpp` (`drawGame`) | Tempo de cada carta e sons |
-| **Tiro Final** | grade em `ui_grid.h` + banner no `main.cpp` | Segurar (A) por 1,2 s e mira |
-| **Fim de Jogo** | desenho no `main.cpp` (`drawGame`) | Revanche / voltar ao menu |
-| **Pausa** | desenho no `main.cpp` (`drawPause`) | Itens do menu de pausa |
-| **Regras / Papéis / Controles / Configurações** | desenho no `main.cpp` (`drawRules`) | Abas e ajustes (volume, tema, controles) |
-| **Intro / Tutorial / Teste de controles** | desenho no `main.cpp` | Entrada simples de cada um |
-| **Rede / Atualização** | lógica em `native/src/update_check.cpp` | Telas de download/instalação no `main.cpp` |
+| Quero mudar... | Arquivo único |
+|---|---|
+| Qualquer **cor** (fundo, azul, vermelho, verde, selos, degradês) | `native/src/ui_theme.h` — todos os tokens `HEX_*`. Nenhuma tela tem cor solta no código. |
+| **Banner** de título/impacto | `native/src/ui_banner.h` |
+| **Placar/HUD** (RESISTÊNCIA × ESPIÕES, pílulas R1–R5, rejeições) | `native/src/ui_scoreboard_screen.h` (placar da partida) + `ui_scoreboard.h` (pílulas/HUD) |
+| **Card do jogador** (foto, nome, selos NA BATALHA/VOTOU/APROVOU) | `native/src/ui_card.h` (foto/avatar) + `ui_grid.h` (grade e selos) |
+| **Rodapé** e glifos dos botões (A/B/X/Y/+/-/D-Pad) | `native/src/ui_footer.h` |
+| **Animações** (anel de segurar, brilho de foco, partículas) | `native/src/ui_anim.h` |
+| **Fundo** sala de guerra, casca de painel, fade | `native/src/ui_backdrop.h` |
+| Tamanhos de fonte, margens, raios | `native/src/ui_theme.h` (tokens) |
+| Motor de desenho (fontes, formas, sprites) | `native/src/ui_gfx.h` |
 
-✅ = tela já desfragmentada por completo (piloto: Home, v0.9.7).
+## Onde editar cada tela (todas desfragmentadas ✅)
 
-## Peças compartilhadas (mexer aqui muda o jogo inteiro)
+| Tela | Arquivo |
+|---|---|
+| **Home** | `ui_home.h` — cards, desenho, foco, comandos (incl. ZL+ZR atualizar) |
+| **Setup** (Como Jogar / Regras / Jogadores) | `ui_setup.h` (desenho) + pontes em `ui_wrappers.h` |
+| **Papel** (olhos fechados → cortina → revelado) | `ui_role.h` + `ui_role_screen.h` |
+| **Resumo da sala / Narração da noite** | `ui_prematch.h` / `ui_night.h` |
+| **Convocação** | `ui_convoke.h` + `ui_convoke_screen.h` |
+| **Votação + Execução** (juntas: segredo e anti-entrega) | `ui_vote_execution.h` |
+| **Revelação** (embaralhar e virar cartas) | `ui_reveal.h` |
+| **Tiro Final** | `ui_sniper.h` |
+| **Fim de Jogo** | `ui_gameover.h` |
+| **Pausa** e overlays | `ui_pause.h` |
+| **Dossiê** | `ui_dossier.h` + ponte em `ui_wrappers.h` |
+| **Regras / Papéis / Controles / Configurações** | `ui_rules.h` |
+| **Intro / Tutorial / Teste de controles** | `ui_intro.h` |
+| **Rede / Atualização** (telas e modais) | `ui_net.h` + `ui_update.h` (lógica em `update_check.cpp`) |
+
+## O que ainda fica no `main.cpp` (de propósito)
+
+O `main.cpp` virou a "central": estado global, tradução dos botões físicos,
+roteamento de telas/fases e execução dos comandos. A **entrada** das fases
+da partida (quem apertou o quê, modos de controle, anti-entrega) continua
+nele e em `game_flow.h` (entrar de fase, robôs, entrada simultânea) —
+é o coração do segredo, mexer só com cuidado e teste no aparelho.
+Salvar/carregar mora em `save_io.h`.
+
+## Peças compartilhadas
 
 | Arquivo | O que é |
 |---|---|
-| `native/src/ui_theme.h` | Cores, tamanhos, margens e fontes mínimas — os "tokens" do visual. Mudar uma cor aqui muda em todas as telas. |
-| `native/src/ui_gfx.h` | Motor de desenho: fontes (Saira Condensed + Barlow), rodapé com botões, pílulas R1–R5, foco branco-ciano, avatar/foto, sombras e degradês. |
-| `native/src/game_core.h` | **Regras do jogo** (papéis, missões, votação, bots, salvar/carregar). Não tem desenho. Testado automaticamente. |
-| `native/src/update_check.cpp` | Atualizador: procura versão nova no GitHub, baixa, confere e instala no lugar (ZL+ZR). |
-| `native/src/sound_fx.h` | Sons sintetizados (sem arquivos de áudio). |
-| `native/src/vibration.h` | Vibração dos controles (incl. o código de vibração do papel). |
-| `native/src/version.h` | **Fonte única da versão** do jogo. |
+| `ui_theme.h` | **Tokens**: todas as cores, tamanhos, margens, raios e fontes mínimas. |
+| `ui_gfx.h` | Motor de desenho + inclui os componentes (`ui_anim`, `ui_banner`, `ui_card`, `ui_footer`, `ui_scoreboard`, `ui_backdrop`). |
+| `game_core.h` | **Regras do jogo** (papéis, missões, votação, bots, salvar/carregar). Sem desenho, testado automaticamente. |
+| `game_flow.h` | Fluxo da partida: fases, robôs, grade, entrada simultânea. |
+| `save_io.h` | Perfis, configurações, placar da família, partida salva. |
+| `update_check.cpp` | Atualizador: procura versão nova no GitHub, baixa, confere e instala no lugar (ZL+ZR). |
+| `sound_fx.h` / `vibration.h` | Sons sintetizados / vibração dos controles. |
+| `version.h` | **Fonte única da versão** do jogo. |
 
 ## Imagens, fontes e fundos
 
-Ficam em `native/romfs/` e vão dentro do `.nro`:
-
-- `fonts/` — Saira Condensed e Barlow.
-- `sprites/` — ícones (`v16_*`), retratos dos agentes e emblemas.
-- `backgrounds/` — fundos da sala de guerra.
-- `cacert.pem` — certificado para o atualizador baixar do GitHub com segurança. **Não apagar.**
+Ficam em `native/romfs/` e vão dentro do `.nro`: `fonts/` (Saira Condensed
+e Barlow), `sprites/` (ícones `v16_*`, retratos, emblemas), `backgrounds/`
+e `cacert.pem` (certificado do atualizador — **não apagar**).
 
 ## Como sai uma atualização (automático)
 
-1. Edita-se o arquivo da tela (ex.: só `ui_home.h`).
+1. Edita-se o arquivo da tela (mudança local) **ou** o componente/token
+   (mudança no jogo inteiro).
 2. Sobe a versão em 3 lugares: `native/src/version.h`, `native/Makefile`
    (`APP_VERSION`, mesmo número) e a linha do `changelog-nativo.txt`
    (texto que aparece no Switch, até 500 caracteres, sem aspas).
@@ -70,27 +94,7 @@ Se a versão não mudar, nada é republicado (só testa e compila).
 - `native/tests/test_core.cpp` — regras do jogo (2.290 verificações).
 - `native/tests/test_manifest.cpp` — formato da atualização (33 verificações).
 - Os dois rodam sozinhos no GitHub a cada push; se falhar, nada publica.
-- `native/tests/render_preview.cpp` — gera imagens das 23 telas no PC
-  (opcional, fora do GitHub).
-
-## Plano de desfragmentação (uma tela por atualização)
-
-Ordem segura, da mais fácil para a mais delicada. Cada passo é uma
-atualização própria, sem mudar visual nem regra:
-
-1. ✅ **Home** — feita na v0.9.7 (piloto).
-2. **Dossiê** — já quase pronta; falta só a entrada dos botões.
-3. **Teste de controles** e **Intro/Tutorial** — isoladas e pequenas.
-4. **Pausa** — menu vira lista de comandos.
-5. **Fim de Jogo** — só lê o resultado; fácil de separar.
-6. **Regras** — abas estáticas primeiro, Configurações depois.
-7. **Revelação** — cuidado com o som de cada carta virando.
-8. **Tiro Final** — cuidado com o tempo de segurar o botão.
-9. **Convocação** (entrada) — mistura cronômetro e líder robô.
-10. **Papel + "Esqueci meu papel"** — coração do segredo; testar no aparelho.
-11. **Setup** (entrada) — uma aba por atualização.
-12. **Votação + Execução** por último, juntas — segredo, anti-entrega e os
-    três modos de controle moram aqui. É onde um erro pode entregar o jogo.
+- `native/tests/render_preview.cpp` — gera imagens das 23 telas no PC.
 
 ## Regras que nunca mudam numa edição de tela
 
@@ -102,3 +106,5 @@ atualização própria, sem mudar visual nem regra:
 - Nome do jogador sempre em evidência; foto preenchendo o card.
 - Dossiê por extenso, sem abreviações; nenhum texto cortado ou em duas linhas.
 - Sem barra amarela de seleção; foco branco-ciano com cantoneiras.
+- Cor nova nunca vai solta na tela: entra como token em `ui_theme.h`.
+  Objeto repetido nunca é redesenhado: vira componente compartilhado.

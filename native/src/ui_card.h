@@ -1,0 +1,86 @@
+// ui_card.h — Card do jogador: foto/retrato, iniciais e avatar
+// Componente compartilhado (seleção inteligente): editar aqui muda em todas as telas.
+// Incluído por ui_gfx.h na ordem certa; não incluir direto em tela nova sem ui_gfx.h.
+#pragma once
+
+static inline std::string agentInitials(const std::string& name) {
+    auto nextChar = [](const std::string& s, size_t pos, size_t& len) -> std::string {
+        if (pos >= s.size()) { len = 0; return ""; }
+        unsigned char c = (unsigned char)s[pos];
+        len = (c < 0x80) ? 1 : ((c & 0xE0) == 0xC0 ? 2 : ((c & 0xF0) == 0xE0 ? 3 : 4));
+        if (pos + len > s.size()) len = s.size() - pos;
+        std::string ch = s.substr(pos, len);
+        if (len == 1 && ch[0] >= 'a' && ch[0] <= 'z') ch[0] = char(ch[0] - 32);
+        return ch;
+    };
+    size_t i = 0;
+    while (i < name.size() && name[i] == ' ') i++;
+    if (i >= name.size()) return "?";
+    size_t l1 = 0;
+    std::string first = nextChar(name, i, l1);
+    size_t sp = name.find(' ', i + l1);
+    while (sp != std::string::npos && sp < name.size() && name[sp] == ' ') sp++;
+    size_t l2 = 0;
+    std::string second;
+    if (sp != std::string::npos && sp < name.size()) second = nextChar(name, sp, l2);
+    else if (i + l1 < name.size()) second = nextChar(name, i + l1, l2);
+    return first + second;
+}
+
+// 0 = Neutro (silhueta + iniciais), 1 = Caracterizado (10 retratos monocromáticos de agentes)
+static inline int g_avatarStyle = 1;
+
+// Avatar v1.6: 100% neutro em cor de time (Neutro = silhueta+iniciais; Caracterizado = retrato monocromático)
+// glaze opcional (a > 0) usado APENAS na tela secreta de revelação de papel (azul/vermelho)
+static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::string& name,
+                                      int seatNum = 0, Uint8 alpha = 255, bool goldTag = false,
+                                      int avatarIdx = -1, Color glaze = {0, 0, 0, 0}) {
+    if (w <= 0 || h <= 0 || !g_ren) return;
+    if (g_avatarStyle == 1 && avatarIdx >= 0) {
+        roundedRect(x, y, w, h, 10, hex(UiTheme::HEX_AZUL_FUNDO_0F1724, alpha), hex(UiTheme::HEX_AZUL_ESCURO_283548, alpha), 0);
+        drawSpriteCover("portrait_" + std::to_string(avatarIdx % 10), x, y, w, h, alpha);
+        if (glaze.a > 0) {
+            setColor({glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)});
+            SDL_Rect gr{x, y, w, h};
+            SDL_RenderFillRect(g_ren, &gr);
+        }
+        // Vinheta sutil na base para não competir com o nome
+        setColor({8, 13, 21, Uint8((110 * int(alpha)) / 255)});
+        SDL_Rect vig{x, y + h - 30, w, 30};
+        SDL_RenderFillRect(g_ren, &vig);
+    } else {
+        roundedRectGrad(x, y, w, h, 10, hex(UiTheme::HEX_AZUL_ESCURO_1C2636), hex(UiTheme::HEX_AZUL_FUNDO_0E1521), hex(UiTheme::HEX_AZUL_ESCURO_283548), 0, alpha);
+        if (glaze.a > 0) {
+            setColor({glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)});
+            SDL_Rect gr{x, y, w, h};
+            SDL_RenderFillRect(g_ren, &gr);
+        }
+        drawSceneGrid(x + 2, y + 2, w - 4, h - 4, 24, hex(UiTheme::HEX_AZUL_MEDIO_475A73, Uint8((34 * int(alpha)) / 255)));
+
+        int icoSz = std::min(int(w * 0.72), int(h * 0.54));
+        icoSz = std::max(40, std::min(112, icoSz));
+        int ix = x + (w - icoSz) / 2;
+        int iy = y + (h - icoSz) / 2 - 6;
+        drawSpriteTinted("v16_agent", ix, iy, icoSz, icoSz, hex(UiTheme::HEX_AZUL_CLARO_9FB2C9), Uint8((165 * int(alpha)) / 255));
+
+        std::string init = agentInitials(name);
+        int pillW = std::min(w - 14, 52);
+        int pillH = 24;
+        int px = x + (w - pillW) / 2;
+        int py = y + h - pillH - 10;
+        roundedRect(px, py, pillW, pillH, 7, hex(UiTheme::HEX_AZUL_FUNDO_0B121D, Uint8((230 * int(alpha)) / 255)),
+                    hex(UiTheme::HEX_AZUL_MEDIO_475A73, alpha), 1);
+        drawText(g_fontDisp800, init, 18, hex(UiTheme::HEX_AZUL_GELO_DCE6F2, alpha), px + pillW / 2, py + pillH / 2 + 1, 1);
+    }
+
+    if (seatNum > 0) {
+        roundedRect(x + 8, y + 8, 40, 28, 7, {8, 13, 21, Uint8((224 * int(alpha)) / 255)},
+                    goldTag ? C_AMBER : hex(UiTheme::HEX_AZUL_MEDIO_5B718C, alpha), 1);
+        drawText(g_fontUi800, "P" + std::to_string(seatNum), 16,
+                 goldTag ? hex(UiTheme::HEX_AMARELO_CLARO_F5D488, alpha) : hex(UiTheme::HEX_AZUL_GELO_DCE6F2, alpha), x + 28, y + 23, 1);
+    }
+
+    setColor(hex(UiTheme::HEX_BORDER, alpha));
+    SDL_Rect sep{x + w - 1, y + 2, 1, h - 4};
+    SDL_RenderFillRect(g_ren, &sep);
+}

@@ -37,7 +37,7 @@ static inline void drawSetupHeaderV16(int activeTab, HitFn onHit) {
     int tx = W - MARGIN_X - totalW;
     for (int i = 0; i < 3; i++) {
         bool act = (activeTab == i);
-        roundedRect(tx, 24, widths[i], 38, 9, act ? C_RES_DEEP : hex(0x141E2D), act ? C_ACCENT : C_BORDER, act ? 2 : 1);
+        roundedRect(tx, 24, widths[i], 38, 9, act ? C_RES_DEEP : hex(UiTheme::HEX_AZUL_FUNDO_141E2D), act ? C_ACCENT : C_BORDER, act ? 2 : 1);
         drawText(g_fontDisp700, labels[i], FONT_SETUP_TAB, act ? C_TEXT : C_TEXT2, tx + widths[i] / 2, 44, 1);
         onHit(tx, 24, widths[i], 38, 500 + i);
         tx += widths[i] + gap;
@@ -51,12 +51,12 @@ static inline void drawSwitchV16(int rightX, int cy, bool on, bool dimmed = fals
     int sx = rightX - sw;
     int sy = cy - sh / 2;
     drawText(g_fontUi800, on ? "ATIVO" : "DESLIGADO", 14,
-             on ? hex(0x6EE7B7, a) : hex(0x64748B, a), sx - 10, cy + 1, 2);
-    Color bg = on ? hex(0x134E32, a) : hex(0x182232, a);
-    Color bd = on ? hex(0x2FBF71, a) : hex(0x46586E, a);
+             on ? hex(UiTheme::HEX_CIANO_CLARO_6EE7B7, a) : hex(UiTheme::HEX_AZUL_MEDIO_64748B, a), sx - 10, cy + 1, 2);
+    Color bg = on ? hex(UiTheme::HEX_CIANO_ESCURO_134E32, a) : hex(UiTheme::HEX_AZUL_FUNDO_182232, a);
+    Color bd = on ? hex(UiTheme::HEX_GREEN, a) : hex(UiTheme::HEX_AZUL_MEDIO_46586E, a);
     roundedRect(sx, sy, sw, sh, sh / 2, bg, bd, 1);
     int kx = on ? (sx + sw - 13) : (sx + 13);
-    fillCircle(kx, cy, 9, on ? hex(0x34D399, a) : hex(0x64748B, a));
+    fillCircle(kx, cy, 9, on ? hex(UiTheme::HEX_CIANO_MEDIO_34D399, a) : hex(UiTheme::HEX_AZUL_MEDIO_64748B, a));
 }
 
 template <typename HitFn>
@@ -132,23 +132,23 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
             else roundedRect(bx + 2, by + 10, cw, ch, 18, {0, 0, 0, 120}, {0, 0, 0, 0}, 0);
 
             Color bd = foc ? C_FOCUS : (sel ? C_ACCENT : C_BORDER);
-            roundedRectGrad(bx, by, cw, ch, 18, sel ? hex(0x1B304D) : hex(HEX_CARD_TOP),
+            roundedRectGrad(bx, by, cw, ch, 18, sel ? hex(UiTheme::HEX_AZUL_ESCURO_1B304D) : hex(HEX_CARD_TOP),
                             hex(HEX_CARD_BOT), bd, (foc || sel) ? 3 : 1, alpha);
 
             int ax = bx + 14, ay = by + 14, aw = cw - 28, ah = 178;
             roundedRectGrad(ax, ay, aw, ah, 14, ccards[i].artTop, ccards[i].artBot, C_BORDER, 1, alpha);
-            drawSceneGrid(ax + 4, ay + 4, aw - 8, ah - 8, 32, hex(0x3A506E, Uint8((50 * int(alpha)) / 255)));
+            drawSceneGrid(ax + 4, ay + 4, aw - 8, ah - 8, 32, hex(UiTheme::HEX_AZUL_MEDIO_3A506E, Uint8((50 * int(alpha)) / 255)));
             drawSpriteTinted(ccards[i].ico, ax + (aw - 112) / 2, ay + (ah - 112) / 2, 112, 112, ccards[i].icoCol, alpha);
 
             if (sel) {
                 int bw = 134, bh = 30;
                 roundedRect(ax + aw - bw - 10, ay + 10, bw, bh, 7, C_RES, C_RES, 0);
-                drawSpriteTinted("v16_check", ax + aw - bw - 2, ay + 17, 16, 16, hex(0x04101F));
-                drawText(g_fontUi800, "ESCOLHIDO", 15, hex(0x04101F), ax + aw - bw + 18, ay + 26, 0);
+                drawSpriteTinted("v16_check", ax + aw - bw - 2, ay + 17, 16, 16, hex(UiTheme::HEX_AZUL_FUNDO_04101F));
+                drawText(g_fontUi800, "ESCOLHIDO", 15, hex(UiTheme::HEX_AZUL_FUNDO_04101F), ax + aw - bw + 18, ay + 26, 0);
             }
 
             Color tc = C_TEXT; tc.a = alpha;
-            Color sc = hex(0xCBD8E8); sc.a = alpha;
+            Color sc = hex(UiTheme::HEX_AZUL_GELO_CBD8E8); sc.a = alpha;
             drawText(g_fontDisp800, ccards[i].t1, 38, tc, bx + cw / 2, by + 224, 1);
             drawText(g_fontDisp800, ccards[i].t2, 38, tc, bx + cw / 2, by + 260, 1);
             drawText(g_fontUi700, ccards[i].d1, 18, sc, bx + cw / 2, by + 306, 1);
@@ -261,7 +261,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
             if (f) focusGlow(rx + 24, iy, rw - 48, 68, 12, C_FOCUS, t);
             roundedRect(rx + 24, iy, rw - 48, 68, 12, hex(HEX_ROW_BG, a), f ? C_FOCUS : hex(HEX_BORDER, a), f ? 2 : 1);
 
-            Color iBg = rspecs[i].blue ? hex(0x132B45, a) : hex(0x361822, a);
+            Color iBg = rspecs[i].blue ? hex(UiTheme::HEX_AZUL_ESCURO_132B45, a) : hex(UiTheme::HEX_ROSA_FUNDO_361822, a);
             Color iBd = rspecs[i].blue ? hex(HEX_RES, a) : hex(HEX_SPY, a);
             Color iCol = rspecs[i].blue ? hex(HEX_ACCENT, a) : hex(HEX_SPY_TEXT, a);
             roundedRect(rx + 38, iy + 12, 44, 44, 10, iBg, iBd, 1);
@@ -334,7 +334,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
             SDL_RenderFillRect(g_ren, &accent);
 
             if (d.isBot[i]) {
-                roundedRect(ix, y + h / 2 + 28, std::min(iw, 104), 30, 8, hex(0x0E3054, 240), C_RES, 1);
+                roundedRect(ix, y + h / 2 + 28, std::min(iw, 104), 30, 8, hex(UiTheme::HEX_AZUL_ESCURO_0E3054, 240), C_RES, 1);
                 drawSpriteTinted("v16_bot", ix + 8, y + h / 2 + 35, 16, 16, C_CMD);
                 drawText(g_fontUi800, "ROBÔ", 15, C_CMD, ix + 30, y + h / 2 + 44, 0);
             }

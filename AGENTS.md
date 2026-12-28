@@ -4,7 +4,7 @@ Projeto: **The Resistance — Edição Nintendo Switch OLED** (homebrew `.nro` n
 Dono: joga com os primos na TV da sala. **Responda sempre em português do Brasil.**
 
 ## Leia primeiro
-0. `MAPA_DOS_ARQUIVOS.md` — onde fica cada tela/arquivo e o plano de desfragmentação (uma tela por atualização; Home completa em `ui_home.h` desde a v0.9.7).
+0. `MAPA_DOS_ARQUIVOS.md` — onde fica cada tela/arquivo; desfragmentação geral feita na v0.9.8 (tela por arquivo + componentes/tokens compartilhados: mudar cor/banner/placar uma vez muda no jogo inteiro).
 1. `docs/ARQUITETURA.md` — mapa completo (camadas, estados, controles, receitas, regras técnicas).
 2. `docs/design/01-design-spec.md` — design aprovado (visual, interação, regras dos 2 modos).
 3. `docs/design/00-documento-mestre-gemini.md` — visão original do dono.

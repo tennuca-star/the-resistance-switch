@@ -37,7 +37,7 @@ static inline void drawRoleProgressV16(int cx, int y, int doneCount, int totalPl
     int totalW = dotsW + 14 + txtW;
     int x = cx - totalW / 2;
     for (int i = 0; i < totalPlayers; i++) {
-        Color c = (i < doneCount) ? C_ACCENT : (i == doneCount ? C_FOCUS : hex(0x2B3A4F));
+        Color c = (i < doneCount) ? C_ACCENT : (i == doneCount ? C_FOCUS : hex(UiTheme::HEX_BORDER));
         fillCircle(x + i * (dotW + dotGap) + dotW / 2, y, (i == doneCount) ? 6 : 4, c);
     }
     drawText(g_fontUi700, txt, 18, C_TEXT2, x + dotsW + 14, y + 1, 0);
@@ -187,12 +187,12 @@ static inline void renderRoleV16(const RoleViewData& d, double t) {
 
         for (int i = 0; i < kn; i++) {
             int kx = sx + i * (kcW + gap);
-            roundedRect(kx, ky, kcW, kcH, 14, hex(0x141F30), bdC, 2);
+            roundedRect(kx, ky, kcW, kcH, 14, hex(UiTheme::HEX_AZUL_FUNDO_141F30), bdC, 2);
             drawAgentAvatarV16(kx + 2, ky + 2, kcW - 4, kcH - 80, d.known[i].name,
                                d.known[i].seatNum, 255, false, d.known[i].avatarIdx);
 
             int by = ky + kcH - 76;
-            roundedRect(kx + 2, by, kcW - 4, 74, 10, hex(0x090F19), hex(0x090F19), 0);
+            roundedRect(kx + 2, by, kcW - 4, 74, 10, hex(UiTheme::HEX_AZUL_FUNDO_090F19), hex(UiTheme::HEX_AZUL_FUNDO_090F19), 0);
             int nPx = (kn <= 2) ? 34 : 30;
             drawPlayerName(d.known[i].name, nPx, C_TEXT, kx + kcW / 2, by + 26, kcW - 14, 1);
             drawTextFit(g_fontUi800, d.known[i].tag, 15, accTxt, kx + kcW / 2, by + 54, kcW - 12, 1, 12);

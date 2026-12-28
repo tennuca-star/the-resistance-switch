@@ -51,7 +51,7 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
     std::string cntTxt = std::to_string(d.selectedCount) + " DE " + std::to_string(d.teamSize) + " NA BATALHA";
     int cntW = textWidth(g_fontUi800, cntTxt, FONT_CONV_COUNT) + 54;
     int cntX = W - MARGIN_X - cntW;
-    roundedRect(cntX, hdrY - 19, cntW, 38, 19, ready ? hex(HEX_GREEN_DEEP) : hex(0x162235),
+    roundedRect(cntX, hdrY - 19, cntW, 38, 19, ready ? hex(HEX_GREEN_DEEP) : hex(UiTheme::HEX_AZUL_FUNDO_162235),
                 ready ? C_GREEN : C_ACCENT, 2);
     drawSpriteTinted("v16_swords", cntX + 13, hdrY - 9, 18, 18, ready ? hex(HEX_GREEN_ICON) : C_ACCENT);
     drawText(g_fontUi800, cntTxt, FONT_CONV_COUNT, ready ? hex(HEX_GREEN_TEXT) : C_CMD, cntX + 39, hdrY, 0);
@@ -63,7 +63,7 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
         int tw = textWidth(g_fontUi800, tStr, FONT_CONV_COUNT) + 48;
         int tx = cntX - 12 - tw;
         bool low = (d.timerSec <= 15);
-        roundedRect(tx, hdrY - 19, tw, 38, 19, low ? hex(HEX_SPY_CHIP_BG) : hex(0x131D2D), low ? C_SPY : C_BORDER, 1);
+        roundedRect(tx, hdrY - 19, tw, 38, 19, low ? hex(HEX_SPY_CHIP_BG) : hex(UiTheme::HEX_AZUL_FUNDO_131D2D), low ? C_SPY : C_BORDER, 1);
         drawSpriteTinted("v16_clock", tx + 12, hdrY - 9, 18, 18, low ? hex(HEX_SPY_TEXT) : C_TEXT2);
         drawText(g_fontUi800, tStr, FONT_CONV_COUNT, low ? hex(HEX_SPY_TEXT) : C_TEXT, tx + 38, hdrY, 0);
     }
@@ -121,7 +121,7 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
         int nameY = y + 56;
         if (p.isLeader || p.isNextLeader) {
             const char* cTxt = p.isLeader ? "LÍDER" : "PRÓXIMO LÍDER";
-            Color cBg = p.isLeader ? hex(0x45300A, 248) : hex(0x0E2E52, 248);
+            Color cBg = p.isLeader ? hex(UiTheme::HEX_LARANJA_FUNDO_45300A, 248) : hex(UiTheme::HEX_AZUL_ESCURO_0E2E52, 248);
             Color cBd = p.isLeader ? C_AMBER : C_ACCENT;
             Color cFg = p.isLeader ? hex(HEX_AMBER_TEXT) : C_ACCENT;
             int chipPx = fitFontPx(g_fontUi800, cTxt, FONT_CONV_CHIP, iw - 30, 12);
@@ -140,7 +140,7 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
         if (p.inTeam) {
             int sealPx = fitFontPx(g_fontUi800, "NA BATALHA", FONT_CONV_BATTLE, iw - 30, 12);
             int sw = std::min(iw, textWidth(g_fontUi800, "NA BATALHA", sealPx) + 34);
-            roundedRect(ix, y + h - 88, sw, 32, 8, hex(0x0C4A28, 248), C_GREEN, 2);
+            roundedRect(ix, y + h - 88, sw, 32, 8, hex(UiTheme::HEX_VERDE_ESCURO_0C4A28, 248), C_GREEN, 2);
             drawSpriteTinted("v16_swords", ix + 8, y + h - 80, 17, 17, hex(HEX_GREEN_ICON));
             drawText(g_fontUi800, "NA BATALHA", sealPx, hex(HEX_GREEN_TEXT), ix + 30, y + h - 71, 0);
         }

@@ -1,1 +1,1 @@
-v0.9.7: organizacao interna sem mudar o jogo: tela Home modularizada em arquivo proprio (ui_home.h) e novo MAPA_DOS_ARQUIVOS.md na raiz mostrando onde fica cada tela, para futuras atualizacoes serem rapidas e tela por tela. Visual e regras iguais aos da v0.9.6.
+v0.9.8: desfragmentacao geral sem mudar o jogo: cada tela em arquivo proprio e objetos compartilhados unicos (banner, placar, card, rodape, animacoes e todas as cores em tokens), igual selecao inteligente: mudar uma cor ou componente uma vez muda no jogo inteiro. Visual e regras iguais aos da v0.9.7.
