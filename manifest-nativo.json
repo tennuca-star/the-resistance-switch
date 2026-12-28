@@ -1,8 +1,8 @@
 {
-  "version": "0.9.7",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.7/the-resistance-nativo.nro",
-  "sizeBytes": 15695150,
-  "sha256": "7be70a2d0db9de984f3413174c2c9b838dd6bf8bd269b63a8b24041f024058f0",
-  "changelog": "v0.9.7: organizacao interna sem mudar o jogo: tela Home modularizada em arquivo proprio (ui_home.h) e novo MAPA_DOS_ARQUIVOS.md na raiz mostrando onde fica cada tela, para futuras atualizacoes serem rapidas e tela por tela. Visual e regras iguais aos da v0.9.6. ",
+  "version": "0.9.8",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.9.8/the-resistance-nativo.nro",
+  "sizeBytes": 15691054,
+  "sha256": "b23b723200158471defb321e99df477233dd66acf24dd25a003adbc8b5f3d153",
+  "changelog": "v0.9.8: desfragmentacao geral sem mudar o jogo: cada tela em arquivo proprio e objetos compartilhados unicos (banner, placar, card, rodape, animacoes e todas as cores em tokens), igual selecao inteligente: mudar uma cor ou componente uma vez muda no jogo inteiro. Visual e regras iguais aos da v0.9.7. ",
   "buildDate": "2026-12-27"
 }
