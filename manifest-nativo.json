@@ -1,8 +1,8 @@
 {
-  "version": "0.14.2",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.2/the-resistance-nativo.nro",
+  "version": "0.14.3",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.3/the-resistance-nativo.nro",
   "sizeBytes": 15715630,
-  "sha256": "c79d57c4e06918595d45cb8ad82798f6ba896f41a2884f8d86fae73a8c9d06ad",
-  "changelog": "v0.14.2: auditoria homebrew completa (Sphaira/App Store) - TLS verificado explicito, saida protegida, teste automatico contra a trava voltar. ",
+  "sha256": "30f0b8162894f9ecc56e31a20fb8e26b3a7115a0002e985c7dc99daee18a34dc",
+  "changelog": "v0.14.3: Home inteligente - acao principal grande (Continuar com resumo ou Nova Partida), Regras quieta a direita, foco ja na acao principal, rodape minimo. ",
   "buildDate": "2026-12-28"
 }
