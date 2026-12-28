@@ -1,0 +1,546 @@
+# Build + Release automatico do .nro nativo.
+#
+# Fluxo (push na main tocando native/):
+#   1. testes host (native/tests/test_core.cpp + test_manifest.cpp)
+#   2. garante native/romfs/ + native/icon.jpg
+#      - se ja estao no repo, usa como estao;
+#      - se faltam, baixa o .nro da release anterior (URL do
+#        manifest-nativo.json, conferindo tamanho + SHA-256) e extrai o
+#        romfs com tools/extract_nro_romfs.py. Os assets extraidos sao
+#        commitados de volta uma unica vez (commit do bot, [skip ci]),
+#        entao das proximas vezes eles ja vem do repo.
+#   3. compila no container oficial devkitpro/devkita64 (dkp-pacman
+#      instala os portlibs que o native/Makefile linka)
+#   4. publica Release nativo-v<APP_VERSION> SOMENTE se a versao mudou
+#      (ou se a tag sumiu / manifest dessincronizou / force manual).
+#      Push sem bump de versao = so build + testes + artefato, sem
+#      republicar a mesma versao.
+#   5. atualiza manifest-nativo.json na main (commit do bot, [skip ci])
+#      -> o jogo instalado ve a versao nova e oferece o update no
+#         pop-up / ZL+ZR, sem copiar arquivo na mao.
+#
+# Anti-loop (3 camadas):
+#   - commit do bot leva [skip ci] na mensagem;
+#   - push feito com GITHUB_TOKEN nao dispara workflow de push;
+#   - paths abaixo nao incluem manifest-nativo.json (so o bot mexe nele).
+#
+# Para lancar versao nova: subir APP_VERSION em native/Makefile E
+# kLocalVersion em native/src/update_check.cpp (o CI confere os dois e
+# falha se divergirem, senao o jogo ofereceria update para sempre).
+# Changelog opcional: arquivo changelog-nativo.txt na raiz (1 linha);
+# sem ele, o CI monta a partir dos assuntos dos commits desde a tag
+# anterior.
+
+name: Build e Release Nativo
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "native/**"
+      - "icon.jpg"
+      - "tools/**"
+      - "changelog-nativo.txt"
+      - ".github/workflows/build-release.yml"
+  workflow_dispatch:
+    inputs:
+      force_republish:
+        description: "Republicar mesmo se a versao/tag ja existirem (troca o asset da release e o manifest)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# Um build/publicacao por vez; nunca cancelar um que ja esta publicando.
+concurrency:
+  group: build-release-nativo
+  cancel-in-progress: false
+
+jobs:
+  testes-host:
+    name: Testes host (core + manifest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar e rodar test_core e test_manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra \
+            -I native/src native/tests/test_core.cpp -o /tmp/test_core
+          /tmp/test_core
+          g++ -std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra \
+            -I native/src native/tests/test_manifest.cpp -o /tmp/test_manifest
+          /tmp/test_manifest
+      # native/tests/render_preview.cpp NAO roda aqui: precisa de SDL2 do
+      # host e so gera screenshots de preview; nao bloqueia release.
+
+  build-release:
+    name: Compilar .nro e publicar (se a versao mudou)
+    needs: testes-host
+    runs-on: ubuntu-latest
+    # [skip ci] ja e respeitado pelo GitHub; esta condicao e so cinto e
+    # suspensorio para o commit do bot nunca republicar nada.
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      FORCE_REPUBLISH: ${{ inputs.force_republish || false }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # historico + tags: changelog e push do bot
+
+      - name: Ler versao (Makefile) e decidir o que fazer
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          makefile = open('native/Makefile', encoding='utf-8').read()
+          m = re.search(r'^APP_VERSION\s*:=\s*(\d+\.\d+\.\d+)', makefile, re.M)
+          if not m:
+              sys.exit('ERRO: APP_VERSION nao encontrado em native/Makefile')
+          version = m.group(1)
+          if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+              sys.exit(f'ERRO: APP_VERSION invalida: {version!r} (esperado X.Y.Z)')
+
+          # kLocalVersion e a versao que o jogo instalado acha que tem.
+          # Se divergir do Makefile, o update e oferecido para sempre
+          # (ou nunca). Falhar aqui e melhor que publicar quebrado.
+          # Fonte unica: APP_VERSION_STR em native/src/version.h
+          # (kLocalVersion = APP_VERSION_STR). Fallback: literal antigo.
+          src = open('native/src/version.h', encoding='utf-8').read() \
+              if os.path.exists('native/src/version.h') else ''
+          m2 = re.search(r'APP_VERSION_STR\s+"([^"]+)"', src)
+          if not m2:
+              src = open('native/src/update_check.cpp', encoding='utf-8').read()
+              m2 = re.search(r'kLocalVersion\s*=\s*"([^"]+)"', src)
+          if not m2:
+              sys.exit('ERRO: versao local nao encontrada (version.h/update_check.cpp)')
+          if m2.group(1) != version:
+              sys.exit(
+                  f'ERRO: APP_VERSION={version} mas versao local={m2.group(1)} '
+                  '(native/src/version.h). Suba os dois juntos.')
+
+          manifest = {}
+          try:
+              manifest = json.load(open('manifest-nativo.json', encoding='utf-8'))
+          except Exception as e:
+              print(f'aviso: manifest-nativo.json ilegivel ({e}); tratando como vazio')
+          man_version = str(manifest.get('version', ''))
+          man_url = str(manifest.get('url', ''))
+          man_size = manifest.get('sizeBytes') or 0
+
+          def ver(v):
+              return tuple(int(x) for x in v.split('.')) if re.fullmatch(r'\d+\.\d+\.\d+', v or '') else None
+          if ver(man_version) and ver(version) < ver(man_version):
+              sys.exit(
+                  f'ERRO: APP_VERSION {version} e MENOR que o manifest {man_version}. '
+                  'O jogo nunca oferece downgrade; suba a versao.')
+
+          tag = f'nativo-v{version}'
+          repo = os.environ['GITHUB_REPOSITORY']
+          # A tag/release ja existe? E o asset confere com o manifest?
+          tag_exists = False
+          asset_size = None
+          r = subprocess.run(
+              ['gh', 'api', f'repos/{repo}/releases/tags/{tag}'],
+              capture_output=True, text=True)
+          if r.returncode == 0:
+              tag_exists = True
+              try:
+                  for a in json.loads(r.stdout).get('assets', []):
+                      if a.get('name') == 'the-resistance-nativo.nro':
+                          asset_size = a.get('size')
+              except Exception:
+                  pass
+
+          force = os.environ.get('FORCE_REPUBLISH') == 'true'
+          if force:
+              mode = 'force_replace' if tag_exists else 'publish_new'
+          elif not tag_exists:
+              # Versao nova, OU manifest apontando para release que sumiu.
+              mode = 'publish_new'
+          elif man_version != version or (asset_size is not None and man_size != asset_size):
+              # Release existe mas o manifest nao aponta para ela direito
+              # (ex.: run anterior morreu depois de criar a release).
+              # Conserta so o manifest, a partir do asset ja publicado.
+              mode = 'repair_manifest'
+          else:
+              mode = 'skip'
+
+          print(f'versao={version} manifest={man_version or "(vazio)"} '
+                f'tag={tag} tag_existe={tag_exists} modo={mode}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              f.write(f'version={version}\n')
+              f.write(f'tag={tag}\n')
+              f.write(f'mode={mode}\n')
+              f.write(f'manifest_version={man_version}\n')
+              f.write(f'manifest_url={man_url}\n')
+          PY
+
+      - name: Garantir romfs e icone (repo ou release anterior)
+        id: assets
+        shell: bash
+        env:
+          MANIFEST_URL: ${{ steps.meta.outputs.manifest_url }}
+        run: |
+          set -euo pipefail
+          EXTRACTED=0
+          PREV_NRO=""
+
+          romfs_ok() {
+            [ -d native/romfs ] && [ -n "$(find native/romfs -type f -print -quit 2>/dev/null)" ]
+          }
+
+          download_prev() {
+            # Baixa o .nro publicado e confere tamanho + SHA-256 do manifest.
+            if [ -n "$PREV_NRO" ] && [ -f "$PREV_NRO" ]; then return 0; fi
+            case "$MANIFEST_URL" in
+              https://github.com/*/releases/download/*/the-resistance-nativo.nro) ;;
+              *) echo "ERRO: URL do manifest inesperada: $MANIFEST_URL"; exit 1 ;;
+            esac
+            PREV_NRO=/tmp/prev-the-resistance-nativo.nro
+            echo "Baixando .nro anterior de $MANIFEST_URL"
+            curl -fL --retry 3 -o "$PREV_NRO" "$MANIFEST_URL"
+            python3 - "$PREV_NRO" <<'PY'
+          import hashlib, json, sys
+          m = json.load(open('manifest-nativo.json', encoding='utf-8'))
+          data = open(sys.argv[1], 'rb').read()
+          assert data[0x10:0x14] == b'NRO0', 'magic NRO0 ausente no .nro anterior'
+          assert len(data) == m['sizeBytes'], f"tamanho difere do manifest: {len(data)} != {m['sizeBytes']}"
+          sha = hashlib.sha256(data).hexdigest()
+          assert sha == m['sha256'], f"SHA-256 difere do manifest: {sha} != {m['sha256']}"
+          print(f".nro anterior conferido: {len(data)} bytes, sha256 ok")
+          PY
+          }
+
+          if romfs_ok; then
+            echo "native/romfs/ ja esta no repo; usando como esta."
+          else
+            echo "native/romfs/ ausente/vazio: extraindo da release anterior."
+            if [ ! -f tools/extract_nro_romfs.py ]; then
+              echo "ERRO: native/romfs/ nao esta no repo e tools/extract_nro_romfs.py nao existe."
+              echo "Sem os assets (fontes/sprites/cacert.pem) o .nro sairia quebrado."
+              echo "Adicione o script de extracao ou commite native/romfs/ e rode de novo."
+              exit 1
+            fi
+            download_prev
+            mkdir -p native/romfs
+            # Interface combinada do script: <arquivo.nro> <pasta-de-saida>
+            python3 tools/extract_nro_romfs.py "$PREV_NRO" native/romfs
+            if ! romfs_ok; then
+              echo "ERRO: extracao nao gerou arquivos em native/romfs/."
+              exit 1
+            fi
+            EXTRACTED=1
+          fi
+
+          # cacert.pem e o que o atualizador usa p/ HTTPS (romfs:/cacert.pem).
+          # Sem ele o jogo compila mas nunca mais se atualiza: falhar alto.
+          if [ ! -f native/romfs/cacert.pem ]; then
+            echo "ERRO: native/romfs/cacert.pem ausente (updater depende dele)."
+            find native/romfs -type f | head -50
+            exit 1
+          fi
+          echo "romfs: $(find native/romfs -type f | wc -l) arquivos, $(du -sh native/romfs | cut -f1)"
+
+          # Icone: o Makefile procura native/icon.jpg (gitignored ate agora).
+          # Ordem: native/icon.jpg > icon.jpg da raiz (versionado) >
+          # icone embutido no .nro anterior > build sem icone (NO_ICON=1,
+          # o elf2nro usa o icone padrao do libnx; documentado, nao quebra).
+          NO_ICON_FLAG=""
+          if [ -f native/icon.jpg ]; then
+            echo "icone: native/icon.jpg do repo"
+          elif [ -f icon.jpg ]; then
+            cp icon.jpg native/icon.jpg
+            echo "icone: copiado de icon.jpg da raiz"
+          else
+            download_prev || true
+            if [ -n "$PREV_NRO" ] && [ -f "$PREV_NRO" ] && python3 - "$PREV_NRO" native/icon.jpg <<'PY'
+          import struct, sys
+          data = open(sys.argv[1], 'rb').read()
+          # Cabecalho de assets do NRO: magic 'ASET' + versao + 3 pares
+          # (offset, tamanho) de icone/NACP/romfs, tudo u64 little-endian.
+          i = data.find(b'ASET')
+          ok = False
+          while i != -1 and i + 56 <= len(data):
+              _magic, _ver, icon_off, icon_size = struct.unpack_from('<4sIQQ', data, i)
+              if 0 < icon_size < 1024 * 1024 and icon_off + icon_size <= len(data) \
+                      and data[icon_off:icon_off + 2] == b'\xff\xd8':  # JPEG
+                  open(sys.argv[2], 'wb').write(data[icon_off:icon_off + icon_size])
+                  ok = True
+                  break
+              i = data.find(b'ASET', i + 1)
+          sys.exit(0 if ok else 1)
+          PY
+            then
+              echo "icone: extraido do .nro anterior"
+            else
+              echo "AVISO: nenhum icone encontrado; compilando com NO_ICON=1 (icone padrao do libnx)."
+              NO_ICON_FLAG="NO_ICON=1"
+            fi
+          fi
+
+          {
+            echo "romfs_extracted=$EXTRACTED"
+            echo "no_icon_flag=$NO_ICON_FLAG"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Compilar no container devkitPro
+        shell: bash
+        env:
+          NO_ICON_FLAG: ${{ steps.assets.outputs.no_icon_flag }}
+        run: |
+          set -euo pipefail
+          docker pull devkitpro/devkita64:latest
+          docker run --rm \
+            -v "$PWD:/work" -w /work \
+            -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+            -e NO_ICON_FLAG="$NO_ICON_FLAG" \
+            devkitpro/devkita64:latest \
+            bash -euo pipefail -c '
+              export DEVKITPRO=/opt/devkitpro
+              export DEVKITA64=/opt/devkitpro/devkitA64
+              export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$DEVKITPRO/portlibs/switch/bin:$PATH"
+              # Portlibs que o native/Makefile linka:
+              #   -lSDL2 -> switch-sdl2 | -lcurl -> switch-curl
+              #   -lmbedtls/-lmbedx509/-lmbedcrypto -> switch-mbedtls
+              #   -lEGL/-lglapi/-ldrm_nouveau -> switch-mesa (+ deps)
+              #   -lz -> switch-zlib | -lnx/-lpthread/-lm vem do libnx/toolchain
+              if ! dkp-pacman -Syu --noconfirm --needed \
+                    switch-sdl2 switch-curl switch-mbedtls switch-mesa switch-zlib; then
+                echo "ERRO no dkp-pacman. Pacotes switch-* disponiveis:"
+                dkp-pacman -Ss "^switch-" || true
+                exit 1
+              fi
+              cd native
+              make clean
+              # shellcheck disable=SC2086
+              make -j"$(nproc)" $NO_ICON_FLAG
+              ls -l the-resistance-nativo.nro
+              # Devolver a posse dos arquivos p/ o runner (container e root).
+              chown -R "$HOST_UID:$HOST_GID" /work/native || true
+            '
+
+      - name: Validar o .nro gerado
+        id: nro
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp native/the-resistance-nativo.nro dist/the-resistance-nativo.nro
+          python3 - <<'PY'
+          import hashlib, os, sys
+          data = open('dist/the-resistance-nativo.nro', 'rb').read()
+          # Mesmos limites que o jogo aceita no manifest (manifest_util.h).
+          if data[0x10:0x14] != b'NRO0':
+              sys.exit('ERRO: magic NRO0 ausente no .nro gerado')
+          if not (100_000 <= len(data) <= 256 * 1024 * 1024):
+              sys.exit(f'ERRO: tamanho fora do aceito pelo jogo: {len(data)}')
+          sha = hashlib.sha256(data).hexdigest()
+          print(f'.nro ok: {len(data)} bytes sha256={sha}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              f.write(f'size={len(data)}\nsha256={sha}\n')
+          PY
+
+      - name: Guardar o .nro como artefato do run
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-resistance-nativo-v${{ steps.meta.outputs.version }}
+          path: dist/the-resistance-nativo.nro
+          retention-days: 14
+
+      - name: Publicar release / consertar manifest / pular
+        id: publish
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          MODE: ${{ steps.meta.outputs.mode }}
+          MANIFEST_VERSION: ${{ steps.meta.outputs.manifest_version }}
+          BUILT_SIZE: ${{ steps.nro.outputs.size }}
+          BUILT_SHA: ${{ steps.nro.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+
+          # Changelog: arquivo opcional na raiz, senao assuntos dos
+          # commits desde a tag anterior (sem commits do bot).
+          if [ -f changelog-nativo.txt ] && [ -s changelog-nativo.txt ]; then
+            CHANGELOG="$(head -c 500 changelog-nativo.txt | tr '\n\r' '  ')"
+          else
+            git fetch --tags --force --quiet origin || true
+            RANGE="HEAD"
+            if [ -n "$MANIFEST_VERSION" ] && git rev-parse "nativo-v$MANIFEST_VERSION" >/dev/null 2>&1; then
+              RANGE="nativo-v$MANIFEST_VERSION..HEAD"
+            fi
+            SUBJECTS="$(git log --no-merges --pretty=%s "$RANGE" \
+              | grep -v '\[skip ci\]' | head -5 | paste -sd ';' - | sed 's/;/; /g' || true)"
+            if [ -n "$SUBJECTS" ]; then
+              CHANGELOG="v$VERSION: $SUBJECTS"
+            else
+              CHANGELOG="v$VERSION: atualizacao automatica (build CI)"
+            fi
+          fi
+          # O parser do jogo (jsonString) nao gosta de aspas/barra invertida.
+          CHANGELOG="$(printf '%s' "$CHANGELOG" | tr -d '"\\' | head -c 500)"
+          echo "changelog: $CHANGELOG"
+
+          FINAL_SIZE="$BUILT_SIZE"
+          FINAL_SHA="$BUILT_SHA"
+
+          case "$MODE" in
+            skip)
+              echo "Versao $VERSION ja publicada e manifest confere: nada a republicar."
+              ;;
+            publish_new)
+              {
+                echo "$CHANGELOG"
+                echo
+                echo "Build automatico (GitHub Actions) do commit $GITHUB_SHA."
+                echo "Tamanho: $BUILT_SIZE bytes"
+                echo "SHA-256: $BUILT_SHA"
+              } > /tmp/release-notes.md
+              gh release create "$TAG" dist/the-resistance-nativo.nro \
+                --title "The Resistance v$VERSION" \
+                --notes-file /tmp/release-notes.md \
+                --target "$GITHUB_SHA" \
+                --latest
+              ;;
+            force_replace)
+              gh release upload "$TAG" dist/the-resistance-nativo.nro --clobber
+              gh release edit "$TAG" --title "The Resistance v$VERSION" \
+                --notes "$CHANGELOG (republicado manualmente via CI, commit $GITHUB_SHA)" \
+                --latest
+              ;;
+            repair_manifest)
+              # Nao troca o asset publicado: o manifest passa a apontar
+              # para o arquivo que JA esta na release (tamanho/SHA reais).
+              mkdir -p /tmp/existing
+              gh release download "$TAG" \
+                --pattern the-resistance-nativo.nro --dir /tmp/existing --clobber
+              python3 - > /tmp/final-asset.txt <<'PY'
+          import hashlib
+          data = open('/tmp/existing/the-resistance-nativo.nro', 'rb').read()
+          assert data[0x10:0x14] == b'NRO0', 'magic NRO0 ausente no asset publicado'
+          print(len(data), hashlib.sha256(data).hexdigest())
+          PY
+              read -r FINAL_SIZE FINAL_SHA < /tmp/final-asset.txt
+              echo "manifest sera consertado p/ o asset existente: $FINAL_SIZE bytes $FINAL_SHA"
+              ;;
+            *)
+              echo "ERRO: modo desconhecido: $MODE"; exit 1 ;;
+          esac
+
+          {
+            echo "changelog<<CHANGELOG_EOF"
+            echo "$CHANGELOG"
+            echo "CHANGELOG_EOF"
+            echo "final_size=$FINAL_SIZE"
+            echo "final_sha256=$FINAL_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Atualizar manifest-nativo.json
+        if: steps.meta.outputs.mode != 'skip'
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          CHANGELOG: ${{ steps.publish.outputs.changelog }}
+          FINAL_SIZE: ${{ steps.publish.outputs.final_size }}
+          FINAL_SHA: ${{ steps.publish.outputs.final_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess
+          version = os.environ['VERSION']
+          manifest = {
+              'version': version,
+              'url': ('https://github.com/' + os.environ['GITHUB_REPOSITORY'] +
+                      '/releases/download/' + os.environ['TAG'] +
+                      '/the-resistance-nativo.nro'),
+              'sizeBytes': int(os.environ['FINAL_SIZE']),
+              'sha256': os.environ['FINAL_SHA'],
+              'changelog': os.environ['CHANGELOG'],
+              'buildDate': subprocess.check_output(
+                  ['date', '+%F'], env={**os.environ, 'TZ': 'America/Sao_Paulo'}
+              ).decode().strip(),
+          }
+          with open('manifest-nativo.json', 'w', encoding='utf-8') as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write('\n')
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Commit do bot (manifest e/ou assets extraidos) [skip ci]
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          MODE: ${{ steps.meta.outputs.mode }}
+          ROMFS_EXTRACTED: ${{ steps.assets.outputs.romfs_extracted }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ "$MODE" != "skip" ]; then
+            git add manifest-nativo.json
+          fi
+
+          if [ "$ROMFS_EXTRACTED" = "1" ]; then
+            # Assets viram versionados: tirar do .gitignore e commitar.
+            # So acontece na primeira vez (depois o romfs ja vem do repo).
+            sed -i '\|^native/romfs/$|d; \|^native/icon\.jpg$|d' .gitignore
+            git add .gitignore
+            git add -f native/romfs
+            if [ -f native/icon.jpg ]; then
+              git add -f native/icon.jpg
+            fi
+          fi
+
+          if git diff --cached --quiet; then
+            echo "Nada para commitar (manifest ja estava certo e romfs ja versionado)."
+            exit 0
+          fi
+
+          git commit -m "CI: manifest-nativo.json v$VERSION + assets do romfs [skip ci]"
+          # Push com rebase + 1 retry, caso a main tenha andado durante o build.
+          for attempt in 1 2; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "Commit do bot publicado na main."
+              exit 0
+            fi
+            echo "Push falhou (tentativa $attempt); tentando de novo apos rebase..."
+            sleep 5
+          done
+          echo "ERRO: nao consegui publicar o commit do bot."
+          echo "A release ja existe; o proximo push na main conserta o manifest"
+          echo "sozinho (modo repair_manifest), ou rode este workflow na mao."
+          exit 1
+
+      - name: Resumo
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          MODE: ${{ steps.meta.outputs.mode }}
+          SIZE: ${{ steps.nro.outputs.size }}
+          SHA: ${{ steps.nro.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## The Resistance nativo v$VERSION"
+            echo
+            echo "- Modo: \`$MODE\` (skip = versao ja publicada, so build+testes)"
+            echo "- .nro compilado: $SIZE bytes"
+            echo "- SHA-256: \`$SHA\`"
+            if [ "$MODE" != "skip" ]; then
+              echo "- Release \`nativo-v$VERSION\` + manifest atualizados."
+              echo "- No Switch: abrir o jogo e aceitar o pop-up de atualizacao (ou ZL+ZR)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
