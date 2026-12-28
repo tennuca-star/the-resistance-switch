@@ -3,8 +3,10 @@
 // native/tests/render_preview.cpp leem daqui. Ao bumpar, atualize também
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
-#define APP_VERSION_STR "0.12.0"
+#define APP_VERSION_STR "0.13.0"
 
+// v0.13.0 — imersao 3m: estado por cor no card (sem carimbo), dieta de
+// texto, intersticiais + transicoes, rodape vetorial, docs/DESIGN.md.
 // v0.12.0 — resolucao nativa de verdade: escala lida da saida real
 // (720p portatil x 1080p dock/TV), texto com retangulo exato (1 texel =
 // 1 pixel), degrade em passos de pixel do aparelho, primitivas 384px,

@@ -1,4 +1,4 @@
-# Atualizador do jogo — como funciona (v0.10.0)
+# Atualizador do jogo — como funciona (v0.10.0) · v0.13.0
 
 ## Para o Thiago (simples assim)
 

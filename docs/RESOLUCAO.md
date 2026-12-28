@@ -1,4 +1,4 @@
-# Resolução — portátil 720p e TV 1080p de verdade
+# Resolução — portátil 720p e TV 1080p de verdade · v0.13.0
 
 O jogo **não** desenha em 720p e estica para a TV. Ele desenha direto na
 resolução de saída: **1280×720 no portátil** e **1920×1080 na dock/TV**.
@@ -43,14 +43,26 @@ arquivo-fonte em `native/romfs/`:
 
 - **Ícones** (`v16_*`, papéis): 256×256 — exibidos bem menores que isso;
   nítidos nas duas resoluções.
-- **Retratos** (`portrait_*`): 256×320 — nos cards grandes da votação o
-  retrato ocupa ~270px de largura na TV, ou seja, amplia ~5%: praticamente
-  nítido. Na tela de papel revelado, maior, amplia um pouco mais.
-- **Agentes** (`agent_*`): 192×192 — ampliação leve nos cards grandes.
-- **Arte da Home** (`home_*`): 340×260 — suficiente para o tamanho exibido.
-- **Fundos** (`backgrounds/bg_*_v16`): 1280×720 — é a camada que mais
-  amplia na TV (1,5×). Como é fundo escuro atrás de tudo, o efeito é
-  suave; para ficar perfeito um dia, gerar os fundos em 1920×1080.
+- **Retratos** (`portrait_*`): 256×320 — é o gargalo real de nitidez.
+  Nos cards grandes amplia ~1,4× na votação secreta, ~1,8× na cortina do
+  papel e ~2,0× no tiro final com 5–6 jogadores (nesses dois últimos já
+  ampliava até no portátil). Correção de verdade um dia: retratos em
+  512×640 (o carregador lê o PNG como está, sem mudar código).
+- **Agentes** (`agent_*`): 192×192, exibidos a 66px na TV — sobra.
+- **Ícones da Home** (`v16_book`/`v16_shield`/`v16_history`): 256×256 de
+  fonte, exibidos a ~176 unidades lógicas = 264px na TV — ampliação de
+  3%, desprezível.
+- **Fundos** (`backgrounds/bg_*_v16`): 1280×720 exibidos em 1920×1080
+  (1,5×). São imagens escuras de baixo detalhe atrás de tudo, então o
+  efeito é suave; um dia, gerar em 1920×1080 (o carregador aceita).
+- **Legados sem uso no código** (medido em 28/12/2026, ~3,4 MB no total):
+  fundos antigos `bg_warroom.png` (1006 KB), `bg_red_alert.png` (1002 KB)
+  e `bg_tactical.png` (659 KB); arte antiga da Home `home_play/rules/
+  continue/updates.png` (~155 KB cada); `card_success.png` (100 KB);
+  ícones `v16_audio/mediator/pass/vibration/dpad.png` (o D-Pad do rodapé
+  virou vetor na v0.13.0); fontes legadas `body.ttf`, `body-bold.ttf`,
+  `display.ttf`. Limpar um dia deixa o .nro menor — a remoção não é feita
+  por snapshot (só texto), precisa de commit com deleção.
 
 ## Trocar dock ↔ portátil no meio do jogo
 

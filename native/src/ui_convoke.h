@@ -35,20 +35,18 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
     if (n <= 0) return;
     bool lastChance = (d.consecutiveRejections >= 4);
 
-    // S1: guia da rodada — quem faz o quê agora, em uma frase.
+    // v0.13.0 dieta de texto: coroa + nome do líder + quantos faltam.
+    // A frase longa saiu; ícone + nome + número se leem a 3m.
     int hdrY = 126;
-    if (d.leaderIsBot) {
-        drawTextFit(g_fontDisp800, d.leaderName + " (ROBÔ) está escolhendo a equipe...", 30,
-                    C_TEXT2, MARGIN_X, hdrY, W - 2 * MARGIN_X - 330, 0, 22);
-    } else {
-        std::string guide = d.leaderName + ", escolha " + std::to_string(d.teamSize) +
-                            (d.teamSize == 1 ? " pessoa" : " pessoas") + " para a missão";
-        drawTextFit(g_fontDisp800, guide, 32, C_TEXT, MARGIN_X, hdrY, W - 2 * MARGIN_X - 330, 0, 22);
-    }
+    drawSpriteTinted("v16_crown", MARGIN_X, hdrY - 20, 40, 40, C_AMBER);
+    std::string guide = d.leaderName + (d.leaderIsBot ? " (robô)" : "") +
+                        "  ·  escolha " + std::to_string(d.teamSize);
+    drawTextFit(g_fontDisp800, guide, 36, C_TEXT, MARGIN_X + 52, hdrY,
+                W - 2 * MARGIN_X - 382, 0, 22);
 
     // Contador à direita (ícone + texto, S6)
     bool ready = (d.selectedCount == d.teamSize);
-    std::string cntTxt = std::to_string(d.selectedCount) + " DE " + std::to_string(d.teamSize) + " NA BATALHA";
+    std::string cntTxt = std::to_string(d.selectedCount) + " / " + std::to_string(d.teamSize);
     SealSpec cntSeal = sealTone(ready ? SealTone::CounterOk : SealTone::CounterWait, cntTxt, "v16_swords");
     cntSeal.h = 38; cntSeal.radius = 19; cntSeal.fontPx = FONT_CONV_COUNT;
     cntSeal.iconSz = 18; cntSeal.iconDx = 13; cntSeal.textDx = 39;
@@ -113,27 +111,14 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
         banner.avatarW = (cols == 3) ? 148 : (cols == 4 ? 106 : 84);
         banner.avatarH = h - 54;
         banner.namePx = (cols == 3) ? 52 : (cols == 4 ? 42 : 36);
-        banner.nameY = (p.isLeader || p.isNextLeader) ? 74 : 56;
+        banner.nameY = 62;
         banner.nameColor = hex(HEX_TEXT, alpha);
-        PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
-        int ix = info.infoX, iw = info.infoW;
-
-        if (p.isLeader || p.isNextLeader) {
-            SealSpec chip = sealTone(p.isLeader ? SealTone::Leader : SealTone::NextLeader,
-                                     p.isLeader ? "LÍDER" : "PRÓXIMO LÍDER", "v16_crown");
-            chip.h = 28; chip.fontPx = FONT_CONV_CHIP;
-            chip.iconDx = 6; chip.textDx = 26; chip.widthPad = 32; chip.fitSlack = 30;
-            drawSealFit(ix, y + 12, iw, chip);
-        }
-
-        // Selo NA BATALHA verde com ícone + texto (visível em 5–10).
-        if (p.inTeam) {
-            SealSpec seal = sealTone(SealTone::Battle, "NA BATALHA", "v16_swords");
-            seal.h = 32; seal.fontPx = FONT_CONV_BATTLE;
-            seal.iconSz = 17; seal.iconDy = 8; seal.textDx = 30;
-            seal.widthPad = 34; seal.fitSlack = 30;
-            drawSealFit(ix, y + h - 88, iw, seal);
-        }
+        // v0.13.0: estado no próprio card (verde=na batalha, âmbar=líder,
+        // azul=próximo líder) com ícone redondo no canto. Sem carimbo.
+        banner.state = p.inTeam ? CardState::Battle
+                       : p.isLeader ? CardState::Leader
+                       : p.isNextLeader ? CardState::NextLeader : CardState::None;
+        drawPlayerBanner(x, y, w, h, banner);
 
         // Faixa inferior com as 5 pílulas ovais R1–R5 (mantidas, legíveis).
         drawRoundPillsBar(x, y, w, h, p.roundHist, 42, 39, 34, 10, (cols == 5) ? 4 : 6);

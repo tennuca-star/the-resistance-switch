@@ -38,7 +38,7 @@ static inline int measureGlyphRange(const std::string& tok, size_t begin, size_t
     if (eq("+") || eq("-") || eq("−")) return 32;            // círculo Ø32
     if (eq("Segurar A")) return 112;                          // cruz + "segure"
     if (eq("L") || eq("R")) return 44;                        // ombro h32
-    if (eq("ZL") || eq("ZR") || eq("L/R")) return 56;
+    if (eq("ZL") || eq("ZR") || eq("L/R") || eq("SL") || eq("SR")) return 56;
     return std::max(48, textWidth(g_fontUi800, tok.substr(begin, end - begin), 17) + 22);
 }
 static inline int measureGlyph(const std::string& tok) {
@@ -85,7 +85,14 @@ static inline void drawGlyph(int x, int cy, const std::string& tok, bool cross =
         return;
     }
     if (tok == "D-Pad") {
-        drawSprite("v16_dpad", x, cy - 18, 36);
+        // v0.13.0: cruz desenhada em vetor (arredondada), nao sprite pixelado.
+        int cx = x + 18;
+        fillCircle(cx, cy + 2, 19, {0, 0, 0, 130});
+        roundedRect(cx - 7, cy - 18, 14, 36, 6, hex(UiTheme::HEX_AZUL_ESCURO_1A2638),
+                    hex(UiTheme::HEX_AZUL_MEDIO_5B718C), 1);
+        roundedRect(cx - 18, cy - 7, 36, 14, 6, hex(UiTheme::HEX_AZUL_ESCURO_1A2638),
+                    hex(UiTheme::HEX_AZUL_MEDIO_5B718C), 1);
+        fillCircle(cx, cy, 4, C_FOCUS);
         return;
     }
     if (tok == "A" || tok == "B" || tok == "X" || tok == "Y") {
@@ -110,7 +117,8 @@ static inline void drawGlyph(int x, int cy, const std::string& tok, bool cross =
         drawText(g_fontUi700, "segure", 20, C_FOCUS, x + (cross ? 50 : 32), cy + 1);
         return;
     }
-    if (tok == "L" || tok == "R" || tok == "ZL" || tok == "ZR" || tok == "L/R") {
+    if (tok == "L" || tok == "R" || tok == "ZL" || tok == "ZR" || tok == "L/R" ||
+        tok == "SL" || tok == "SR") {
         int w = measureGlyph(tok);
         roundedRect(x, cy - 15, w, 32, 10, {0, 0, 0, 130}, {0, 0, 0, 0}, 0);
         roundedRect(x, cy - 16, w, 32, 10, hex(UiTheme::HEX_AZUL_ESCURO_1A2638),
@@ -139,9 +147,7 @@ static inline void drawButtonPill(int x, int y, const std::string& tok, const st
              isPrimary ? C_TEXT : C_TEXT2, lx, cy + 1);
     if (isPrimary) { // ação principal: rótulo brilhante + sublinhado
         int lw = textWidth(g_fontUi700, label, UiTheme::FONT_FOOTER_LABEL);
-        setColor(C_FOCUS);
-        SDL_Rect ul{lx + 1, cy + 16, std::max(8, lw - 6), 3};
-        SDL_RenderFillRect(g_ren, &ul);
+        roundedRect(lx + 1, cy + 15, std::max(8, lw - 6), 5, 2, C_FOCUS, C_FOCUS, 0);
     }
 }
 
@@ -202,14 +208,19 @@ static inline void drawChoiceCard(int x, int y, int w, int h, const ChoiceCardSp
     roundedRectGrad(x, y, w, h, 20, s.topCol, s.botCol, s.border, 3);
     if (s.kind == ChoiceCardKind::Compact) {
         drawGlyph(x + 36, y + h / 2, s.glyph, true);
-        drawText(g_fontDisp800, s.title, 50, s.titleColor, x + 100, y + h / 2 - 24);
-        drawText(g_fontUi700, s.sub, 19, s.subColor, x + 100, y + h / 2 + 24);
+        if (s.sub.empty()) // v0.13.0: só a palavra gigante + ícone
+            drawText(g_fontDisp800, s.title, 58, s.titleColor, x + 100, y + h / 2 + 2);
+        else {
+            drawText(g_fontDisp800, s.title, 50, s.titleColor, x + 100, y + h / 2 - 24);
+            drawText(g_fontUi700, s.sub, 19, s.subColor, x + 100, y + h / 2 + 24);
+        }
         drawSpriteTinted(s.icon, x + w - 82, y + (h - 58) / 2, 58, 58, s.iconColor);
     } else {
         roundedRect(x + 28, y + 52, 132, 132, 24, s.iconBoxFill, s.border, 2);
         drawSpriteTinted(s.icon, x + 52, y + 76, 84, 84, s.iconColor);
-        drawText(g_fontDisp800, s.title, 56, s.titleColor, x + 184, y + 72);
-        drawText(g_fontUi700, s.sub, 20, s.subColor, x + 184, y + 120);
+        drawText(g_fontDisp800, s.title, s.sub.empty() ? 64 : 56, s.titleColor,
+                 x + 184, s.sub.empty() ? y + 96 : y + 72);
+        if (!s.sub.empty()) drawText(g_fontUi700, s.sub, 20, s.subColor, x + 184, y + 120);
         drawGlyph(x + 190, y + 174, s.glyph, true);
         drawText(g_fontUi700, s.hint, 19, s.hintColor, x + 246, y + 175);
     }

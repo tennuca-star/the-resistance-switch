@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Especificação Completa de UI/UX e Arquitetura C++ — **A RESISTÊNCIA**
 **Plataforma:** Nintendo Switch OLED (Homebrew `.nro` via `devkitPro` / `libnx` / `SDL2` + `SDL2_image` + `SDL2_ttf`)
 **Idioma:** 100% Português do Brasil (`A RESISTÊNCIA`)

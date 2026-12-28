@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Mapa Mental de Assets, Possibilidades e Direção de Arte — The Resistance (Switch)
 
 Este documento é o seu **estudo completo e painel de filtros** para decidir, com calma e clareza, **o que vale a pena gerar por Inteligência Artificial**, **o que fica melhor desenhado via código C++ (SDL2)** e **todas as possibilidades reais de uma partida (de 5 a 10 jogadores)**.

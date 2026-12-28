@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # The Resistance — Correções e sugestões (documento unificado)
 
 > Junção de dois documentos: (1) correções/sugestões do Muse comparando o código v0.9.5 com o HTML aprovado v1.6 e (2) `MELHORIAS_UI_UX_THE_RESISTANCE_1_lrd5.md`, análise de UI/UX sobre o commit `693f1fc` e as 23 telas de `preview_real/`.

@@ -23,12 +23,11 @@ static void drawScoreBar(double t = 0.0) {
     int nPlayers = std::max(5, int(g_game.players.size()));
     game::MissionConfig curMc{};
     bool hasMc = game::missionConfig(nPlayers, std::min(4, g_game.missionIndex), curMc);
-    std::string rLbl = "RODADA " + std::to_string(roundNum);
-    if (hasMc && curMc.teamSize > 0)
-        rLbl += " · EQUIPE DE " + std::to_string(curMc.teamSize);
-    drawText(g_fontUi800, rLbl, 18, C_TEXT2, W / 2, 20, 1);
-
-    const int pw = 72, ph = 32, pgap = 10;
+    // v0.13.0: sem frase embaixo do placar — as pílulas R1–R5 (maiores)
+    // já dizem rodada, tamanho da equipe e resultado. (roundNum/hasMc
+    // seguem calculados p/ compatibilidade de leitura do código.)
+    (void)roundNum; (void)hasMc; (void)curMc;
+    const int pw = 80, ph = 38, pgap = 10;
     int px0 = centeredRowStartX(5, pw, pgap);
     for (int i = 0; i < 5; i++) {
         auto& r = g_game.missionResults[i];
@@ -40,9 +39,9 @@ static void drawScoreBar(double t = 0.0) {
         int teamSize = game::missionConfig(nPlayers, i, mc) ? mc.teamSize : -1;
         int sab = r.completed ? r.sabotageCount : -1;
         int extra = cur ? int(round(2.5 * (0.5 + 0.5 * sin(t * 3.9)))) : 0;
-        drawRoundPillV16(px0 + i * (pw + pgap) - extra, 36 - extra / 2, pw + extra * 2, ph + extra,
+        drawRoundPillV16(px0 + i * (pw + pgap) - extra, 18 - extra / 2, pw + extra * 2, ph + extra,
                          i + 1, st, false, teamSize, sab);
     }
 
-    drawRejectionsRow(g_game.consecutiveRejections, 90);
+    drawRejectionsRow(g_game.consecutiveRejections, 84);
 }

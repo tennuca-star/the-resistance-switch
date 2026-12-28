@@ -83,47 +83,42 @@ static inline void drawScoreSide(ScoreSide side, int score) {
     drawSpriteTinted(res ? "v16_shield" : "v16_mask", iconX + 10, 34, 42, 42,
                      res ? C_ACCENT : hex(UiTheme::HEX_SPY_TEXT));
     std::string num = std::to_string(score);
+    // v0.13.0: brasão + número gigante; nome do time saiu (ícone diz).
+    // Três pontinhos embaixo = faltam p/ vencer (cheio = já tem).
     if (res) {
-        drawText(g_fontUi800, "RESISTÊNCIA", 17, C_CMD, 126, 36);
-        drawText(g_fontDisp800, num, 42, C_TEXT, 126, 72);
-        int sw = textWidth(g_fontDisp800, num, 42);
-        drawText(g_fontDisp700, " / 3", 22, C_MUTED, 126 + sw + 2, 78);
+        drawText(g_fontDisp800, num, 56, C_TEXT, 126, 56);
+        int sw = textWidth(g_fontDisp800, num, 56);
+        drawText(g_fontDisp700, " / 3", 24, C_MUTED, 126 + sw + 4, 66);
+        for (int k = 0; k < 3; k++)
+            fillCircle(134 + k * 22, 92, 7, k < score ? C_RES : hex(UiTheme::HEX_AZUL_MEDIO_46586E));
     } else {
         int textRight = W - 48 - 62 - 16;
-        drawText(g_fontUi800, "ESPIÕES", 17, hex(UiTheme::HEX_SPY_TEXT), textRight, 36, 2);
-        int swSlash = textWidth(g_fontDisp700, " / 3", 22);
-        drawText(g_fontDisp700, " / 3", 22, C_MUTED, textRight, 78, 2);
-        drawText(g_fontDisp800, num, 42, C_TEXT, textRight - swSlash - 2, 72, 2);
+        int swSlash = textWidth(g_fontDisp700, " / 3", 24);
+        drawText(g_fontDisp700, " / 3", 24, C_MUTED, textRight, 66, 2);
+        drawText(g_fontDisp800, num, 56, C_TEXT, textRight - swSlash - 4, 56, 2);
+        for (int k = 0; k < 3; k++)
+            fillCircle(textRight - 8 - k * 22, 92, 7, k < score ? C_SPY : hex(UiTheme::HEX_AZUL_MEDIO_46586E));
     }
 }
 
 // Rejeições seguidas centradas: "REJEIÇÕES SEGUIDAS ●●○○○ N de 5".
 // A partir de 3 entra o aviso de perigo por extenso (âmbar em 3, vermelho em 4+).
 static inline void drawRejectionsRow(int rejections, int cy) {
-    std::string cnt = std::to_string(rejections) + "  de  5";
+    // v0.13.0: só as 5 bolas (vermelha = rejeição seguida) + aviso curto
+    // no perigo. Rótulo e contador saíram — a bola cheia se lê a 3m.
     std::string warn;
-    if (rejections >= 5) warn = "·  ESPIÕES  VENCEM";
-    else if (rejections == 4) warn = "·  ÚLTIMA  CHANCE!";
-    else if (rejections == 3) warn = "·  FALTAM  2  PARA  OS  ESPIÕES";
+    if (rejections >= 4) warn = "ÚLTIMA CHANCE!";
     bool danger = rejections >= 4;
-    bool warnOn = rejections >= 3;
-    Color lblCol = danger ? hex(UiTheme::HEX_SPY_TEXT)
-                          : (warnOn ? hex(UiTheme::HEX_AMBER_TEXT) : C_MUTED);
-    int lblW = textWidth(g_fontUi800, "REJEIÇÕES  SEGUIDAS", 16);
-    int cntW = textWidth(g_fontUi800, cnt, 16);
-    int warnW = warn.empty() ? 0 : textWidth(g_fontUi800, warn, 16) + 14;
-    int dotsW = 4 * 24;
-    int groupX = (W - (lblW + 16 + dotsW + 16 + cntW + warnW)) / 2;
-    drawText(g_fontUi800, "REJEIÇÕES  SEGUIDAS", 16, lblCol, groupX, cy, 0);
-    int dStartX = groupX + lblW + 22;
+    Color lblCol = danger ? hex(UiTheme::HEX_SPY_TEXT) : hex(UiTheme::HEX_AMBER_TEXT);
+    int warnW = warn.empty() ? 0 : textWidth(g_fontUi800, warn, 18) + 18;
+    int dotsW = 4 * 30;
+    int groupX = (W - (dotsW + warnW)) / 2;
     for (int k = 0; k < 5; k++) {
         bool on = k < rejections;
-        int dx = dStartX + k * 24;
-        fillCircle(dx, cy, 9, on ? hex(UiTheme::HEX_VERMELHO_GELO_FFC2C8) : hex(UiTheme::HEX_AZUL_MEDIO_46586E));
-        fillCircle(dx, cy, 7, on ? C_SPY : hex(UiTheme::HEX_AZUL_ESCURO_1B2839));
+        int dx = groupX + k * 30;
+        fillCircle(dx, cy, 11, on ? hex(UiTheme::HEX_VERMELHO_GELO_FFC2C8) : hex(UiTheme::HEX_AZUL_MEDIO_46586E));
+        fillCircle(dx, cy, 9, on ? C_SPY : hex(UiTheme::HEX_AZUL_ESCURO_1B2839));
     }
-    drawText(g_fontUi800, cnt, 16, danger ? hex(UiTheme::HEX_SPY_TEXT) : C_TEXT2,
-             dStartX + dotsW + 22, cy, 0);
     if (!warn.empty())
-        drawText(g_fontUi800, warn, 16, lblCol, dStartX + dotsW + 22 + cntW + 14, cy, 0);
+        drawText(g_fontUi800, warn, 18, lblCol, groupX + dotsW + 18, cy, 0);
 }

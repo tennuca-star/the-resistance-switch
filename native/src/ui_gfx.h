@@ -488,6 +488,10 @@ static inline void drawTacticalCorners(int x, int y, int w, int h, int len, Colo
 
 
 // Retângulo arredondado com degradê linear vertical (2 cores) + borda nítida (100% compatível SDL2)
+// v0.13.0: ui_anim (transição/intersticial) desenha ícone tingido; declaração
+// antecipada porque a definição fica mais abaixo, junto dos sprites.
+static inline void drawSpriteTinted(const std::string& name, int x, int y, int w, int h,
+                                    Color tint, Uint8 alpha);
 #include "ui_anim.h"
 
 static inline void roundedRectGrad(int x, int y, int w, int h, int r, Color topCol, Color botCol,
@@ -661,6 +665,52 @@ static inline void drawSpriteCover(const std::string& name, int x, int y, int w,
     SDL_SetTextureAlphaMod(t, alpha);
     SDL_Rect dst{x + g_shakeOx, y + g_shakeOy, w, h};
     SDL_RenderCopy(g_ren, t, &src, &dst);
+    SDL_SetTextureAlphaMod(t, 255);
+}
+
+// v0.13.0: foto "cover" com cantos ARREDONDADOS (mesma linha do card):
+// miolo em 1 retângulo, zonas de canto em faixas com recuo circular.
+static inline void drawSpriteCoverRounded(const std::string& name, int x, int y, int w, int h,
+                                          int radius, Uint8 alpha = 255) {
+    SpriteTex entry = spriteEntry(name);
+    SDL_Texture* t = entry.tex;
+    if (!t || w <= 0 || h <= 0) return;
+    int tw = entry.w, th = entry.h;
+    if (tw <= 0 || th <= 0) return;
+    double dstRatio = double(w) / double(h);
+    double srcRatio = double(tw) / double(th);
+    SDL_Rect src{0, 0, tw, th};
+    if (srcRatio > dstRatio) {
+        int cropW = std::max(1, int(std::round(double(th) * dstRatio)));
+        src.x = (tw - cropW) / 2; src.w = cropW;
+    } else if (srcRatio < dstRatio) {
+        int cropH = std::max(1, int(std::round(double(tw) / dstRatio)));
+        src.y = std::max(0, int((th - cropH) * 0.06));
+        src.h = cropH;
+    }
+    SDL_SetTextureColorMod(t, 255, 255, 255);
+    SDL_SetTextureAlphaMod(t, alpha);
+    int r = std::max(0, std::min(radius, std::min(w / 2, h / 2)));
+    auto strip = [&](int dy, int sh, int inset) {
+        if (sh <= 0 || w - 2 * inset <= 0) return;
+        SDL_Rect s{src.x + int(double(src.w) * inset / w),
+                   src.y + int(double(src.h) * dy / h),
+                   std::max(1, int(double(src.w) * (w - 2 * inset) / w)),
+                   std::max(1, int(double(src.h) * sh / h))};
+        SDL_Rect d{x + inset + g_shakeOx, y + dy + g_shakeOy, w - 2 * inset, sh};
+        SDL_RenderCopy(g_ren, t, &s, &d);
+    };
+    if (r == 0) { strip(0, h, 0); }
+    else {
+        const int step = 2;
+        for (int dy = 0; dy < r; dy += step) {
+            double ddy = double(r) - (dy + step / 2.0);
+            int inset = int(ceil(double(r) - sqrt(std::max(0.0, double(r * r) - ddy * ddy))));
+            strip(dy, std::min(step, r - dy), inset);
+            strip(h - dy - std::min(step, r - dy), std::min(step, r - dy), inset);
+        }
+        strip(r, h - 2 * r, 0);
+    }
     SDL_SetTextureAlphaMod(t, 255);
 }
 

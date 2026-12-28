@@ -93,3 +93,114 @@ struct FxEngine {
     }
 };
 static FxEngine g_fx;
+
+// ============================================================================
+// v0.13.0 — Transições de tela + intersticiais (respiro entre momentos)
+// Princípio 3m/não-leitor: momento importante = ícone gigante + UMA palavra
+// curta + cor. Sem frasezinha. Fluido (ease), pulável, nunca revela segredo:
+// o intersticial só diz QUAL momento vem, nunca resultado/papel/voto.
+// ============================================================================
+
+// Curvas suaves (0..1 -> 0..1). Entrada rápida e pouso macio = sensação fluida.
+static inline double easeOutCubic(double p) {
+    p = std::max(0.0, std::min(1.0, p));
+    double q = 1.0 - p;
+    return 1.0 - q * q * q;
+}
+static inline double easeInOutCubic(double p) {
+    p = std::max(0.0, std::min(1.0, p));
+    return p < 0.5 ? 4.0 * p * p * p : 1.0 - std::pow(-2.0 * p + 2.0, 3.0) / 2.0;
+}
+// Pulso de respiração 0..1 (foco/estado "sua vez"), período ~1,6s.
+static inline double animPulse(double t) {
+    return 0.5 + 0.5 * std::sin(t * 3.927);
+}
+
+// --- Transição de tela: véu escuro que fecha/abre (fade) + faixa de cor ---
+// Ao trocar de tela/fase, start() fecha rápido (0,16s) e abre macio (0,30s).
+// O desenho da tela nova acontece por baixo; só o véu é desenhado por cima.
+struct ScreenTransition {
+    double age = 1e9;              // >= dur = inativa
+    static constexpr double kClose = 0.16;
+    static constexpr double kOpen = 0.30;
+    Color accent = C_FOCUS;
+    void start(Color acc = C_FOCUS) { age = 0.0; accent = acc; }
+    bool active() const { return age < kClose + kOpen; }
+    void update(double dt) { age += dt; }
+    // 0 = tela visível, 1 = véu fechado
+    double cover() const {
+        if (age < kClose) return easeInOutCubic(age / kClose);
+        if (age < kClose + kOpen) return 1.0 - easeOutCubic((age - kClose) / kOpen);
+        return 0.0;
+    }
+    void render() const {
+        double c = cover();
+        if (c <= 0.01) return;
+        setColor({5, 8, 14, Uint8(255 * c)});
+        SDL_Rect full{0, 0, W, H};
+        SDL_RenderFillRect(g_ren, &full);
+        // Faixa de cor varrendo no meio do véu (assinatura da transição).
+        int barW = int(W * easeOutCubic(c));
+        Color a = accent; a.a = Uint8(220 * c);
+        setColor(a);
+        SDL_Rect bar{(W - barW) / 2, H / 2 - 3, barW, 6};
+        SDL_RenderFillRect(g_ren, &bar);
+    }
+};
+static ScreenTransition g_transition;
+
+// --- Intersticial: respiro animado antes de momento importante ---
+// Ícone gigante entra escalando, palavra curta sobe, segura, sai em fade.
+// Duração total 1,5s; qualquer botão de confirmar pula (quem chama consome).
+struct Interstitial {
+    bool on = false;
+    double age = 0.0;
+    static constexpr double kDur = 1.5;
+    std::string icon;    // sprite v16_*
+    std::string word;    // UMA palavra curta (ex.: "VOTAÇÃO")
+    std::string sub;     // opcional, curtíssimo (ex.: "Aprovar ou rejeitar?")
+    Color accent = C_FOCUS;
+    void show(const std::string& ico, const std::string& w,
+              const std::string& s, Color acc) {
+        on = true; age = 0.0; icon = ico; word = w; sub = s; accent = acc;
+    }
+    void skip() { on = false; }
+    bool active() const { return on && age < kDur; }
+    void update(double dt) {
+        if (!on) return;
+        age += dt;
+        if (age >= kDur) on = false;
+    }
+    void render() const {
+        if (!active()) return;
+        double in = easeOutCubic(age / 0.38);                    // entrada
+        double out = age > kDur - 0.30 ? 1.0 - easeInOutCubic((age - (kDur - 0.30)) / 0.30) : 1.0;
+        double a = std::min(in, out);
+        // Fundo: véu escuro quase total + brilho da cor do momento no centro.
+        setColor({5, 8, 14, Uint8(242 * a)});
+        SDL_Rect full{0, 0, W, H};
+        SDL_RenderFillRect(g_ren, &full);
+        Color glow = accent; glow.a = Uint8(46 * a);
+        fillCircle(W / 2, 300, int(210 * in), glow);
+        Color glow2 = accent; glow2.a = Uint8(30 * a);
+        fillCircle(W / 2, 300, int(300 * in), glow2);
+        // Ícone gigante escalando (vetor->PNG grande, nítido 720/1080).
+        int icoSz = int(150 * (0.72 + 0.28 * in));
+        Color tint = accent; tint.a = Uint8(255 * a);
+        drawSpriteTinted(icon, W / 2 - icoSz / 2, 300 - icoSz / 2 - int(14 * (1.0 - in)),
+                         icoSz, icoSz, tint, Uint8(255 * a));
+        // Palavra protagonista sobe pousando.
+        int wordY = 452 + int(26 * (1.0 - in));
+        Color wc = C_TEXT; wc.a = Uint8(255 * a);
+        drawText(g_fontDisp800, word, 76, wc, W / 2, wordY, 1);
+        // Régua de cor sob a palavra, crescendo do centro.
+        int ruleW = int(300 * in);
+        Color rc = accent; rc.a = Uint8(255 * a);
+        roundedRect(W / 2 - ruleW / 2, wordY + 52, ruleW, 8, 4, rc, rc, 0);
+        if (!sub.empty()) {
+            Color sc = C_TEXT2; sc.a = Uint8(255 * a);
+            drawText(g_fontUi700, sub, 26, sc, W / 2, wordY + 96, 1);
+        }
+    }
+};
+static Interstitial g_interstitial;

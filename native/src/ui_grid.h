@@ -77,16 +77,8 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
             banner.showName = false;
             banner.gradientH = isDim ? 0 : 112;
             drawPlayerBanner(x, y, w, h, banner);
-            if (isDim) {
-                setColor({4, 7, 11, 190});
-                SDL_Rect ov{x + 3, y + 3, w - 6, h - 6}; SDL_RenderFillRect(g_ren, &ov);
-            }
-            if (isDim || f) {
-                SealSpec seal = sealTone(isDim ? SealTone::Dimmed : SealTone::SolidFail,
-                                         isDim ? "FORA DA MIRA" : "ALVO NA MIRA!", nullptr);
-                seal.h = 32; seal.fontPx = 15; seal.minPx = 13;
-                seal.centerText = true; seal.fitSlack = 8;
-                drawSealBox(x + 12, y + 12, w - 24, seal);
+            if (isDim) { // fora da mira: véu escuro arredondado, sem texto
+                roundedRect(x + 3, y + 3, w - 6, h - 6, 16, {4, 7, 11, 190}, {0, 0, 0, 0}, 0);
             }
             if (!isDim && f) {
                 int crossSz = (h >= 300) ? 116 : 72;
@@ -95,12 +87,8 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
                 // C2: anel de progresso de segurar (A) por 1,2 s sobre o alvo.
                 drawHoldRing(x + w / 2, y + (h - 84) / 2, (h >= 300) ? 44 : 34, o.sniperHold, C_SPY);
             }
-            drawPlayerName(p.name, (w >= 200) ? 42 : 36, isDim ? hex(UiTheme::HEX_AZUL_MEDIO_64748B) : C_TEXT,
-                           x + w / 2, y + h - 48, w - 16, 1);
-            drawTextFit(g_fontUi800,
-                        isDim ? "ATIRADOR" : (f ? "SEGURE (A) PARA ATIRAR" : "SUSPEITO"),
-                        16, isDim ? hex(UiTheme::HEX_AZUL_MEDIO_475569) : (f ? hex(HEX_SPY_TEXT) : C_TEXT2),
-                        x + w / 2, y + h - 18, w - 14, 1, 13);
+            drawPlayerName(p.name, (w >= 200) ? 46 : 38, isDim ? hex(UiTheme::HEX_AZUL_MEDIO_64748B) : C_TEXT,
+                           x + w / 2, y + h - 36, w - 16, 1);
             onHit(x, y, w, h, i);
         }
         return;
@@ -139,28 +127,24 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
             banner.t = o.t;
             banner.shadowAlpha = 125;
             banner.pad = 3;
-            banner.showName = false; // nome depois da faixa NA BATALHA
+            banner.showName = false; // nome por cima do efeito, na base
             banner.gradientH = 156;
+            // v0.13.0: estado = cor do card inteiro + ícone redondo no canto.
+            // VOTOU branco neutro (nunca entrega a escolha), SUA VEZ âmbar
+            // pulsante, AGUARDANDO apagado. Sem carimbo de texto.
+            banner.state = isTurn ? CardState::YourTurn
+                           : voted ? CardState::Voted : CardState::Waiting;
+            banner.t = o.t;
             drawPlayerBanner(x, y, w, h, banner);
             if (isTurn) drawTacticalCorners(x - 4, y - 4, w + 8, h + 8, 20, C_AMBER, 3);
-
-            // Selo de estado no topo (estrutura idêntica p/ aprovar/rejeitar).
-            SealSpec seal;
-            if (voted) seal = sealTone(SealTone::NeutralWhite, "VOTOU", "v16_check");
-            else if (isTurn) seal = sealTone(SealTone::AmberSolid, "SUA VEZ!", "v16_clock");
-            else seal = sealTone(SealTone::Muted, "AGUARDANDO", "v16_clock");
-            seal.h = 32; seal.fontPx = 15; seal.minPx = 12;
-            seal.centerText = true; seal.centerTextDx = 10; seal.fitSlack = 40;
-            seal.alpha = alpha;
-            drawSealBox(x + 10, y + 10, w - 20, seal);
-
-            // Faixa NA BATALHA logo acima do nome (só quem está na equipe).
+            // Na batalha: faixa verde arredondada com espadas acima do nome
+            // (cor + ícone, sem palavra) — soma com o estado do voto.
             if (isMarked) {
-                SealSpec battle = sealTone(SealTone::Battle, "NA BATALHA", "v16_swords");
-                battle.h = 28; battle.fontPx = 14; battle.minPx = 11;
-                battle.centerText = true; battle.centerTextDx = 9; battle.fitSlack = 36;
-                battle.alpha = alpha;
-                drawSealBox(x + 10, y + h - 104, w - 20, battle);
+                int bw = std::min(w - 20, 92);
+                roundedRect(x + (w - bw) / 2, y + h - 96, bw, 30, 15,
+                            hex(UiTheme::HEX_GREEN_DEEP, alpha), C_GREEN, 2);
+                drawSpriteTinted("v16_swords", x + w / 2 - 11, y + h - 92, 22, 22,
+                                 hex(UiTheme::HEX_GREEN_ICON, alpha), alpha);
             }
 
             // Nome gigante na base, uma linha, encolhe sem cortar.
@@ -213,28 +197,16 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
         banner.namePx = secret ? (cols == 3 ? 42 : 38) : (cols == 3 ? 50 : (cols == 4 ? 44 : 38));
         banner.nameY = secret ? 72 : 84;
         banner.nameColor = hex(HEX_TEXT, alpha);
-        PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
-        int ix = info.infoX, iw = info.infoW;
-
-        // Selo principal (ícone + texto, S6) — tom por estado, em ui_seal.h
-        SealSpec seal;
-        if (secret) {
-            if (voted) seal = sealTone(SealTone::NeutralWhite, "VOTOU", "v16_check"); // não entrega a escolha
-            else if (isTurn) seal = sealTone(SealTone::AmberSolid, "SUA VEZ!", "v16_clock");
-            else seal = sealTone(SealTone::Muted, "AGUARDANDO", "v16_clock");
-        } else {
-            if (curVote == 1) seal = sealTone(SealTone::Success, "APROVOU", "v16_check");
-            else if (curVote == 0) seal = sealTone(SealTone::Fail, "REJEITOU", "v16_x");
-            else seal = sealTone(SealTone::Muted, "AGUARDANDO", "v16_clock");
-        }
-        seal.h = 30; seal.fontPx = 16; seal.widthPad = 36; seal.fitSlack = 34;
-        drawSealFit(ix, y + 10, iw, seal);
-
-        // Selo NA BATALHA visível em 5–10 (secreto, aberto e resultado)
-        if (isMarked) {
-            SealSpec battle = sealTone(SealTone::Battle, "NA BATALHA", "v16_swords");
-            battle.h = 30; battle.fontPx = 15; battle.widthPad = 34; battle.fitSlack = 32;
-            drawSealFit(ix, y + h - 78, iw, battle);
+        // v0.13.0: resultado pinta o card (verde aprovou / vermelho
+        // rejeitou) com check/x redondo no canto. Sem selo de texto.
+        banner.state = (curVote == 1) ? CardState::Approved
+                       : (curVote == 0) ? CardState::Rejected : CardState::Waiting;
+        drawPlayerBanner(x, y, w, h, banner);
+        if (isMarked) { // na batalha: espadas verdes no canto inferior
+            fillCircle(x + w - 27, y + h - 62, 17, hex(UiTheme::HEX_GREEN_DEEP, alpha));
+            strokeCircle(x + w - 27, y + h - 62, 17, 2, C_GREEN);
+            drawSpriteTinted("v16_swords", x + w - 38, y + h - 73, 22, 22,
+                             hex(UiTheme::HEX_GREEN_ICON, alpha), alpha);
         }
 
         drawGridPills(g, i, isMarked, x, y, w, h);

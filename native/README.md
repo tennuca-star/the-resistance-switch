@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # The Resistance — protótipo NATIVO do menu (libnx + SDL2)
 
 Protótipo aprovado pelo dono em 26/12/2026, depois da tela de erro do

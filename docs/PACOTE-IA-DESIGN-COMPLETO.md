@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Pacote Completo para IA de Design — The Resistance (Nintendo Switch OLED)
 
 > **Para a IA de Design que está recebendo este arquivo + `preview-atual-v0.8.0.html`:**

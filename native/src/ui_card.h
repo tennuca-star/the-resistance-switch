@@ -37,23 +37,22 @@ static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::str
                                       int avatarIdx = -1, Color glaze = {0, 0, 0, 0}) {
     if (w <= 0 || h <= 0 || !g_ren) return;
     if (g_avatarStyle == 1 && avatarIdx >= 0) {
-        roundedRect(x, y, w, h, 10, hex(UiTheme::HEX_AZUL_FUNDO_0F1724, alpha), hex(UiTheme::HEX_AZUL_ESCURO_283548, alpha), 0);
-        drawSpriteCover("portrait_" + std::to_string(avatarIdx % 10), x, y, w, h, alpha);
+        roundedRect(x, y, w, h, 14, hex(UiTheme::HEX_AZUL_FUNDO_0F1724, alpha), hex(UiTheme::HEX_AZUL_ESCURO_283548, alpha), 0);
+        drawSpriteCoverRounded("portrait_" + std::to_string(avatarIdx % 10), x, y, w, h, 14, alpha);
         if (glaze.a > 0) {
-            setColor({glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)});
-            SDL_Rect gr{x, y, w, h};
-            SDL_RenderFillRect(g_ren, &gr);
+            roundedRect(x, y, w, h, 14,
+                        {glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)},
+                        {0, 0, 0, 0}, 0);
         }
         // Vinheta sutil na base para não competir com o nome
-        setColor({8, 13, 21, Uint8((110 * int(alpha)) / 255)});
-        SDL_Rect vig{x, y + h - 30, w, 30};
-        SDL_RenderFillRect(g_ren, &vig);
+        drawVerticalAlphaGradient(x + 3, y + h - 33, w - 6, 30,
+                                  {8, 13, 21, Uint8((110 * int(alpha)) / 255)});
     } else {
-        roundedRectGrad(x, y, w, h, 10, hex(UiTheme::HEX_AZUL_ESCURO_1C2636), hex(UiTheme::HEX_AZUL_FUNDO_0E1521), hex(UiTheme::HEX_AZUL_ESCURO_283548), 0, alpha);
+        roundedRectGrad(x, y, w, h, 14, hex(UiTheme::HEX_AZUL_ESCURO_1C2636), hex(UiTheme::HEX_AZUL_FUNDO_0E1521), hex(UiTheme::HEX_AZUL_ESCURO_283548), 0, alpha);
         if (glaze.a > 0) {
-            setColor({glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)});
-            SDL_Rect gr{x, y, w, h};
-            SDL_RenderFillRect(g_ren, &gr);
+            roundedRect(x, y, w, h, 14,
+                        {glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)},
+                        {0, 0, 0, 0}, 0);
         }
         drawSceneGrid(x + 2, y + 2, w - 4, h - 4, 24, hex(UiTheme::HEX_AZUL_MEDIO_475A73, Uint8((34 * int(alpha)) / 255)));
 
@@ -80,9 +79,6 @@ static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::str
                  goldTag ? hex(UiTheme::HEX_AMARELO_CLARO_F5D488, alpha) : hex(UiTheme::HEX_AZUL_GELO_DCE6F2, alpha), x + 28, y + 23, 1);
     }
 
-    setColor(hex(UiTheme::HEX_BORDER, alpha));
-    SDL_Rect sep{x + w - 1, y + 2, 1, h - 4};
-    SDL_RenderFillRect(g_ren, &sep);
 }
 
 // ============================================================================
@@ -96,6 +92,25 @@ enum class PlayerBannerKind {
     Horizontal, // foto à esquerda, nome/selos à direita (convocação/votação/setup/fim)
     Vertical,   // foto preenchendo o card, degradê + nome na base (execução/tiro final)
     Compact,    // igual ao horizontal, com foto/nome menores (quem chama passa os tamanhos)
+};
+
+// v0.13.0 — ESTADO DO CARD por cor/efeito no próprio objeto (sem carimbo na
+// frente): quem está na batalha fica VERDE em degradê, sua vez pulsa âmbar,
+// votou acende branco, aguardando apaga, resultado pinta verde/vermelho.
+// Tudo arredondado na mesma linha do card. Ícone pequeno no canto reforça
+// para quem não lê (cor + ícone + posição, nunca só cor).
+enum class CardState {
+    None,       // neutro
+    Battle,     // convocado: degradê verde + borda verde + espadas no canto
+    Leader,     // líder: borda âmbar + coroa
+    NextLeader, // próximo líder: borda azul clara + coroa vazada
+    YourTurn,   // sua vez: borda âmbar pulsante + relógio
+    Voted,      // votou (secreto): acende branco + check (nunca entrega a escolha)
+    Waiting,    // aguardando: apagado
+    Approved,   // resultado: verde + check
+    Rejected,   // resultado: vermelho + x
+    Success,    // missão: azul + check
+    Sabotage,   // missão: vermelho + x
 };
 
 struct PlayerBannerSpec {
@@ -129,6 +144,8 @@ struct PlayerBannerSpec {
     // Área de informações (horizontal): onde selos/pílulas entram
     int infoGap = 12;       // foto -> informações
     int infoRightPad = 10;  // informações -> borda direita
+    CardState state = CardState::None; // efeito de cor no card inteiro
+    bool stateIcon = true;  // ícone redondo do estado no canto superior direito
 };
 
 struct PlayerBannerInfo { int infoX, infoW; };
@@ -138,6 +155,85 @@ static inline void drawNameGradientBase(int x, int y, int w, int h, int gradH) {
     // v0.12.0: textura de degrade interpolada pela GPU (antes: faixas de
     // 4 unidades = degraus visiveis, piores esticados na TV).
     drawVerticalAlphaGradient(x + 3, y + h - 3 - gradH, w - 6, gradH, {5, 8, 14, 255});
+}
+
+// Efeito de estado: degradê da cor do estado sobre o card inteiro (foto
+// inclusa, sem esconder o rosto) + borda grossa arredondada + ícone redondo
+// no canto. É a leitura de 3m: cor do objeto diz o estado, sem carimbo.
+static inline void drawCardStateEffect(int x, int y, int w, int h, int radius,
+                                       CardState st, double t, Uint8 alpha,
+                                       bool withIcon) {
+    if (st == CardState::None) return;
+    Color col = C_FOCUS;
+    const char* ico = nullptr;
+    int topA = 70, botA = 150, borderW = 3;
+    switch (st) {
+        case CardState::Battle:
+            col = hex(UiTheme::HEX_GREEN); ico = "v16_swords"; topA = 34; botA = 112; break;
+        case CardState::Leader:
+            col = C_AMBER; ico = "v16_crown"; topA = 40; botA = 96; break;
+        case CardState::NextLeader:
+            col = hex(UiTheme::HEX_ACCENT); ico = "v16_crown"; topA = 26; botA = 64; borderW = 2; break;
+        case CardState::YourTurn: {
+            col = C_AMBER; ico = "v16_clock";
+            double p = animPulse(t);
+            topA = int(30 + 30 * p); botA = int(76 + 52 * p); borderW = 4; break;
+        }
+        case CardState::Voted:
+            col = hex(UiTheme::HEX_FOCUS); ico = "v16_check"; topA = 16; botA = 52; break;
+        case CardState::Waiting:
+            col = hex(UiTheme::HEX_AZUL_MEDIO_46586E); ico = "v16_clock";
+            topA = 120; botA = 150; borderW = 2; break;
+        case CardState::Approved:
+            col = hex(UiTheme::HEX_GREEN); ico = "v16_check"; topA = 46; botA = 128; break;
+        case CardState::Rejected:
+            col = C_SPY; ico = "v16_x"; topA = 46; botA = 128; break;
+        case CardState::Success:
+            col = C_RES; ico = "v16_check"; topA = 46; botA = 128; break;
+        case CardState::Sabotage:
+            col = C_SPY; ico = "v16_x"; topA = 46; botA = 128; break;
+        default: break;
+    }
+    Color top = col; top.a = Uint8((topA * int(alpha)) / 255);
+    Color bot = col; bot.a = Uint8((botA * int(alpha)) / 255);
+    if (st == CardState::Waiting) { // aguardando apaga com véu escuro, não pinta
+        top = {5, 8, 14, Uint8((110 * int(alpha)) / 255)};
+        bot = {5, 8, 14, Uint8((150 * int(alpha)) / 255)};
+    }
+    Color bd = col; bd.a = alpha;
+    // Degradê translúcido SEM borda embutida (a borda do roundedRectGrad
+    // pinta o fundo inteiro e mataria a transparência); anel desenhado à parte.
+    roundedRectGrad(x, y, w, h, radius, top, bot, bd, 0, 255);
+    {
+        int r = std::min(radius, std::min(w / 2, h / 2));
+        setColor(bd);
+        SDL_Rect edges[4] = {
+            {x + r, y, w - 2 * r, borderW},
+            {x + r, y + h - borderW, w - 2 * r, borderW},
+            {x, y + r, borderW, h - 2 * r},
+            {x + w - borderW, y + r, borderW, h - 2 * r},
+        };
+        SDL_RenderFillRects(g_ren, edges, 4);
+        // Cantos: arco recortado por quadrante (círculo inteiro vazaria).
+        auto corner = [&](int cx, int cy, int qx, int qy) {
+            SDL_Rect clip{qx, qy, r + borderW, r + borderW};
+            SDL_RenderSetClipRect(g_ren, &clip);
+            strokeCircle(cx, cy, r - borderW / 2, borderW, bd);
+            SDL_RenderSetClipRect(g_ren, nullptr);
+        };
+        corner(x + r, y + r, x - borderW, y - borderW);
+        corner(x + w - r, y + r, x + w - r, y - borderW);
+        corner(x + r, y + h - r, x - borderW, y + h - r);
+        corner(x + w - r, y + h - r, x + w - r, y + h - r);
+    }
+    if (withIcon && ico) {
+        int r = 19;
+        int cx = x + w - r - 8, cy = y + r + 8;
+        fillCircle(cx, cy + 2, r, {0, 0, 0, Uint8((150 * int(alpha)) / 255)});
+        fillCircle(cx, cy, r, bd);
+        drawSpriteTinted(ico, cx - 13, cy - 13, 26, 26,
+                         hex(UiTheme::HEX_AZUL_FUNDO_0B121D, alpha), alpha);
+    }
 }
 
 // Desenha o banner completo e devolve onde ficam as informações (selos etc.).
@@ -153,6 +249,7 @@ static inline PlayerBannerInfo drawPlayerBanner(int x, int y, int w, int h,
                            s.seatNum, s.alpha, s.goldTag, s.avatarIdx);
         int gradH = (s.gradientH >= 0) ? s.gradientH : 112;
         if (gradH > 0) drawNameGradientBase(x, y, w, h, gradH);
+        drawCardStateEffect(x, y, w, h, s.radius, s.state, s.t, s.alpha, s.stateIcon);
         if (s.showName) {
             int nameY = (s.nameY >= 0) ? s.nameY : h - 48;
             drawPlayerName(s.name, s.namePx, s.nameColor, x + w / 2, y + nameY, w - 16, 1);
@@ -164,6 +261,7 @@ static inline PlayerBannerInfo drawPlayerBanner(int x, int y, int w, int h,
     int avH = (s.avatarH > 0) ? s.avatarH : h - 48;
     drawAgentAvatarV16(x + s.pad, y + s.pad, s.avatarW, avH, s.name,
                        s.seatNum, s.alpha, s.goldTag, s.avatarIdx);
+    drawCardStateEffect(x, y, w, h, s.radius, s.state, s.t, s.alpha, s.stateIcon);
     int infoX = x + s.pad + s.avatarW + s.infoGap;
     int infoW = w - (s.pad + s.avatarW + s.infoGap) - s.infoRightPad;
     if (s.showName) {

@@ -1,38 +1,42 @@
-# Instruções para Assistentes de IA (Claude Code, Antigravity, Gemini, Copilot…)
+# Instruções para Assistentes de IA
 
-Projeto: **The Resistance — Edição Nintendo Switch OLED** (homebrew `.nro` nativo C++ `libnx`+`SDL2` em `native/`; código nx.js antigo é legado). Repositório único público `tennuca-star/the-resistance-switch`.
-Dono: joga com os primos na TV da sala. **Responda sempre em português do Brasil.**
+Projeto: **The Resistance — Nintendo Switch** (homebrew `.nro` nativo
+C++ `libnx`+`SDL2` em `native/`). Repositório único público
+`tennuca-star/the-resistance-switch`. Dono joga com os primos na TV da
+sala. **Responda sempre em português do Brasil, com "você".**
 
-## Leia primeiro
-0. `MAPA_DOS_ARQUIVOS.md` — onde fica cada tela/arquivo; desfragmentação geral feita na v0.9.8 (tela por arquivo + componentes/tokens compartilhados: mudar cor/banner/placar uma vez muda no jogo inteiro).
-1. `docs/ARQUITETURA.md` — mapa completo (camadas, estados, controles, receitas, regras técnicas).
-2. `docs/design/01-design-spec.md` — design aprovado (visual, interação, regras dos 2 modos).
-3. `docs/design/00-documento-mestre-gemini.md` — visão original do dono.
+## Leia primeiro (fonte da verdade, nesta ordem)
+1. `MAPA_DOS_ARQUIVOS.md` — onde fica cada tela/componente.
+2. `docs/DESIGN.md` — visual: princípios 3m, fontes, cores, card e
+   estados, catálogo de botões do rodapé, animações, checklist de release.
+3. `docs/CONTROLES.md` — posição > letra, 3 modos de controle, SL/SR.
+4. `docs/RESOLUCAO.md` — 720p portátil × 1080p TV nativo.
+5. Código em `native/src/` + previews em `preview_real/`.
 
-## Comandos
-```bash
-npm install
-npm test                 # obrigatório passar antes de qualquer entrega
-npm run build:web        # dist/the-resistance-offline.html (preview)
-npm run release:switch   # the-resistance-switch.nro (FAT, independente)
-npm run update-server    # serve o .nro por Wi-Fi para o Switch (porta 8787)
-npm run version:bump -- <patch|minor|major|X.Y.Z> "notas"
-```
+Documentos com aviso "HISTÓRICO" no topo são passado (era nx.js/HTML):
+não usar como verdade.
 
-## Regras inegociáveis
-- Um único **Canvas 2D 1280×720**, desenho limitado a ~30 FPS no Switch (input a cada frame; decisão do dono em 26/12/2026). **Zero HTML/CSS/DOM dentro do jogo.**
-- **Zero emoji colorido** em `src/render/**` (vira `□` no Switch; há teste).
-- Tudo dentro da Safe Zone `x 64..1216, y 36..684`.
-- Navegação **só por foco discreto** (D-Pad/analógico + botões). Nada de cursor.
-- O jogo **precisa funcionar com 1 controle**; multi-controle (até 8) é opcional.
-- Áudio: só `AudioBufferSourceNode`/`GainNode` com PCM gerado; nunca `OscillatorNode`.
-- Novo arquivo em `src/` → adicionar em `MODULE_ORDER` de `scripts/build-offline-html.mjs` **e** `scripts/build-switch.mjs`; não repetir nomes de nível superior entre arquivos (o build concatena tudo).
-- Mudou versão → use `npm run version:bump` (sincroniza `package.json`, `nacp.version` e `APP_VERSION`).
-- Segredos do jogo (papel, carta de missão) exigem "segurar (A)" e nunca podem vazar por toque/clique ou por overlays.
-- Textos na tela em pt-BR. Rodapé de toda tela mostra os botões disponíveis.
-- Fluxo: escreva/ajuste testes em `tests/` → implemente → `npm test` → build.
+## Regras travadas
+- **(Y)** aprova/sucesso à esquerda, **(A)** rejeita/sabota à direita,
+  **(X)** dossiê, **(−)** pausa, **(+)** confirma, **ZL+ZR** atualiza (Home).
+- Anti-entrega: execução sem cursor, idêntica dos dois lados; Resistência
+  apertando SABOTAR vira SUCESSO em silêncio. Votação secreta só mostra
+  VOTOU (branco neutro). Animação nunca revela papel/voto.
+- Nome do jogador é o protagonista; foto atrás, nome gigante na frente,
+  uma linha, nunca cortado. Estado por cor no card, não carimbo.
+- Foco branco-ciano + cantoneiras; nunca barra amarela. Fontes Saira
+  Condensed (títulos/nomes) + Barlow (interface). Cores só via tokens de
+  `ui_theme.h`. Textos em pt-BR simples; dossiê por extenso, sem abreviação.
+- Palco 1280×720, escala 1,0/1,5 lida da saída real; margem 48.
+- Funciona com 1 controle; até 8 é opcional. Segredo exige segurar (A).
 
-## Lançamento (repositório único)
-1. Bump de versão: `APP_VERSION_STR` em `native/src/version.h` (fonte única) + `APP_VERSION` em `native/Makefile` + cabeçalhos de docs. Não mudar o formato de `manifest-nativo.json` (o CI regenera versão/changelog/sha).
-2. Commit + push na `main` do repositório único `tennuca-star/the-resistance-switch`; Release com tag `nativo-vX.Y.Z` anexando `the-resistance-nativo.nro`. (O fluxo antigo de repo só de downloads está aposentado; ele fica só como ponte legada.)
-3. No Switch: na Home, **ZL+ZR** atualiza dentro do jogo pelo Wi-Fi, no mesmo arquivo do atalho, sem cópia manual nem `.nro` extra.
+## Fluxo de trabalho e lançamento
+1. Editar local, regenerar previews (`./preview_rapido.sh`, `1 1080` p/ TV)
+   e conferir visualmente as telas mexidas.
+2. Testes host verdes: `test_core`, `test_manifest`, `test_diagnostics`.
+3. Bump: `native/src/version.h` + `native/Makefile` + selo do README;
+   `CHANGELOG.md` + `changelog-nativo.txt`; atualizar TODOS os docs
+   (checklist em `docs/DESIGN.md` §9).
+4. Push único na `main` → CI compila, publica Release `nativo-vX.Y.Z` e
+   atualiza `manifest-nativo.json`. No Switch, **ZL+ZR** na Home atualiza
+   no mesmo arquivo, sem cópia manual nem `.nro` extra.

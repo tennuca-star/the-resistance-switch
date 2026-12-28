@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Instalar a automacao (uma unica vez, 1 minuto)
 
 O aplicativo do Muse no GitHub nao tem permissao para criar arquivos em

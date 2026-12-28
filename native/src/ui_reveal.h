@@ -70,8 +70,9 @@ static void drawMissionRevealPhase(double t) {
     drawImpactBanner(W / 2, 122, 1080, 72, banTone,
                      "OPERAÇÃO " + std::to_string(g_game.missionIndex + 1) +
                      (shown >= n ? (ok ? " — CUMPRIDA COM SUCESSO!" : " — MISSÃO SABOTADA!") : " — REVELANDO CARTAS..."),
-                     shown >= n ? (std::to_string(g_game.missionRevealSabotages) + (g_game.missionRevealSabotages == 1 ? " sabotagem" : " sabotagens") + " · Ordem embaralhada (ninguém sabe quem jogou o quê)")
-                                : "Aguarde cada carta virar na mesa");
+                     shown >= n ? (std::to_string(g_game.missionRevealSabotages) +
+                                   (g_game.missionRevealSabotages == 1 ? " sabotagem" : " sabotagens"))
+                                : "");
 
     for (int i = 0; i < n; i++) {
         int cx = bx0 + i * (cardWFull + cardGap) + cardWFull / 2;
@@ -103,8 +104,7 @@ static void drawMissionRevealPhase(double t) {
                 drawText(g_fontDisp800, vis ? (success ? "SUCESSO" : "SABOTAGEM") : "CARTA SELADA",
                          vis ? 36 : 24,
                          vis ? C_TEXT : C_MUTED, cx, y + 230, 1);
-                drawText(g_fontUi800, vis ? (success ? "RESISTÊNCIA" : "ESPIÃO") : "AGUARDANDO",
-                         16, vis ? (success ? C_CMD : hex(UiTheme::HEX_SPY_TEXT)) : C_MUTED, cx, y + 270, 1);
+
             }
         }
     }

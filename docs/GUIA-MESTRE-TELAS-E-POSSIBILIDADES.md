@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Guia Mestre Completo: Todas as Telas, Blocos, Ícones e Possibilidades do Jogo
 
 Este arquivo lista **100% de tudo o que existe no jogo** — tanto no **Modo Clássico** quanto no **Modo Completo (Papéis Especiais)**, de **5 a 10 jogadores**, incluindo cada tela, cada bloco de cima/meio/baixo, cada popup/modal, cada ícone e cada variação de estado.

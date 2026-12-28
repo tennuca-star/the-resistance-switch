@@ -98,7 +98,10 @@ static void diagWrite(const char* reason) {
 enum Screen { SCR_TITLE, SCR_RULES, SCR_SETUP, SCR_GAME, SCR_NET, SCR_PADTEST };
 static Screen g_screen = SCR_TITLE;
 static double g_screenChangeAt = -10.0;
-static void setScreen(Screen s) { g_screen = s; g_screenChangeAt = elapsedSec(); }
+static void setScreen(Screen s) {
+    if (s != g_screen) g_transition.start(C_FOCUS);
+    g_screen = s; g_screenChangeAt = elapsedSec();
+}
 
 static bool g_introActive = true;
 static double g_introStart = 0.0;
@@ -770,6 +773,8 @@ int main(int argc, char* argv[]) {
             g_diag.frame(rawDt, dScreen, dPhase);
         }
         g_fx.update(dt);
+        g_transition.update(dt);
+        g_interstitial.update(dt);
 
         for (int i = 0; i < 8; i++) padUpdate(&pads[i]);
         g_vib.update();
@@ -810,6 +815,12 @@ int main(int argc, char* argv[]) {
         }
         PadActions maHeld = translatePad(mainKind, held);
         bool mainConfirm = ma.rejectConfirm; // A no completo, ↓ no esquerdo, X no direito
+        if (g_interstitial.active()) {
+            // Respiro entre momentos: confirmar/voltar pula; nada vaza p/ a fase.
+            if (mainConfirm || ma.back || ma.approve) g_interstitial.skip();
+            down = 0; touchDown = 0; mainConfirm = false;
+            ma = PadActions{}; maHeld = PadActions{};
+        }
         // Navegação de menu: D-Pad só no completo (deitado, direção é ação);
         // analógico sempre. SL/SR (ou L/R) trocam aba/página.
         bool navDown = (down & HidNpadButton_StickLDown) ||
@@ -1513,6 +1524,8 @@ int main(int argc, char* argv[]) {
         else if (g_checkFailedModal) drawCheckFailedModal();
         else if (g_updateModal) drawUpdateModal();
         drawScreenFade(t - g_screenChangeAt);
+        if (!g_paused && g_peekStage == 0 && !g_historyOpen) g_interstitial.render();
+        g_transition.render();
         if (!g_toast.empty() && t < g_toastUntil) {
             int tw = std::min(textWidth(g_fontBodyBold, g_toast, 19) + 56, 1120);
             roundedRect((W - tw) / 2, 586, tw, 44, 12, hex(UiTheme::HEX_VERDE_ESCURO_14532D), C_GREEN, 2);

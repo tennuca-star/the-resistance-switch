@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # DOCUMENTO MESTRE DE DESIGN E ENGENHARIA: THE RESISTANCE (NINTENDO SWITCH OLED & WEB PROTOTYPE)
 
 ## 1. VISÃO GERAL E CONTEXTO DE USO

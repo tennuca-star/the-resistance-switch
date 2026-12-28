@@ -38,12 +38,19 @@ static void enterPhase() {
         g_roundBannerText = "OPERAÇÃO 0" + std::to_string(g_game.missionIndex + 1) + "  —  " + std::to_string(mc.teamSize) + " AGENTES";
         g_roundBannerSub = "Líder da vez: " + g_game.players[g_game.leaderIndex].name +
             (mc.failsRequired > 1 ? "   •   EXIGE 2 SABOTAGENS!" : "");
-        g_roundBannerUntil = elapsedSec() + 1.15;
+        g_roundBannerUntil = 0.0; // v0.13.0: intersticial substitui a faixa
+        g_interstitial.show("v16_swords", "EQUIPE",
+            "Líder: " + g_game.players[g_game.leaderIndex].name + " · " +
+            std::to_string(mc.teamSize) + " agentes" +
+            (mc.failsRequired > 1 ? " · exige 2 sabotagens" : ""), C_GREEN);
+        g_transition.start(C_GREEN);
         g_sfx.play(Sfx::RoundBanner);
     }
     if (g_game.phase != Phase::TeamVote && g_game.phase != Phase::MissionExecution)
         clearSecretLock();
     if (g_game.phase == Phase::TeamVote && !g_game.voteBannerActive) {
+        g_interstitial.show("v16_users", "VOTAÇÃO", "Aprovar ou rejeitar?", C_AMBER);
+        g_transition.start(C_AMBER);
         lockSecretStyle(true);
         for (auto& p : g_game.players) if (p.isBot) castVote(g_game, p.id, botVote(g_game, p.id, g_rng));
         if (g_secretRoomVote) {
@@ -59,6 +66,8 @@ static void enterPhase() {
         }
     }
     if (g_game.phase == Phase::MissionExecution) {
+        g_interstitial.show("v16_shield", "MISSÃO", "Cada um joga a sua carta, em segredo", C_GREEN);
+        g_transition.start(C_GREEN);
         lockSecretStyle(false);
         int planned = 0;
         for (int id : g_game.missionQueue) {
@@ -84,7 +93,13 @@ static void enterPhase() {
         }
         if (g_missionQueueUi.empty() && allMissionCardsIn(g_game)) resolveMission(g_game, g_rng);
     }
+    if (g_game.phase == Phase::MissionReveal) {
+        g_interstitial.show("v16_eye", "REVELAÇÃO", "O que aconteceu na missão?", C_FOCUS);
+        g_transition.start(C_FOCUS);
+    }
     if (g_game.phase == Phase::Assassination) {
+        g_interstitial.show("v16_crosshair", "TIRO FINAL", "Quem é o Comandante?", C_SPY);
+        g_transition.start(C_SPY);
         g_sniperHold = 0.0; g_sniperHoldTarget = -1; g_touchHeld = false;
         if (g_gridFocus == g_game.assassinId)
             g_gridFocus = (g_game.assassinId == 0 && int(g_game.players.size()) > 1) ? 1 : 0;
@@ -94,6 +109,7 @@ static void enterPhase() {
         g_vib.pulseAll(VibPattern::LongStrong);
     }
     if (g_game.phase == Phase::GameOver) {
+        g_transition.start(g_game.winner == Faction::Resistance ? C_RES : C_SPY);
         bool blue = g_game.winner == Faction::Resistance;
         if (!g_statsRecordedForMatch) {
             g_statsRecordedForMatch = true;

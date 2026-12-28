@@ -1,4 +1,4 @@
-# Controles — The Resistance (Switch)
+# Controles — The Resistance (Switch) · v0.13.0
 
 Guia simples dos controles. Vale para o jogo nativo (`native/`).
 

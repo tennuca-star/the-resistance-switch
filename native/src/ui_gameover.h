@@ -82,19 +82,14 @@ static void drawGameOverPhase(double t) {
         banner.infoGap = 10;
         banner.infoRightPad = 8;
         banner.namePx = (n <= 6) ? 46 : ((n <= 8) ? 40 : 34);
-        banner.nameY = 82;
+        banner.nameY = 66;
+        banner.state = spy ? CardState::Sabotage : CardState::Success;
         PlayerBannerInfo info = drawPlayerBanner(x, y, cw, ch, banner);
         int tx = info.infoX, tw = info.infoW;
 
-        // Chip de facção (selo compartilhado)
-        SealSpec chip = sealTone(spy ? SealTone::FactionSpy : SealTone::FactionRes,
-                                 spy ? "TIME VERMELHO" : "TIME AZUL",
-                                 spy ? "v16_mask" : "v16_shield");
-        chip.h = 28; chip.fontPx = 14; chip.centerText = true;
-        chip.centerTextDx = 10; chip.fitSlack = 34;
-        drawSealBox(tx, y + 12, std::min(tw, 150), chip);
-        drawTextFit(g_fontUi800, meta.name, 18,
-                    spy ? hex(UiTheme::HEX_SPY_SOFT) : hex(UiTheme::HEX_BLUE_SOFT), tx, y + 126, tw, 0, 15);
+        // v0.13.0: time = cor do card (azul/vermelho) + ícone no canto.
+        drawTextFit(g_fontUi800, meta.name, 20,
+                    spy ? hex(UiTheme::HEX_SPY_SOFT) : hex(UiTheme::HEX_BLUE_SOFT), tx, y + 112, tw, 0, 15);
     }
 
     drawFooter({{"A", "Revanche"}, {"X", "Dossiê"}, {"B", "Voltar ao menu"}}, 0, t);

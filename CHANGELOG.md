@@ -8,6 +8,24 @@ Aqui fica o histórico do jogo, da versão mais nova para a mais antiga, em ling
 
 ---
 
+## [0.13.0]
+
+### ✨ Novidades
+- **Estado por cor no card, sem carimbo:** quem foi convocado fica **verde em degradê** no card inteiro (com espadas no canto), quem está na vez pulsa âmbar, quem já votou acende branco com ✓ e quem aprovou/rejeitou pinta o card de verde/vermelho. Dá para entender a 3 metros da TV, mesmo sem ler.
+- **Respiro animado entre os momentos:** antes de montar a equipe, votar, jogar a carta da missão, revelar e do tiro final, entra um ícone gigante com uma palavra só (EQUIPE, VOTAÇÃO, MISSÃO, REVELAÇÃO, TIRO FINAL) para provocar a sala. Qualquer botão pula.
+- **Transições fluidas** entre telas e fases, com a cor do momento.
+
+### 🎨 Visual
+- **Menos escrita na tela do tabuleiro:** saíram as frases embaixo do placar, os selos NA BATALHA/VOTOU/AGUARDANDO e os textos repetidos dos botões grandes. Placar limpo: brasão, número gigante, pílulas das rodadas maiores e só as bolinhas de rejeição.
+- **Card do jogador completo e arredondado por dentro:** foto com cantos arredondados, nome protagonista na frente, histórico R1–R5 mantido, variações vertical/horizontal/compacto com o mesmo sistema de estados.
+- **Rodapé desenhado em vetor:** D-Pad e botões nítidos em 720p e Full HD, sem pixel, incluindo SL/SR do Joy-Con deitado.
+
+### 📚 Documentação
+- Novo `docs/DESIGN.md`: princípios de TV a 3 metros, fontes, cores, card e estados, catálogo completo dos botões do rodapé, animações e checklist de atualização de todos os documentos a cada versão.
+- Documentos antigos marcados como histórico; números de imagens conferidos em `docs/RESOLUCAO.md`.
+
+---
+
 ## [0.12.0]
 
 ### ✨ Novidades

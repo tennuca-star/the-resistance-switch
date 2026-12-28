@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # The Resistance (Switch) — Relatório de correções v1.1.0
 
 Data: 26/12/2026 · Publicação aprovada pelo Thiago em 26/12/2026: ele baixa

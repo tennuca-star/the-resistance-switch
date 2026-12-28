@@ -1,4 +1,4 @@
-# Desempenho e diagnóstico local — auditoria v0.10.0
+# Desempenho e diagnóstico local — auditoria v0.10.0 · v0.13.0
 
 Auditoria dos caminhos executados **a cada frame** (1280×720 lógico,
 1920×1080 na dock, vsync ligado) e as correções seguras aplicadas.

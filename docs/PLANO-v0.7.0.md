@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Plano Mestre de Execução — The Resistance (`v0.7.0`)
 
 > **Status:** Planejado em **26/12/2026** para execução completa na próxima sessão após autorização do Thiago.

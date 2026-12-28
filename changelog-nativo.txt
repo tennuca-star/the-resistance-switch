@@ -1,1 +1,1 @@
-v0.12.0: Full HD de verdade na TV (1920x1080 na dock, 720p no portatil, sem esticar imagem), texto e degrade mais nitidos e troca de dock no meio da partida sem perder nada.
+v0.13.0: jogo mais imersivo na TV - quem vai pra batalha fica verde no card (sem carimbo), menos texto na tela, respiro animado antes de votar e da missao, placar limpo e botoes do rodape desenhados nitidos.

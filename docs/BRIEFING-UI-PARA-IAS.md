@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Briefing Completo de UI/UX — The Resistance (Nintendo Switch OLED na TV)
 
 > **Para que serve este documento:** Cole este arquivo em qualquer IA (geradora de imagens ou especialista em UI/UX) para criar **mockups visuais** de como deve ser a interface de *The Resistance* para **Nintendo Switch OLED jogado na TV da sala**.

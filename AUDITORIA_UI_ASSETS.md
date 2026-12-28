@@ -1,3 +1,5 @@
+> ⚠️ **HISTÓRICO — não é o estado atual do jogo.** Fonte da verdade: código em `native/src/`, `preview_real/`, `docs/DESIGN.md` e `MAPA_DOS_ARQUIVOS.md`.
+
 # Auditoria Completa de UI, Arquivos e Assets — The Resistance (Nintendo Switch)
 
 > **Data da auditoria:** 27/12/2026  
