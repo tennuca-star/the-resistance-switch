@@ -1,4 +1,6 @@
-// render_preview.cpp — Exporta screenshots 1280x720 100% fiéis ao que roda no Nintendo Switch hoje!
+// render_preview.cpp — Exporta screenshots fiéis ao Nintendo Switch:
+// 1280x720 (portátil) ou 1920x1080 (dock/TV, v0.12.0: mesmo caminho de
+// desenho do jogo — palco lógico 1280x720 + escala de saída).
 // Compilar (Linux/WSL):
 //   g++ -std=c++17 -O2 -Wall -Wextra -Inative/src native/tests/render_preview.cpp -lSDL2 -lSDL2_image -lm -o /tmp/render_preview
 // Rodar todas as 23 telas em preview_real/:
@@ -567,11 +569,21 @@ int main(int argc, char** argv) {
         return 1;
     }
     IMG_Init(IMG_INIT_PNG);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
 
-    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    // Escala de saída: último argumento opcional "1080" = dock/TV.
+    // Ex.: --all preview_real_1080 1 1080  |  home_com_save out.png 6 1 1080
+    bool docked = false;
+    for (int i = 1; i < argc; i++) if (std::string(argv[i]) == "1080") docked = true;
+    const int outW = docked ? 1920 : W, outH = docked ? 1080 : H;
+    g_renderScale = UiScale::scaleForOutput(outW, outH);
+
+    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, outW, outH, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!surf) { fprintf(stderr, "Surface failed\n"); return 1; }
     g_ren = SDL_CreateSoftwareRenderer(surf);
     if (!g_ren) { fprintf(stderr, "Renderer failed\n"); return 1; }
+    SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
+    SDL_RenderSetLogicalSize(g_ren, W, H);
     SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_BLEND);
 
     g_romfsPrefix = "native/romfs/";
@@ -616,7 +628,7 @@ int main(int argc, char** argv) {
             if (saveSurfacePng(surf, path)) { printf("[OK] %s\n", path.c_str()); ok++; }
             else fprintf(stderr, "[ERRO] %s: %s\n", path.c_str(), IMG_GetError());
         }
-        printf("\nExportados %d/%zu screenshots 1280x720 em %s/\n", ok, sizeof(jobs) / sizeof(jobs[0]), dir.c_str());
+        printf("\nExportados %d/%zu screenshots %dx%d em %s/\n", ok, sizeof(jobs) / sizeof(jobs[0]), outW, outH, dir.c_str());
     } else {
         std::string screen = (argc > 1) ? argv[1] : "home_com_save";
         std::string outPath = (argc > 2) ? argv[2] : "preview_real/preview.png";
@@ -628,7 +640,7 @@ int main(int argc, char** argv) {
             fprintf(stderr, "IMG_SavePNG failed: %s\n", IMG_GetError());
             return 1;
         }
-        printf("Saved %s (%dx%d)\n", outPath.c_str(), W, H);
+        printf("Saved %s (%dx%d)\n", outPath.c_str(), outW, outH);
     }
 
     uiShutdown();

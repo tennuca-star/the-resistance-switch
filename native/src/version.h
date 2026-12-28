@@ -3,6 +3,10 @@
 // native/tests/render_preview.cpp leem daqui. Ao bumpar, atualize também
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
-#define APP_VERSION_STR "0.11.0"
+#define APP_VERSION_STR "0.12.0"
 
+// v0.12.0 — resolucao nativa de verdade: escala lida da saida real
+// (720p portatil x 1080p dock/TV), texto com retangulo exato (1 texel =
+// 1 pixel), degrade em passos de pixel do aparelho, primitivas 384px,
+// fundo procedural na resolucao de saida. Ver docs/RESOLUCAO.md.
 // v0.11.0

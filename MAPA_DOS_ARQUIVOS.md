@@ -29,6 +29,7 @@ você (e quem você convidar) pode **alterar**.
 | **Fundo** sala de guerra, casca de painel, fade | `native/src/ui_backdrop.h` |
 | Tamanhos de fonte, margens, raios | `native/src/ui_theme.h` (tokens) |
 | Motor de desenho (fontes, formas, sprites) | `native/src/ui_gfx.h` (inclui os componentes na ordem certa) |
+| **Resolução** portátil 720p × TV 1080p (escala, fonte nítida) | `native/src/ui_scale.h` + guia em `docs/RESOLUCAO.md` — desenhe em 1280×720, a nitidez vem de graça |
 
 ## Catálogo de agrupamentos e variações
 

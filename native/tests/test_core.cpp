@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "game_core.h"
+#include "ui_scale.h"
 
 using namespace game;
 
@@ -1071,7 +1072,27 @@ static void testBotSimulations() {
       assassinations, fiveRejections);
 }
 
+// v0.12.0: matematica de resolucao nativa (portatil 720p x dock 1080p).
+static void testUiScale() {
+  using namespace UiScale;
+  CHECK(scaleForOutput(1280, 720) == 1.0f);   // portatil
+  CHECK(scaleForOutput(1920, 1080) == 1.5f);  // dock/TV Full HD
+  CHECK(scaleForOutput(0, 0) == 1.0f);        // saida desconhecida
+  CHECK(scaleForOutput(3840, 2160) == 2.0f);  // teto de seguranca
+  CHECK(scaleForOutput(640, 360) == 0.5f);    // piso de seguranca
+  CHECK(scaleForOutput(1920, 720) == 1.0f);   // menor eixo manda (palco cabe)
+  CHECK(fontRasterPx(56, 1.0f) == 56);        // nome gigante portatil
+  CHECK(fontRasterPx(56, 1.5f) == 84);        // nome gigante na TV (nativo)
+  CHECK(fontRasterPx(15, 1.5f) == 23);        // texto pequeno na TV
+  CHECK(fontRasterPx(10, 0.5f) == 8);         // minimo legivel
+  CHECK(gradientSubSteps(1.0f) == 1);         // portatil identico ao antigo
+  CHECK(gradientSubSteps(1.5f) == 2);         // dock: passos ~1px do aparelho
+  CHECK(designSizeOf(84, 1.5f) == 56.0f);     // 1 texel = 1 pixel na TV
+  CHECK(designSizeOf(56, 1.0f) == 56.0f);
+}
+
 int main() {
+  testUiScale();
   testMissionTable();
   testDecksAndReconcile();
   testKnowledge();

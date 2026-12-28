@@ -8,6 +8,18 @@ Aqui fica o histórico do jogo, da versão mais nova para a mais antiga, em ling
 
 ---
 
+## [0.12.0]
+
+### ✨ Novidades
+- **Full HD de verdade na TV:** o jogo desenha direto em 1920×1080 na dock (e 1280×720 no portátil) — nada é desenhado em 720p e esticado. Fontes, bordas, selos, degradês e o rodapé nascem já no tamanho da TV, bem mais nítidos.
+- **Trocar de dock no meio da partida** continua seguro: o jogo percebe, ajusta a resolução e a partida segue sem perder nada.
+
+### 🎨 Visual
+- Degradê atrás do nome sem degraus, círculos e cantos mais suaves e fundo gerado na resolução da tela.
+- Preview das telas agora também em 1920×1080 para conferir a nitidez antes de jogar.
+
+---
+
 ## [0.11.0]
 
 ### ✨ Novidades

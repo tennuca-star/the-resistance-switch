@@ -22,6 +22,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #include "ui_theme.h"
+#include "ui_scale.h"
 
 static const int W = UiTheme::SCREEN_W, H = UiTheme::SCREEN_H;
 
@@ -102,8 +103,9 @@ static inline void loadAllFonts() {
 }
 
 static SDL_Renderer* g_ren = nullptr;
+static int g_shakeOx = 0, g_shakeOy = 0; // tremida de tela (unidades de design)
 
-struct TextTex { SDL_Texture* tex; int w, h; unsigned lastUse = 0; };
+struct TextTex { SDL_Texture* tex; int w, h; unsigned lastUse = 0; int texW = 0, texH = 0; };
 // std::less<> (transparente) permite buscar por std::string_view sem
 // construir std::string a cada desenho (v0.10.0, desempenho).
 static std::map<std::string, TextTex, std::less<>> g_textCache;
@@ -113,14 +115,15 @@ static std::map<std::string, SDL_Texture*, std::less<>> g_backgrounds;
 static unsigned g_uiFrame = 0; // avanca 1x/frame em drawBackdrop (idade do cache de texto)
 static SDL_Texture* g_circleTex = nullptr;
 static SDL_Texture* g_ringTex = nullptr;
+static SDL_Texture* g_alphaGradTex = nullptr; // degrade vertical 1x256 (GPU interpola: liso em qualquer resolucao)
 static SDL_Texture* g_bgTex = nullptr;
 static Uint32 g_bgColorKey = 0;
 
 static inline void ensurePrimitives() {
     if (!g_ren) return;
     if (!g_circleTex) {
-        const int sz = 128;
-        const double c = (sz - 1) * 0.5, rad = sz * 0.5 - 2.0;
+        const int sz = 384; // v0.12.0: primitiva grande p/ circulo/canto nitido em 1080p
+        const double c = (sz - 1) * 0.5, rad = sz * 0.5 - 6.0;
         std::vector<Uint32> px(sz * sz, 0);
         for (int y = 0; y < sz; y++) {
             for (int x = 0; x < sz; x++) {
@@ -139,8 +142,8 @@ static inline void ensurePrimitives() {
         }
     }
     if (!g_ringTex) {
-        const int sz = 128;
-        const double c = (sz - 1) * 0.5, rOut = sz * 0.5 - 2.0, rIn = rOut - 7.5;
+        const int sz = 384;
+        const double c = (sz - 1) * 0.5, rOut = sz * 0.5 - 6.0, rIn = rOut - 22.5;
         std::vector<Uint32> px(sz * sz, 0);
         for (int y = 0; y < sz; y++) {
             for (int x = 0; x < sz; x++) {
@@ -159,6 +162,43 @@ static inline void ensurePrimitives() {
             if (g_ringTex) SDL_SetTextureBlendMode(g_ringTex, SDL_BLENDMODE_BLEND);
         }
     }
+    if (!g_alphaGradTex) {
+        // Alfa quadratico 0->245 (mesma curva das faixas antigas de 4px,
+        // mas interpolado pela GPU: sem degrau em 720p nem em 1080p).
+        const int gh = 256;
+        std::vector<Uint32> px(gh, 0);
+        for (int y = 0; y < gh; y++) {
+            double k = double(y) / double(gh - 1);
+            px[y] = (Uint32(Uint8(k * k * 245.0)) << 24) | 0x00FFFFFFu;
+        }
+        SDL_Surface* s = SDL_CreateRGBSurfaceFrom(px.data(), 1, gh, 32, 4,
+            0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+        if (s) {
+            g_alphaGradTex = SDL_CreateTextureFromSurface(g_ren, s);
+            SDL_FreeSurface(s);
+            if (g_alphaGradTex) SDL_SetTextureBlendMode(g_alphaGradTex, SDL_BLENDMODE_BLEND);
+        }
+    }
+}
+
+// Degrade vertical transparente->cor (base da foto atras do nome etc.).
+static inline void drawVerticalAlphaGradient(int x, int y, int w, int h, Color c) {
+    if (!g_ren || w <= 0 || h <= 0) return;
+    ensurePrimitives();
+    if (!g_alphaGradTex) { // fallback: faixas finas
+        for (int gy = 0; gy < h; gy += 2) {
+            float k = float(gy) / float(h);
+            SDL_SetRenderDrawColor(g_ren, c.r, c.g, c.b, Uint8(k * k * float(c.a)));
+            SDL_Rect st{x, y + gy, w, 2};
+            SDL_RenderFillRect(g_ren, &st);
+        }
+        return;
+    }
+    SDL_SetTextureColorMod(g_alphaGradTex, c.r, c.g, c.b);
+    SDL_SetTextureAlphaMod(g_alphaGradTex, c.a);
+    SDL_Rect dst{x + g_shakeOx, y + g_shakeOy, w, h};
+    SDL_RenderCopy(g_ren, g_alphaGradTex, nullptr, &dst);
+    SDL_SetTextureAlphaMod(g_alphaGradTex, 255);
 }
 
 static inline std::vector<unsigned int> utf8Decode(const std::string& s) {
@@ -224,7 +264,11 @@ static inline int textWidth(Font& font, const std::string& text, int px) {
     return w;
 }
 
-static float g_fontScale = 1.0f; // 1.5f na Dock (1080p nativo na TV), 1.0f no Portátil (720p OLED)
+// Escala de saida: 1.0 portatil (1280x720), 1.5 dock/TV (1920x1080).
+// Definida em main.cpp a partir do tamanho REAL de saida do renderer;
+// fontes/degrade/fundo procedural nascem ja nessa resolucao (v0.12.0,
+// docs/RESOLUCAO.md). O palco logico continua 1280x720 unidades.
+static float g_renderScale = 1.0f;
 
 static inline void clearTextCache() {
     for (auto& kv : g_textCache) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
@@ -252,8 +296,8 @@ static inline void evictTextCache() {
 
 static inline TextTex renderText(Font& font, const std::string& text, int px, Color col) {
     if (!font.ok || !g_ren || text.empty()) return {nullptr, 0, 0};
-    float fs = std::max(1.0f, std::min(2.0f, g_fontScale));
-    int rpx = std::max(8, int(round(px * fs)));
+    float fs = std::max(0.5f, std::min(2.0f, g_renderScale));
+    int rpx = UiScale::fontRasterPx(px, fs);
     // Chave montada em buffer de pilha e buscada por string_view: zero
     // alocacao no caminho comum (texto ja em cache, o caso de quase todo
     // drawText). A std::string da chave so nasce ao inserir texto novo.
@@ -318,7 +362,7 @@ static inline TextTex renderText(Font& font, const std::string& text, int px, Co
     SDL_Texture* tex = surf ? SDL_CreateTextureFromSurface(g_ren, surf) : nullptr;
     if (surf) SDL_FreeSurface(surf);
     if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-    TextTex tt{tex, int(round(width / fs)), int(round(height / fs)), g_uiFrame};
+    TextTex tt{tex, int(round(width / fs)), int(round(height / fs)), g_uiFrame, width, height};
     g_textCache[std::string(keyView)] = tt;
     return tt;
 }
@@ -328,9 +372,15 @@ static inline void drawText(Font& font, const std::string& text, int px, Color c
     TextTex tt = renderText(font, text, px, col);
     if (!tt.tex) return;
     SDL_SetTextureAlphaMod(tt.tex, col.a);
-    int dx = align == 1 ? x - tt.w / 2 : align == 2 ? x - tt.w : x;
-    SDL_Rect dst{dx, y - tt.h / 2, tt.w, tt.h};
-    SDL_RenderCopy(g_ren, tt.tex, nullptr, &dst);
+    // Retangulo float exato (v0.12.0): a textura ja nasceu no tamanho de
+    // saida; desenhar com largura fracionaria exata faz 1 texel = 1 pixel
+    // na TV, sem o reamostragem do arredondamento inteiro antigo.
+    float fs = std::max(0.5f, std::min(2.0f, g_renderScale));
+    float dw = tt.texW > 0 ? UiScale::designSizeOf(tt.texW, fs) : float(tt.w);
+    float dh = tt.texH > 0 ? UiScale::designSizeOf(tt.texH, fs) : float(tt.h);
+    float dx = align == 1 ? float(x) - dw * 0.5f : align == 2 ? float(x) - dw : float(x);
+    SDL_FRect dst{dx, float(y) - dh * 0.5f, dw, dh};
+    SDL_RenderCopyF(g_ren, tt.tex, nullptr, &dst);
 }
 
 static inline void drawWrapped(Font& font, const std::string& text, int px, Color col, int x, int y, int maxW, int lineH, int align = 0) {
@@ -364,7 +414,6 @@ static inline void drawPlayerName(const std::string& name, int startPx, Color co
 }
 
 // ---------- formas anti-aliased via GPU (zero serrilhado!) ----------
-static int g_shakeOx = 0, g_shakeOy = 0;
 static inline void setColor(Color c) { SDL_SetRenderDrawColor(g_ren, c.r, c.g, c.b, c.a); }
 
 static inline void fillCircle(int cx, int cy, int r, Color c) {
@@ -412,10 +461,10 @@ static inline void roundedRect(int x, int y, int w, int h, int r, Color fill, Co
     if (r > 0 && g_circleTex) {
         SDL_SetTextureColorMod(g_circleTex, fill.r, fill.g, fill.b);
         SDL_SetTextureAlphaMod(g_circleTex, fill.a);
-        SDL_Rect sTL{0, 0, 64, 64}, dTL{rx, ry, r, r};
-        SDL_Rect sTR{64, 0, 64, 64}, dTR{rx + w - r, ry, r, r};
-        SDL_Rect sBL{0, 64, 64, 64}, dBL{rx, ry + h - r, r, r};
-        SDL_Rect sBR{64, 64, 64, 64}, dBR{rx + w - r, ry + h - r, r, r};
+        SDL_Rect sTL{0, 0, 192, 192}, dTL{rx, ry, r, r};
+        SDL_Rect sTR{192, 0, 192, 192}, dTR{rx + w - r, ry, r, r};
+        SDL_Rect sBL{0, 192, 192, 192}, dBL{rx, ry + h - r, r, r};
+        SDL_Rect sBR{192, 192, 192, 192}, dBR{rx + w - r, ry + h - r, r, r};
         SDL_RenderCopy(g_ren, g_circleTex, &sTL, &dTL);
         SDL_RenderCopy(g_ren, g_circleTex, &sTR, &dTR);
         SDL_RenderCopy(g_ren, g_circleTex, &sBL, &dBL);
@@ -454,30 +503,36 @@ static inline void roundedRectGrad(int x, int y, int w, int h, int r, Color topC
     // (centenas por card, milhares por frame na grade de jogadores). Linhas
     // consecutivas com a MESMA cor final vao juntas num SDL_RenderFillRects:
     // os pixels sao exatamente os mesmos, so cai o numero de chamadas.
-    static std::vector<SDL_Rect> batch;
+    // v0.12.0: na dock o degrade e subdividido (passos de ~1px do
+    // aparelho, retangulos float) p/ nascer em 1080p; no portatil
+    // sub=1 e o desenho e identico ao de antes.
+    const int sub = UiScale::gradientSubSteps(g_renderScale);
+    const float rowH = 1.0f / float(sub);
+    static std::vector<SDL_FRect> batch;
     batch.clear();
     Color batchCol{0, 0, 0, 0};
     bool batchOpen = false;
     auto flushBatch = [&]() {
         if (batchOpen && !batch.empty()) {
             setColor(batchCol);
-            SDL_RenderFillRects(g_ren, batch.data(), int(batch.size()));
+            SDL_RenderFillRectsF(g_ren, batch.data(), int(batch.size()));
             batch.clear();
         }
         batchOpen = false;
     };
-    for (int row = 0; row < h; row++) {
+    for (int row = 0; row < h * sub; row++) {
+        const double rowY = double(row) / double(sub); // topo em unidades
         int inset = 0;
         if (r > 0) {
-            if (row < r) {
-                double dy = double(r) - (double(row) + 0.5);
+            if (rowY < r) {
+                double dy = double(r) - (rowY + 0.5 / sub);
                 inset = int(ceil(double(r) - sqrt(std::max(0.0, double(r * r) - dy * dy))));
-            } else if (row >= h - r) {
-                double dy = (double(row) + 0.5) - double(h - r);
+            } else if (rowY >= h - r) {
+                double dy = (rowY + 0.5 / sub) - double(h - r);
                 inset = int(ceil(double(r) - sqrt(std::max(0.0, double(r * r) - dy * dy))));
             }
         }
-        double f = (h > 1) ? double(row) / double(h - 1) : 0.0;
+        double f = (h > 1) ? std::min(1.0, rowY / double(h - 1)) : 0.0;
         Color c{
             Uint8(topCol.r + (botCol.r - topCol.r) * f),
             Uint8(topCol.g + (botCol.g - topCol.g) * f),
@@ -492,7 +547,7 @@ static inline void roundedRectGrad(int x, int y, int w, int h, int r, Color topC
             batchCol = c;
             batchOpen = true;
         }
-        batch.push_back(SDL_Rect{rx + inset, ry + row, lineW, 1});
+        batch.push_back(SDL_FRect{float(rx + inset), float(ry) + float(rowY), float(lineW), rowH});
     }
     flushBatch();
 }
@@ -626,10 +681,15 @@ static inline void drawSpriteTinted(const std::string& name, int x, int y, int w
 #include "ui_layout.h"
 static inline void rebuildBgTex() {
     if (!g_ren) return;
-    Uint32 key = (Uint32(C_BG.r) << 16) | (Uint32(C_BG.g) << 8) | Uint32(C_BG.b);
+    // v0.12.0: fundo procedural gerado na resolucao de saida (1280x720
+    // portatil, 1920x1080 dock) em vez de 320x180 esticado; a chave
+    // inclui a escala p/ regenerar ao trocar dock<->portatil.
+    float fs = std::max(0.5f, std::min(2.0f, g_renderScale));
+    Uint32 key = (Uint32(C_BG.r) << 16) | (Uint32(C_BG.g) << 8) | Uint32(C_BG.b)
+               | (Uint32(int(fs * 100.0f)) << 24);
     if (g_bgTex && g_bgColorKey == key) return;
     if (g_bgTex) { SDL_DestroyTexture(g_bgTex); g_bgTex = nullptr; }
-    const int bw = 320, bh = 180;
+    const int bw = int(1280.0f * fs), bh = int(720.0f * fs);
     std::vector<Uint32> px(size_t(bw) * size_t(bh));
     for (int y = 0; y < bh; y++) {
         double ty = double(y) / double(bh);
@@ -659,6 +719,7 @@ static inline void rebuildBgTex() {
 static inline void uiShutdown() {
     if (g_circleTex) { SDL_DestroyTexture(g_circleTex); g_circleTex = nullptr; }
     if (g_ringTex) { SDL_DestroyTexture(g_ringTex); g_ringTex = nullptr; }
+    if (g_alphaGradTex) { SDL_DestroyTexture(g_alphaGradTex); g_alphaGradTex = nullptr; }
     if (g_bgTex) { SDL_DestroyTexture(g_bgTex); g_bgTex = nullptr; }
     for (auto& kv : g_textCache) if (kv.second.tex) SDL_DestroyTexture(kv.second.tex);
     g_textCache.clear();

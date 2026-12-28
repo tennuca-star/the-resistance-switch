@@ -135,12 +135,9 @@ struct PlayerBannerInfo { int infoX, infoW; };
 
 // Degradê escuro na base da foto para o nome gigante ler por cima.
 static inline void drawNameGradientBase(int x, int y, int w, int h, int gradH) {
-    for (int gy = 0; gy < gradH; gy += 4) {
-        float k = float(gy) / float(gradH);
-        setColor({5, 8, 14, Uint8(k * k * 245)});
-        SDL_Rect st{x + 3, y + h - 3 - gradH + gy, w - 6, 4};
-        SDL_RenderFillRect(g_ren, &st);
-    }
+    // v0.12.0: textura de degrade interpolada pela GPU (antes: faixas de
+    // 4 unidades = degraus visiveis, piores esticados na TV).
+    drawVerticalAlphaGradient(x + 3, y + h - 3 - gradH, w - 6, gradH, {5, 8, 14, 255});
 }
 
 // Desenha o banner completo e devolve onde ficam as informações (selos etc.).

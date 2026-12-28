@@ -617,7 +617,7 @@ int main(int argc, char* argv[]) {
     bool isDocked = (opMode == AppletOperationMode_Console);
     int winW = isDocked ? 1920 : W;
     int winH = isDocked ? 1080 : H;
-    g_fontScale = isDocked ? 1.5f : 1.0f;
+    g_renderScale = isDocked ? 1.5f : 1.0f; // refinado pela saida real abaixo
     SDL_Window* win = SDL_CreateWindow("The Resistance", 0, 0, winW, winH, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     if (!win) return 1;
     g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
@@ -626,6 +626,13 @@ int main(int argc, char* argv[]) {
     if (!g_ren) { logLine(std::string("renderer FALHOU: ") + SDL_GetError()); return 1; }
     SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
     SDL_RenderSetLogicalSize(g_ren, W, H);
+    {   // v0.12.0: escala a partir do tamanho REAL de saida (1920x1080 na
+        // TV = 1.5; 1280x720 portatil = 1.0). Fontes/degrade/fundo nascem
+        // nessa resolucao — nada e renderizado em 720p e esticado.
+        int outW = 0, outH = 0;
+        if (SDL_GetRendererOutputSize(g_ren, &outW, &outH) == 0 && outW > 0)
+            g_renderScale = UiScale::scaleForOutput(outW, outH);
+    }
     SDL_SetRenderDrawBlendMode(g_ren, SDL_BLENDMODE_BLEND);
     // Sem vsync (fallback raro), o loop giraria livre queimando CPU/bateria:
     // nesse caso o fim do frame espera ate ~16ms (mesmo ritmo de 60fps).
@@ -642,6 +649,9 @@ int main(int argc, char* argv[]) {
     }
     drawBackdrop(); SDL_RenderPresent(g_ren);
     loadAllFonts();
+    { int outW = 0, outH = 0; SDL_GetRendererOutputSize(g_ren, &outW, &outH);
+      snprintf(buf, sizeof(buf), "saida real=%dx%d escala=%.2f", outW, outH, double(g_renderScale));
+      logLine(buf); }
     snprintf(buf, sizeof(buf), "modo=%s (%dx%d) fontes saira800=%d barlow700=%d barlow500=%d",
              isDocked ? "DOCK" : "PORTATIL", winW, winH,
              int(g_fontDisp800.ok), int(g_fontUi700.ok), int(g_fontUi500.ok));
@@ -670,12 +680,19 @@ int main(int argc, char* argv[]) {
             isDocked = (opMode == AppletOperationMode_Console);
             winW = isDocked ? 1920 : W;
             winH = isDocked ? 1080 : H;
-            g_fontScale = isDocked ? 1.5f : 1.0f;
             SDL_SetWindowSize(win, winW, winH);
             SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
             SDL_RenderSetLogicalSize(g_ren, W, H);
+            {   // escala nova da saida real + caches de texto refeitos no
+                // tamanho novo (fundo procedural se regenera sozinho pela
+                // chave com escala). Estado da partida nao e tocado.
+                int outW = 0, outH = 0;
+                g_renderScale = (SDL_GetRendererOutputSize(g_ren, &outW, &outH) == 0 && outW > 0)
+                    ? UiScale::scaleForOutput(outW, outH)
+                    : (isDocked ? 1.5f : 1.0f);
+            }
             clearTextCache();
-            snprintf(buf, sizeof(buf), "troca modo=%s (%dx%d)", isDocked ? "DOCK" : "PORTATIL", winW, winH);
+            snprintf(buf, sizeof(buf), "troca modo=%s (%dx%d) escala=%.2f", isDocked ? "DOCK" : "PORTATIL", winW, winH, double(g_renderScale));
             logLine(buf);
             g_diag.modeChanged(isDocked);
         }
