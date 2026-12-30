@@ -1,12 +1,12 @@
-<div align="center"> · v0.14.9
+<div align="center"> · v0.15.0
 
 # 🕵️ The Resistance
 
 ### O jogo de blefe e desconfiança, feito para jogar com a família no Nintendo Switch
 
-**5 a 10 jogadores · na TV ou no portátil · em português · um controle já basta**
+**5 a 10 jogadores · na TV ou com o Switch como tabuleiro na mesa · em português · um controle já basta**
 
-![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.14.9-blue?style=for-the-badge)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-v0.15.0-blue?style=for-the-badge)
 ![Plataforma](https://img.shields.io/badge/plataforma-Nintendo%20Switch-e60012?style=for-the-badge)
 ![Jogadores](https://img.shields.io/badge/jogadores-5%20a%2010-green?style=for-the-badge)
 ![Idioma](https://img.shields.io/badge/idioma-portugu%C3%AAs--BR-yellow?style=for-the-badge)

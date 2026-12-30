@@ -44,7 +44,7 @@ static void drawGameOverPhase(double t) {
     for (int k = 0; k < 3; k++) {
         int tx = 48 + k * (tW + tGap);
         const auto& tp = g_game.players[tr[k].pid];
-        int avIdx = (tp.familyId >= 0 && tp.familyId < 18) ? g_customAvatar[tp.familyId] : (tr[k].pid % 10);
+        int avIdx = (tp.familyId >= 0 && tp.familyId < 18) ? g_customAvatar[tp.familyId] : (tr[k].pid % 18);
         roundedRectGrad(tx, tY, tW, tH, 16, hex(UiTheme::HEX_CARD_TOP), hex(UiTheme::HEX_CARD_BOT), C_BORDER, 2);
         drawAgentAvatarV16(tx + 12, tY + 12, 68, 68, tp.name, 0, 255, false, avIdx, {0, 0, 0, 0});
         drawSpriteTinted("v16_trophy", tx + tW - 44, tY + 14, 28, 28, tr[k].col);
@@ -64,7 +64,7 @@ static void drawGameOverPhase(double t) {
         auto meta = roleMeta(p.role);
         bool spy = (p.faction == Faction::Spy);
         Color rc = spy ? C_SPY : C_RES;
-        int avIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 10);
+        int avIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 18);
 
         // Banner do jogador (agrupamento único), sem sombra nesta tela
         PlayerBannerSpec banner;

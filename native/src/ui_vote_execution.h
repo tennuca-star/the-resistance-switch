@@ -106,7 +106,7 @@ static void drawMissionExecutionPhase(double t) {
     for (int i = 0; i < qn; i++) {
         int seat = g_game.missionQueue[i];
         const auto& p = g_game.players[seat];
-        int avIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (seat % 10);
+        int avIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (seat % 18);
         bool submitted = (g_game.missionCards[i] >= 0);
         bool isTurn = (seat == activeSeat) || (liveMulti && !submitted && !p.isBot);
         int x = sx + i * (cw + gap);

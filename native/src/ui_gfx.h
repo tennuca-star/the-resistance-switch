@@ -595,8 +595,10 @@ static inline void drawMetalRivets(int x, int y, int w, int h) {
 
 // ---------- sprites e fundos reais (cache sob demanda + fallback seguro) ----------
 #include "ui_btn_assets.h"
+#include "ui_avatar_assets.h"
 static inline unsigned char* loadBtnAsset(const std::string& name, int* w, int* h) {
     const char* b64 = btnAssetBase64(name);
+    if (!b64) b64 = avatarAssetBase64(name);
     if (!b64) return nullptr;
     static const char* tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     std::string data;

@@ -39,7 +39,7 @@ static void drawPlayerGrid(int focus, const std::vector<int>& marked, Color /*ma
     std::vector<int> avatars;
     for (int i = 0; i < int(g_game.players.size()); i++) {
         const auto& p = g_game.players[i];
-        avatars.push_back((p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 10));
+        avatars.push_back((p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 18));
     }
     GridOptions o;
     o.focus = focus; o.marked = marked; o.dimmed = dimmed; o.topY = topY; o.t = t;
@@ -97,7 +97,7 @@ static RoleViewData makeRoleViewData(const game::Player& p, int seatIdx, int sta
     rd.stage = stage;
     rd.playerName = p.name;
     rd.seatNum = seatIdx + 1;
-    rd.avatarIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (seatIdx % 10);
+    rd.avatarIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (seatIdx % 18);
     rd.doneCount = std::max(0, g_game.revealCursor);
     rd.totalPlayers = std::max(5, int(g_game.players.size()));
     rd.holdProgress = holdProgress;
@@ -126,7 +126,7 @@ static RoleViewData makeRoleViewData(const game::Player& p, int seatIdx, int sta
         for (const auto& k : know.known) {
             if (k.id >= 0 && k.id < int(g_game.players.size())) {
                 const auto& kp = g_game.players[k.id];
-                int kav = (kp.familyId >= 0 && kp.familyId < 18) ? g_customAvatar[kp.familyId] : (k.id % 10);
+                int kav = (kp.familyId >= 0 && kp.familyId < 18) ? g_customAvatar[kp.familyId] : (k.id % 18);
                 rd.known.push_back({kp.name, k.id + 1, kav, k.label});
             }
         }

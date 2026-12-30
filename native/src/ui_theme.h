@@ -325,4 +325,23 @@ static constexpr unsigned HEX_CIANO_ESCURO_134E32 = 0x134E32;
 static constexpr unsigned HEX_CIANO_MEDIO_34D399 = 0x34D399;
 static constexpr unsigned HEX_ROSA_FUNDO_361822 = 0x361822;
 
+// Identidade visual oficial (Figma do Thiago, v0.15.0) — ver docs/IDENTIDADE_VISUAL.md
+static constexpr unsigned HEX_ID_FUNDO       = 0x111926; // fundo/placa
+static constexpr unsigned HEX_ID_FUNDO_ESCURO= 0x050910; // fim do degrade
+static constexpr unsigned HEX_ID_BORDA       = 0x737373;
+static constexpr unsigned HEX_ID_NOME_CINZA  = 0x888888; // nome #FFFFFF -> #888888
+static constexpr unsigned HEX_ID_DOURADO     = 0xE8B33C; // sua_vez / lider
+static constexpr unsigned HEX_ID_LIDER_FIM   = 0x826422;
+static constexpr unsigned HEX_ID_SELECIONANDO= 0xF6D588;
+static constexpr unsigned HEX_ID_APROVADO    = 0x2FBF71;
+static constexpr unsigned HEX_ID_ALVO        = 0xFF2E31;
+static constexpr unsigned HEX_ID_VOTOU       = 0x2E9BFF;
+static constexpr unsigned HEX_ID_PROX_LIDER  = 0x2D9AFF;
+static constexpr unsigned HEX_ID_PROX_FIM    = 0x1B5C99;
+static constexpr unsigned HEX_ID_CAPSULA_TOP = 0x3D3D3D;
+static constexpr unsigned HEX_ID_CAPSULA_BOT = 0x1C1C1C;
+static constexpr int RADIUS_ID_CARD = 33;       // raio dominante dos cards
+static constexpr int RADIUS_ID_SELECIONANDO = 38;
+static constexpr int RADIUS_ID_BOLA = 39;       // bolas/capsulas
+
 } // namespace UiTheme

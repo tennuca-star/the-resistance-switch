@@ -338,8 +338,9 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         else drawCardShadow(x, y, cw, ch, 18, 125, 6);
         roundedRect(x, y, cw, ch, 18, C_CARD, f ? gold : C_BORDER, f ? 4 : 2);
         // Foto cinza preenchendo o card, foco no rosto.
-        drawSpriteCoverRounded("portrait_" + std::to_string(((d.avatars[i] % 10) + 10) % 10),
-                               x + 4, y + 4, cw - 8, ch - 8, 15, f ? 255 : 232);
+        { int ai = ((d.avatars[i] % 18) + 18) % 18 + 1; std::string ak = "agente_" + std::string(ai < 10 ? "0" : "") + std::to_string(ai);
+        drawSpriteCoverRounded(ak,
+                               x + 4, y + 4, cw - 8, ch - 8, 15, f ? 255 : 232); }
         // Nome gigante branco na base, sobre faixa escura.
         const int stripH = 54;
         setColor({6, 10, 16, 228});

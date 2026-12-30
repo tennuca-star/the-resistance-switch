@@ -49,8 +49,25 @@ static Color roleColor(game::Role r) {
 }
 
 static std::string playerPortraitKey(const game::Player& p) {
-    return "portrait_" + std::to_string(std::max(0, p.id) % 10);
+    int idx = std::max(0, p.id) % 18 + 1;
+    return "agente_" + std::string(idx < 10 ? "0" : "") + std::to_string(idx);
 }
+// Stubs do modo tabuleiro para preview (v0.15.0)
+enum HitKind { HIT_BLOCK=0, HIT_GRID_CARD, HIT_MODAL_A, HIT_BOARD_Y, HIT_BOARD_A,
+               HIT_BOARD_PLUS, HIT_BOARD_CURTAIN };
+static void addHit(int,int,int,int,int,int=0) {}
+static bool g_boardMode = true, g_boardCurtain = false, g_secretSimultaneous = false;
+static bool g_secretRoomVote = false, g_preMatchSummary = false, g_nightActive = false;
+static int g_boardCurtainSeat = -1, g_gridFocus = 0, g_missionRevealLastShown = 0;
+static int g_customAvatar[18] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
+static double elapsedSec() { return 0.0; }
+static int secretFallbackSeat() { return 0; }
+static void drawScoreBar(double) {}
+static void drawNightNarration(double) {}
+static void drawRoleRevealPhase(double) {}
+static void drawAssassinationPhase(double) {}
+static void drawGameOverPhase(double) {}
+static void drawTeamVotePhase(double) {}
 
 #include "ui_prematch.h"
 static std::string listNamesFull(const game::GameState& g, const std::vector<int>& ids) {
@@ -64,6 +81,11 @@ static std::string listNamesFull(const game::GameState& g, const std::vector<int
     }
     return out;
 }
+
+static std::string listNamesFull(const std::vector<int>& ids) {
+    return listNamesFull(g_game, ids);
+}
+#include "ui_board.h"
 
 // ---------- Estado demo realista para todas as telas ----------
 static game::GameState makeDemoState(int n, int resScore = 1, int spyScore = 0, int missionIdx = 1, int rejections = 1) {
@@ -267,6 +289,16 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
     }
 
     if (id == "revisao") { g_game = makeDemoState(paramN, 0, 0, 0, 0); drawPreMatchSummary(0.0); return; }
+    if (id.rfind("tabuleiro", 0) == 0) {
+        g_game = makeDemoState(paramN, 1, 0, 1, 2);
+        g_boardCurtain = false; g_boardCurtainSeat = -1; g_preMatchSummary = false;
+        if (id == "tabuleiro_mesa") { g_game.phase = Phase::TeamProposal; }
+        else if (id == "tabuleiro_voto") { g_game.phase = Phase::TeamVote; g_boardCurtainSeat = 0; }
+        else if (id == "tabuleiro_missao") { g_game.phase = Phase::MissionExecution; g_boardCurtainSeat = 0; }
+        else if (id == "tabuleiro_placar") { g_game.phase = Phase::TeamProposal; g_game.proposedTeam.clear(); }
+        else if (id == "tabuleiro_cortina") { g_game.phase = Phase::TeamVote; }
+        drawBoardGame(0.0); return;
+    }
     if (id == "convocacao") {
         auto g = makeDemoState(paramN, 1, 0, 1, 1);
         drawScoreBarReal(g, 0.0, 94);

@@ -23,7 +23,7 @@ static void drawTeamProposalPhase(double t) {
         ConvokePlayerV16 cp;
         cp.name = p.name;
         cp.seatNum = i + 1;
-        cp.avatarIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 10);
+        cp.avatarIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 18);
         cp.isLeader = (i == g_game.leaderIndex);
         cp.isNextLeader = (i == nextLdr);
         cp.inTeam = (std::find(g_game.proposedTeam.begin(), g_game.proposedTeam.end(), i) != g_game.proposedTeam.end());

@@ -52,6 +52,7 @@ enum HitKind {
     HIT_BLOCK = 0, HIT_TITLE_ITEM, HIT_RULES_TAB, HIT_CONFIG_ITEM,
     HIT_SETUP_ITEM, HIT_SETUP_TAB, HIT_SETUP_START, HIT_GRID_CARD, HIT_PAUSE_ITEM,
     HIT_MODAL_A, HIT_MODAL_B, HIT_BACK, HIT_ADVANCE, HIT_HISTORY,
+    HIT_BOARD_Y, HIT_BOARD_A, HIT_BOARD_PLUS, HIT_BOARD_CURTAIN,
 };
 struct TouchHit { int x, y, w, h; int kind; int arg; };
 static std::vector<TouchHit> g_hits;
@@ -116,6 +117,8 @@ static std::string g_confirmTitle, g_confirmSub;
 static double g_exitHold = 0.0; // segurar (+)+(−) 1,2s abre a confirmação de saída
 
 static int g_titleFocus = 0; // v0.14.3: foco inteligente = ação principal
+static bool g_boardMode = false; // v0.15.0: Switch como tabuleiro na mesa
+static bool g_boardCurtain = false; static int g_boardCurtainSeat = -1;
 static int g_rulesTab = 0;            // 0 regras, 1 papéis, 2 controles, 3 config
 static int g_setupTab = 0;            // 0 modo & papéis, 1 primos, 2 sala & config
 static int g_configFocus = 0;
@@ -260,7 +263,7 @@ static void initDefaultProfiles() {
     for (int i = 0; i < 18; i++) {
         g_customNames[i] = game::kFamilyRoster[i];
         g_customColor[i] = i % 10;
-        g_customAvatar[i] = i % 10;
+        g_customAvatar[i] = i % 18;
     }
 }
 static std::string playerDisplayName(int famIdx) {
@@ -275,8 +278,9 @@ static Color playerAccentColor(const game::Player& p) {
 }
 static std::string playerPortraitKey(const game::Player& p) {
     int fi = p.familyId;
-    int idx = (fi >= 0 && fi < 18) ? (g_customAvatar[fi] % 10) : (p.id % 10);
-    return "portrait_" + std::to_string(idx);
+    int idx = (fi >= 0 && fi < 18) ? (g_customAvatar[fi] % 18) : (p.id % 18);
+    idx = ((idx % 18) + 18) % 18 + 1;
+    return "agente_" + std::string(idx < 10 ? "0" : "") + std::to_string(idx);
 }
 static bool editNameWithSwkbd(const std::string& initial, std::string& out) {
     SwkbdConfig kbd;
@@ -546,9 +550,11 @@ static std::string listNamesFull(const std::vector<int>& ids) {
 #include "ui_reveal.h"
 #include "ui_sniper.h"
 #include "ui_gameover.h"
+#include "ui_board.h"
 
 static void drawGame(double t) {
     using namespace game;
+    if (g_boardMode) { drawBoardGame(t); return; }
     drawScoreBar(t);
 
     // Tela "Resumo da Sala" antes da 1ª carta (Item #40)
@@ -754,6 +760,10 @@ int main(int argc, char* argv[]) {
                         else if (hb.kind == HIT_BACK) { touchDown |= HidNpadButton_B; }
                         else if (hb.kind == HIT_ADVANCE) { touchDown |= HidNpadButton_Plus; }
                         else if (hb.kind == HIT_HISTORY) { touchDown |= HidNpadButton_X; } // dossiê no completo
+                        else if (hb.kind == HIT_BOARD_Y) { touchDown |= HidNpadButton_Y; }
+                        else if (hb.kind == HIT_BOARD_A) { touchDown |= HidNpadButton_A; }
+                        else if (hb.kind == HIT_BOARD_PLUS) { touchDown |= HidNpadButton_Plus; }
+                        else if (hb.kind == HIT_BOARD_CURTAIN) { g_boardCurtain = false; }
                         break;
                     }
                 }
@@ -1023,7 +1033,14 @@ int main(int argc, char* argv[]) {
                     clickFeedback(Sfx::Confirm); g_tutorialOpen = true; g_tutorialStep = 0;
                     break;
                 case HomeCommand::OpenSetup:
-                    clickFeedback(Sfx::Confirm); setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
+                    clickFeedback(Sfx::Confirm); g_boardMode = false;
+                    setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
+                    break;
+                case HomeCommand::OpenBoardSetup:
+                    clickFeedback(Sfx::Confirm); g_boardMode = true;
+                    g_boardCurtain = false; g_boardCurtainSeat = -1;
+                    setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
+                    toast("Modo tabuleiro: Switch deitado na mesa, toque nos cards.", 5);
                     break;
                 case HomeCommand::OpenNet:
                     clickFeedback(Sfx::Confirm); setScreen(SCR_NET);
@@ -1199,7 +1216,7 @@ int main(int argc, char* argv[]) {
                     saveProfiles(); clickFeedback(Sfx::Confirm);
                 } else if (mainKind == PadKind::Full && (down & HidNpadButton_Minus)) {
                     g_customColor[famIdx] = (g_customColor[famIdx] + 1) % 10;
-                    g_customAvatar[famIdx] = (g_customAvatar[famIdx] + 1) % 10;
+                    g_customAvatar[famIdx] = (g_customAvatar[famIdx] + 1) % 18;
                     saveProfiles(); clickFeedback(Sfx::Confirm);
                 }
             }
@@ -1385,7 +1402,9 @@ int main(int argc, char* argv[]) {
                             // controle ou desconectadas). Só o principal vota
                             // aqui; os demais já votaram no simultâneo.
                             int seat = secretFallbackSeat();
-                            if (seat >= 0 && !g_secretMainConsumed && !secretMainSeatPending() &&
+                            if (g_boardMode && g_boardCurtain && mainConfirm) {
+                                g_boardCurtain = false; clickFeedback(Sfx::Confirm);
+                            } else if (seat >= 0 && !g_boardCurtain && !g_secretMainConsumed && !secretMainSeatPending() &&
                                 (ma.approve || ma.rejectConfirm)) {
                                 castVote(g_game, seat, ma.approve);
                                 g_sfx.play(Sfx::Confirm);
@@ -1404,7 +1423,9 @@ int main(int argc, char* argv[]) {
                     } else if (ph == Phase::MissionExecution) {
                         // Idem: sequencial/fallback só no controle principal.
                         int seat = secretFallbackSeat();
-                        if (seat >= 0 && !g_secretMainConsumed && !secretMainSeatPending() &&
+                        if (g_boardMode && g_boardCurtain && mainConfirm) {
+                            g_boardCurtain = false; clickFeedback(Sfx::Confirm);
+                        } else if (seat >= 0 && !g_boardCurtain && !g_secretMainConsumed && !secretMainSeatPending() &&
                             (ma.approve || ma.rejectConfirm)) {
                             bool success = ma.approve;
                             // Anti-entrega: Resistência no lado de sabotar grava

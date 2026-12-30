@@ -27,10 +27,10 @@ static inline std::string agentInitials(const std::string& name) {
     return first + second;
 }
 
-// 0 = Neutro (silhueta + iniciais), 1 = Caracterizado (10 retratos monocromáticos de agentes)
+// 0 = Neutro (silhueta + iniciais), 1 = Caracterizado (18 agentes novos do Figma)
 static inline int g_avatarStyle = 1;
 
-// Avatar v1.6: 100% neutro em cor de time (Neutro = silhueta+iniciais; Caracterizado = retrato monocromático)
+// Avatar: Neutro = silhueta+iniciais; Caracterizado = agente_01..18 do Figma (v0.15.0)
 // glaze opcional (a > 0) usado APENAS na tela secreta de revelação de papel (azul/vermelho)
 static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::string& name,
                                       int seatNum = 0, Uint8 alpha = 255, bool goldTag = false,
@@ -38,7 +38,8 @@ static inline void drawAgentAvatarV16(int x, int y, int w, int h, const std::str
     if (w <= 0 || h <= 0 || !g_ren) return;
     if (g_avatarStyle == 1 && avatarIdx >= 0) {
         roundedRect(x, y, w, h, 14, hex(UiTheme::HEX_AZUL_FUNDO_0F1724, alpha), hex(UiTheme::HEX_AZUL_ESCURO_283548, alpha), 0);
-        drawSpriteCoverRounded("portrait_" + std::to_string(avatarIdx % 10), x, y, w, h, 14, alpha);
+        { int ai = ((avatarIdx % 18) + 18) % 18 + 1; std::string ak = "agente_" + std::string(ai < 10 ? "0" : "") + std::to_string(ai);
+        drawSpriteCoverRounded(ak, x, y, w, h, 14, alpha); }
         if (glaze.a > 0) {
             roundedRect(x, y, w, h, 14,
                         {glaze.r, glaze.g, glaze.b, Uint8((int(glaze.a) * int(alpha)) / 255)},

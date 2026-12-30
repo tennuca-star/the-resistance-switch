@@ -27,6 +27,8 @@ você (e quem você convidar) pode **alterar**.
 | **Selos/chips** (NA BATALHA, VOTOU, APROVOU, LÍDER, ROBÔ, contador...) | `native/src/ui_seal.h` — tons em `sealTone()` |
 | **Grade/layout** dos cards (colunas, larguras, posições 5–10 jogadores) | `native/src/ui_layout.h` |
 | **Rodapé**, glifos dos botões e **cartões de escolha (Y)/(A)** | `native/src/ui_footer.h` |
+| **Modo tabuleiro** (mesa, placar central, metades tocáveis) | `native/src/ui_board.h` + guia em `docs/MODO_TABULEIRO.md` |
+| **Identidade visual** (paleta/raio do Figma) | `docs/IDENTIDADE_VISUAL.md` + tokens `HEX_ID_*` em `ui_theme.h`; referências em `assets/figma/` |
 | **Animações** (transições, intersticiais, anel de segurar, foco, partículas) | `native/src/ui_anim.h` |
 | **Fundo** sala de guerra, casca de painel, fade | `native/src/ui_backdrop.h` |
 | Tamanhos de fonte, margens, raios | `native/src/ui_theme.h` (tokens) |

@@ -46,7 +46,7 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
     int n = int(g.players.size());
     if (n <= 0) return;
     auto avOf = [&](int i) {
-        return (i < int(avatarIdx.size()) && avatarIdx[i] >= 0) ? avatarIdx[i] : (i % 10);
+        return (i < int(avatarIdx.size()) && avatarIdx[i] >= 0) ? avatarIdx[i] : (i % 18);
     };
 
     // ---------- Tiro final: cards verticais + anel de segurar (A) ----------

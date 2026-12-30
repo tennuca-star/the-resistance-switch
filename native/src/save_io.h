@@ -81,13 +81,13 @@ static void loadProfiles() {
             continue;
         }
         if (idx < 18) {
-            int sel = 0, bot = 0, col = idx % 10, av = idx % 10;
+            int sel = 0, bot = 0, col = idx % 10, av = idx % 18;
             char nm[256] = {0};
             if (sscanf(line.c_str(), "%d %d %d %d %255[^\r\n]", &sel, &bot, &col, &av, nm) >= 4) {
                 g_sel[idx] = sel != 0;
                 g_botFlag[idx] = bot != 0;
                 g_customColor[idx] = ((col % 10) + 10) % 10;
-                g_customAvatar[idx] = ((av % 10) + 10) % 10;
+                g_customAvatar[idx] = ((av % 18) + 18) % 18;
                 // Nome de arquivo nao entra cru: sem controle, com teto.
                 std::string clean = game::sanitizePlayerName(nm);
                 if (!clean.empty()) g_customNames[idx] = clean;
@@ -105,7 +105,7 @@ static void saveProfiles() {
         if (clean.empty()) clean = game::kFamilyRoster[i];
         snprintf(line, sizeof(line), "%d %d %d %d %s\n", g_sel[i] ? 1 : 0,
                  g_botFlag[i] ? 1 : 0, g_customColor[i] % 10,
-                 g_customAvatar[i] % 10, clean.c_str());
+                 g_customAvatar[i] % 18, clean.c_str());
         out += line;
     }
     snprintf(line, sizeof(line), "MESA:%d %d %d %d %d\n",

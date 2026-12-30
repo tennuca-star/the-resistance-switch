@@ -1,3 +1,17 @@
+## v0.15.0 — Modo tabuleiro + identidade do Figma + 18 agentes novos
+
+- **MODO TABULEIRO** na Home: Switch deitado na mesa, sem TV e sem papel.
+  Cards ao redor do placar central (trilha das 5 missões + equipes
+  rejeitadas, como o tableau do jogo físico), tocar no card convoca,
+  votação e carta da missão em duas metades gigantes tocáveis
+  (APROVAR/REJEITAR, SUCESSO/SABOTAR) com cortina neutra entre votantes.
+  Toque e os 3 modos de controle funcionam juntos. Ver docs/MODO_TABULEIRO.md.
+- Identidade visual oficial dos cards do Thiago no Figma (cores, raio 33,
+  Saira Condensed Bold) em docs/IDENTIDADE_VISUAL.md e tokens HEX_ID_*;
+  referências dos 3 cards + identidade em assets/figma/.
+- **18 agentes novos** (agente_01..18) como retratos oficiais; avatares
+  antigos não são mais usados.
+
 ## v0.14.9 — Jogadores do setup no modelo do Thiago
 
 - Aba Jogadores redesenhada fiel ao modelo feito pelo Thiago no Photoshop:

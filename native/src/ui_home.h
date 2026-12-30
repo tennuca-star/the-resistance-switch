@@ -36,6 +36,8 @@ static inline std::vector<HomeCardSpec> buildHomeCards(bool hasSave, const std::
         cards.push_back({"v16_shield", g_content.homeNovaTitulo, novaD, "",
                          hex(HEX_ART_BLUE_TOP), hex(HEX_ART_BLUE_BOT), hex(HEX_ACCENT), 0});
     }
+    cards.push_back({"v16_users", "MODO TABULEIRO", "Switch na mesa, sem TV e sem papel",
+                     "", hex(HEX_ART_GRN_TOP), hex(HEX_ART_GRN_BOT), hex(HEX_ID_APROVADO), 6});
     cards.push_back({"v16_book", g_content.homeRegrasTitulo, g_content.homeRegrasDesc, "",
                      hex(HEX_ART_BOOK_TOP), hex(HEX_ART_BOOK_BOT), hex(HEX_CMD), 1});
     return cards;
@@ -94,7 +96,8 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
     auto cardRect = [&](int i, int& bx, int& by, int& cw, int& ch) {
         if (i == 0) { bx = MARGIN_X; by = baseY; cw = primW; ch = totalH; }
         else if (count == 2) { bx = secX; by = baseY; cw = secW; ch = totalH; }
-        else { int sh = (totalH - gap) / 2; bx = secX; cw = secW; ch = sh; by = baseY + (i - 1) * (sh + gap); }
+        else { int rows = count - 1; int sh = (totalH - gap * (rows - 1)) / rows;
+               bx = secX; cw = secW; ch = sh; by = baseY + (i - 1) * (sh + gap); }
     };
 
     static double lift[4] = {};
@@ -108,7 +111,7 @@ static inline void renderHomeV16(double t, int focusIdx, bool hasSave, const std
         cardRect(i, bx, by0, cw, ch);
         int by = by0 + int(round(lift[i]));
         const bool primary = (i == 0);
-        const bool stacked = (count == 3 && i > 0);
+        const bool stacked = (count >= 3 && i > 0);
         Uint8 alpha = f ? 255 : (primary ? 230 : 190);
 
         if (f) focusGlow(bx, by, cw, ch, RADIUS_HOME_CARD, C_FOCUS, t);
@@ -202,6 +205,7 @@ enum class HomeCommand {
     Quit,          // (B)
     OpenRules,     // card REGRAS
     ContinueSave,  // card CONTINUAR
+    OpenBoardSetup, // card MODO TABULEIRO
 };
 
 struct HomeDecision {
@@ -241,6 +245,7 @@ static inline HomeDecision homeHandleInput(int focus, const std::vector<HomeCard
         if (act == 0)      d.command = HomeCommand::OpenSetup;
         else if (act == 1) d.command = HomeCommand::OpenRules;
         else if (act == 5) d.command = HomeCommand::ContinueSave;
+        else if (act == 6) d.command = HomeCommand::OpenBoardSetup;
     }
     return d;
 }
