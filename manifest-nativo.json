@@ -1,8 +1,8 @@
 {
-  "version": "0.15.0",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.15.0/the-resistance-nativo.nro",
-  "sizeBytes": 17607982,
-  "sha256": "47b8804ea4ebd3f822aa707c2b25b2b718d4e97d6e7828090697749c1cd6e11e",
-  "changelog": "v0.15.0: Modo tabuleiro (Switch na mesa, toque nos cards, metades gigantes de voto/missao), identidade visual do Figma e 18 agentes novos. v0.14.9: Tela de jogadores do setup redesenhada no modelo do Thiago: titulo gigante, badges, cards com foto preenchendo, nome gigante, selo P1-P10 e selecao dourada. v0.14.8: Botoes do rodape profissionais (pack flat-gamepad-icons, CC-BY-SA) em todas as telas, nitidos em Full HD. v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal",
+  "version": "0.16.0",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.16.0/the-resistance-nativo.nro",
+  "sizeBytes": 11440886,
+  "sha256": "c99a20dba7283f8192f6d2edf30d3cbd0fcc3c4e251cb9cf563cf20b2e36e345",
+  "changelog": "v0.16.0: Correcoes criticas (revelacao e layout do Modo Tabuleiro, Dossie na Convocacao, toque do 6o papel, rodape L/R), extracao dos PNGs para romfs (sem headers base64 e sem assets mortos) e identidade visual do Figma nos cards (bordas limpas, nomes metalicos e historico de votacao 1-5). v0.15.0: Modo tabuleiro (Switch na mesa, toque nos cards, metades gigantes de voto/missao), identidade visual do Figma e 18 agentes novos. v0.14.9: Tela de jogadores do setup redesenhada no modelo do Thiago: t",
   "buildDate": "2026-12-30"
 }
