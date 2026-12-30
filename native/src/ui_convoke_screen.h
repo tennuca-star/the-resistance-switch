@@ -37,6 +37,15 @@ static void drawTeamProposalPhase(double t) {
             } else {
                 cp.roundHist[r] = 0;
             }
+            cp.voteHist[r] = 0;
+        }
+        for (const auto& he : g_game.history) {
+            int mi = he.missionNumber - 1;
+            if (mi < 0 || mi >= 5) continue;
+            if (std::find(he.approverIds.begin(), he.approverIds.end(), i) != he.approverIds.end())
+                cp.voteHist[mi] = 1;
+            else if (std::find(he.rejecterIds.begin(), he.rejecterIds.end(), i) != he.rejecterIds.end())
+                cp.voteHist[mi] = 2;
         }
         cd.players.push_back(cp);
     }

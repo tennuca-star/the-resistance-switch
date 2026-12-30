@@ -12,7 +12,7 @@ static inline void drawButtonCross(int cx, int cy, char letter, int r = 15, Colo
 
 static inline void drawShoulderIcon(int cx, int cy, const std::string& label, Color accent = C_CMD) {
     (void)accent;
-    if (label == "L/R") { drawSprite("btn_l", cx - 42, cy - 28, 56); drawSprite("btn_r", cx - 14, cy - 28, 56); return; }
+    if (label == "L/R") { drawSprite("btn_l", cx - 44, cy - 22, 44); drawSprite("btn_r", cx, cy - 22, 44); return; }
     std::string name = "btn_";
     for (char c : label) name += char(c - 'A' + 'a');
     drawSprite(name, cx - 28, cy - 28, 56);
@@ -32,15 +32,16 @@ static inline int measureGlyphRange(const std::string& tok, size_t begin, size_t
     };
     size_t plusPos = tok.find('+', begin);
     if (plusPos != std::string::npos && plusPos > begin && plusPos < end) {
-        return measureGlyphRange(tok, begin, plusPos) + 10 +
+        return measureGlyphRange(tok, begin, plusPos) + 18 +
                measureGlyphRange(tok, plusPos + 1, end);
     }
     if (eq("D-Pad")) return 44;
     if (eq("A") || eq("B") || eq("X") || eq("Y")) return 44; // caixa da cruz ABXY
     if (eq("+") || eq("-") || eq("−")) return 40;
     if (eq("Segurar A")) return 112;                          // cruz + "segure"
-    if (eq("L") || eq("R")) return 56;
-    if (eq("ZL") || eq("ZR") || eq("L/R") || eq("SL") || eq("SR")) return 56;
+    if (eq("L/R")) return 88;                                 // dois botões 44px lado a lado
+    if (eq("L") || eq("R")) return 52;
+    if (eq("ZL") || eq("ZR") || eq("SL") || eq("SR")) return 52;
     return std::max(48, textWidth(g_fontUi800, tok.substr(begin, end - begin), 17) + 22);
 }
 static inline int measureGlyph(const std::string& tok) {
@@ -82,8 +83,8 @@ static inline void drawGlyph(int x, int cy, const std::string& tok, bool cross =
         std::string b = tok.substr(plusPos + 1);
         int wa = measureGlyph(a);
         drawGlyph(x, cy, a, cross);
-        drawText(g_fontUi800, "+", 16, C_MUTED, x + wa + 5, cy, 1);
-        drawGlyph(x + wa + 10, cy, b, cross);
+        drawText(g_fontUi800, "+", 16, C_MUTED, x + wa + 9, cy, 1);
+        drawGlyph(x + wa + 18, cy, b, cross);
         return;
     }
     if (tok == "D-Pad") { drawSprite("btn_dpad", x, cy - 22, 44); return; }
@@ -102,10 +103,10 @@ static inline void drawGlyph(int x, int cy, const std::string& tok, bool cross =
     if (tok == "L" || tok == "R" || tok == "ZL" || tok == "ZR" || tok == "SL" || tok == "SR") {
         std::string name = "btn_";
         for (char c : tok) name += char(c - 'A' + 'a');
-        drawSprite(name, x, cy - 28, 56);
+        drawSprite(name, x, cy - 26, 52);
         return;
     }
-    if (tok == "L/R") { drawSprite("btn_l", x - 14, cy - 28, 56); drawSprite("btn_r", x + 14, cy - 28, 56); return; }
+    if (tok == "L/R") { drawSprite("btn_l", x, cy - 22, 44); drawSprite("btn_r", x + 44, cy - 22, 44); return; }
     int w = measureGlyph(tok);
     roundedRect(x, cy - 15, w, 32, 12, {0, 0, 0, 130}, {0, 0, 0, 0}, 0);
     roundedRect(x, cy - 16, w, 32, 12, hex(UiTheme::HEX_AZUL_ESCURO_1A2638), hex(UiTheme::HEX_AZUL_MEDIO_5B718C), 1);

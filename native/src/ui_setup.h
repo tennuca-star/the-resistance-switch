@@ -260,7 +260,8 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         }
         if (d.classicMode) {
             roundedRect(rx + 64, ry + 266, rw - 128, 48, 24, {8, 13, 21, 245}, C_AMBER, 2);
-            drawTextFit(g_fontUi800, "Modo Clássico: papéis especiais desativados", 18, hex(HEX_AMBER_TEXT), rx + rw / 2, ry + 291, 1);
+            drawTextFit(g_fontUi800, "Modo Clássico: papéis especiais desativados", 18,
+                        hex(HEX_AMBER_TEXT), rx + rw / 2, ry + 291, rw - 148, 1, 14);
         }
 
         drawFooter({{"D-Pad", "Navegar"}, {"A", "Alternar"}, {"L/R", "Trocar aba"},
@@ -270,7 +271,7 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
 
     // ==================== ABA 2: 3 · JOGADORES (modelo Photoshop do Thiago, v0.14.9) ====================
     using namespace UiTheme;
-    const Color gold = hex(0xE8C476);
+    const Color gold = hex(UiTheme::HEX_ID_DOURADO);
     // Título gigante: CONFIGURANDO dourado + PARTIDA branco, centrado.
     {
         int w1 = textWidth(g_fontDisp800, "CONFIGURANDO ", 58);
@@ -279,11 +280,12 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         drawText(g_fontDisp800, "CONFIGURANDO ", 58, gold, tx, 46, 0);
         drawText(g_fontDisp800, "PARTIDA", 58, C_TEXT, tx + w1, 46, 0);
     }
-    // "N AGENTES" nos dois cantos superiores.
+    // "N AGENTES" à esquerda e modo ativo à direita (sem duplicação!).
     {
         std::string ag = std::to_string(d.playerCount) + " AGENTES";
+        std::string modeTag = d.classicMode ? "MODO CLÁSSICO" : "MODO COMPLETO";
         drawText(g_fontDisp800, ag, 24, gold, MARGIN_X, 44, 0);
-        drawText(g_fontDisp800, ag, 24, gold, W - MARGIN_X, 44, 2);
+        drawText(g_fontDisp800, modeTag, 24, C_TEXT2, W - MARGIN_X, 44, 2);
     }
     setColor(C_BORDER);
     SDL_Rect hline{0, 82, W, 1}; SDL_RenderFillRect(g_ren, &hline);
@@ -334,24 +336,27 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         bool f = (d.focus == i);
         std::string nm = d.names[i].empty() ? ("JOGADOR " + std::to_string(i + 1)) : d.names[i];
 
-        if (f) focusGlow(x, y, cw, ch, 18, gold, t);
-        else drawCardShadow(x, y, cw, ch, 18, 125, 6);
-        roundedRect(x, y, cw, ch, 18, C_CARD, f ? gold : C_BORDER, f ? 4 : 2);
-        // Foto cinza preenchendo o card, foco no rosto.
-        { int ai = ((d.avatars[i] % 18) + 18) % 18 + 1; std::string ak = "agente_" + std::string(ai < 10 ? "0" : "") + std::to_string(ai);
-        drawSpriteCoverRounded(ak,
-                               x + 4, y + 4, cw - 8, ch - 8, 15, f ? 255 : 232); }
-        // Nome gigante branco na base, sobre faixa escura.
-        const int stripH = 54;
-        setColor({6, 10, 16, 228});
-        SDL_Rect strip{x + 4, y + ch - stripH - 4, cw - 8, stripH};
-        SDL_RenderFillRect(g_ren, &strip);
-        drawPlayerName(nm, 40, C_TEXT, x + cw / 2, y + ch - stripH / 2 - 5, cw - 24, 1);
+        if (f) focusGlow(x, y, cw, ch, 20, gold, t);
+        else drawCardShadow(x, y, cw, ch, 20, 125, 6);
+        roundedRectGrad(x, y, cw, ch, 20, hex(UiTheme::HEX_ID_FUNDO),
+                        hex(UiTheme::HEX_ID_FUNDO_ESCURO),
+                        f ? gold : hex(UiTheme::HEX_ID_BORDA), f ? 4 : 2);
+        // Respeita g_avatarStyle: 1 = retratos do Figma; 0 = silhueta neutra + iniciais.
+        if (g_avatarStyle == 1) {
+            int ai = ((d.avatars[i] % 18) + 18) % 18 + 1;
+            std::string ak = "agente_" + std::string(ai < 10 ? "0" : "") + std::to_string(ai);
+            drawSpriteCoverRounded(ak, x + 4, y + 4, cw - 8, ch - 8, 16, f ? 255 : 232);
+        } else {
+            drawAgentAvatarV16(x + 4, y + 4, cw - 8, ch - 58, nm, 0, f ? 255 : 232, false, -1);
+        }
+        // Nome gigante metálico na base, sobre degradê escuro suave.
+        drawVerticalAlphaGradient(x + 4, y + ch - 86, cw - 8, 82, {5, 9, 16, 245});
+        drawPlayerName(nm, 40, C_TEXT, x + cw / 2, y + ch - 30, cw - 24, 1);
         // Selo P# no canto superior direito.
         std::string ptag = "P" + std::to_string(i + 1);
         int pw = textWidth(g_fontDisp800, ptag, 22) + 20;
         roundedRect(x + cw - pw - 10, y + 10, pw, 36, 9, {8, 12, 19, 225},
-                    f ? gold : C_BORDER, f ? 2 : 1);
+                    f ? gold : hex(UiTheme::HEX_ID_BORDA), f ? 2 : 1);
         drawText(g_fontDisp800, ptag, 22, f ? gold : C_TEXT, x + cw - pw / 2 - 10, y + 29, 1);
         if (d.isBot[i]) {
             roundedRect(x + 10, y + 10, 74, 32, 16, {8, 12, 19, 225}, C_ACCENT, 1);

@@ -147,16 +147,15 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
                                  hex(UiTheme::HEX_GREEN_ICON, alpha), alpha);
             }
 
-            // Nome gigante na base, uma linha, encolhe sem cortar.
+            // Nome gigante metálico na base, uma linha, encolhe sem cortar.
             Color nameCol = C_TEXT; nameCol.a = alpha;
-            drawTextFit(g_fontDisp800, p.name, nameBase, nameCol,
-                        x + w / 2, y + h - 38, w - 16, 1, 14);
+            drawPlayerName(p.name, nameBase, nameCol, x + w / 2, y + h - 38, w - 16, 1);
             onHit(x, y, w, h, i);
         }
         return;
     }
 
-    // ---------- Votação aberta/resultado: cards horizontais (como antes) ----------
+    // ---------- Votação aberta/resultado: cards horizontais (Figma v0.16.0) ----------
     bool secret = false;
     int h = 204;
     PlayerGridLayout grid = horizontalPlayerGrid(n, o.topY, h);
@@ -174,38 +173,42 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
         int x = cell.x, y = cell.y;
         Uint8 alpha = (f || isTurn || voted || !secret) ? 255 : 210;
 
-        Color bd = C_BORDER;
-        if (secret) bd = voted ? C_FOCUS : (isTurn ? C_AMBER : C_BORDER);
-        else if (curVote >= 0) bd = (curVote == 1) ? C_GREEN : C_SPY;
-        if (f) bd = C_FOCUS;
-        // Banner do jogador; fundo neutro sempre, resultado só borda + selo.
         PlayerBannerSpec banner;
         banner.kind = (cols == 5) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
         banner.name = p.name;
         banner.avatarIdx = avOf(i);
         banner.alpha = alpha;
-        banner.border = bd;
-        banner.borderW = (f || isTurn || voted || curVote >= 0) ? 3 : 1;
-        banner.radius = 16;
+        banner.topCol = hex(UiTheme::HEX_ID_FUNDO);
+        banner.botCol = hex(UiTheme::HEX_ID_FUNDO_ESCURO);
+        banner.border = hex(UiTheme::HEX_ID_BORDA);
+        banner.borderW = 2;
+        banner.radius = 20;
         banner.focused = (f || isTurn);
-        banner.focusAccent = isTurn ? C_AMBER : C_FOCUS;
+        banner.focusAccent = isTurn ? hex(UiTheme::HEX_ID_DOURADO) : hex(UiTheme::HEX_ID_SELECIONANDO);
         banner.t = o.t;
         banner.shadowAlpha = 120;
         banner.pad = 8;
-        banner.avatarW = secret ? (cols == 3 ? 96 : (cols == 4 ? 84 : 72))
-                                : (cols == 3 ? 132 : (cols == 4 ? 112 : 88));
-        banner.namePx = secret ? (cols == 3 ? 42 : 38) : (cols == 3 ? 50 : (cols == 4 ? 44 : 38));
-        banner.nameY = secret ? 72 : 84;
+        banner.avatarW = (cols == 3 ? 128 : (cols == 4 ? 104 : 78));
+        banner.namePx = (cols == 3 ? 46 : (cols == 4 ? 40 : 34));
+        banner.nameY = 50;
         banner.nameColor = hex(HEX_TEXT, alpha);
-        // v0.13.0: resultado pinta o card (verde aprovou / vermelho
-        // rejeitou) com check/x redondo no canto. Sem selo de texto.
         banner.state = (curVote == 1) ? CardState::Approved
                        : (curVote == 0) ? CardState::Rejected : CardState::Waiting;
-        drawPlayerBanner(x, y, w, h, banner);
-        if (isMarked) { // na batalha: espadas verdes no canto inferior
-            fillCircle(x + w - 27, y + h - 62, 17, hex(UiTheme::HEX_GREEN_DEEP, alpha));
-            strokeCircle(x + w - 27, y + h - 62, 17, 2, C_GREEN);
-            drawSpriteTinted("v16_swords", x + w - 38, y + h - 73, 22, 22,
+        PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
+
+        int voteHist[5] = {};
+        for (const auto& he : g.history) {
+            int mi = he.missionNumber - 1;
+            if (mi < 0 || mi >= 5) continue;
+            if (gridContains(he.approverIds, i)) voteHist[mi] = 1;
+            else if (gridContains(he.rejecterIds, i)) voteHist[mi] = 2;
+        }
+        drawVoteHistoryDots(info.infoX, y + 96, info.infoW - (isMarked ? 36 : 0), voteHist, alpha);
+
+        if (isMarked) { // na batalha: espadas verdes no canto inferior direito
+            fillCircle(x + w - 25, y + h - 58, 16, hex(UiTheme::HEX_GREEN_DEEP, alpha));
+            strokeCircle(x + w - 25, y + h - 58, 16, 2, hex(UiTheme::HEX_ID_APROVADO, alpha));
+            drawSpriteTinted("v16_swords", x + w - 35, y + h - 68, 20, 20,
                              hex(UiTheme::HEX_GREEN_ICON, alpha), alpha);
         }
 

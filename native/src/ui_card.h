@@ -121,16 +121,16 @@ struct PlayerBannerSpec {
     int seatNum = 0;        // >0 mostra a plaquinha P1..P10 sobre a foto
     bool goldTag = false;   // plaquinha dourada (primeiro jogador no Setup)
     Uint8 alpha = 255;
-    // Casca
-    Color topCol = hex(UiTheme::HEX_CARD_TOP);
-    Color botCol = hex(UiTheme::HEX_CARD_BOT);
-    Color border = C_BORDER;
+    // Casca (Identidade Visual Figma v0.16.0: placa #111926 -> #050910, borda #737373)
+    Color topCol = hex(UiTheme::HEX_ID_FUNDO);
+    Color botCol = hex(UiTheme::HEX_ID_FUNDO_ESCURO);
+    Color border = hex(UiTheme::HEX_ID_BORDA);
     int borderW = 2;
-    int radius = 16;
+    int radius = 20;
     bool focused = false;        // foco = cantoneiras (focusGlow), sem sombra
-    Color focusAccent = C_FOCUS;
+    Color focusAccent = hex(UiTheme::HEX_ID_SELECIONANDO);
     double t = 0.0;
-    int shadowAlpha = 120;       // 0 = sem sombra (Fim de Jogo)
+    int shadowAlpha = 125;       // 0 = sem sombra (Fim de Jogo)
     int shadowDy = 8;
     // Foto
     int pad = 8;            // respiro da foto dentro do card
@@ -147,102 +147,123 @@ struct PlayerBannerSpec {
     int infoRightPad = 10;  // informações -> borda direita
     CardState state = CardState::None; // efeito de cor no card inteiro
     bool stateIcon = true;  // ícone redondo do estado no canto superior direito
+    bool extraLeaderCrown = false; // mantém a coroa dourada visível quando o Líder entra na equipe
 };
 
 struct PlayerBannerInfo { int infoX, infoW; };
 
 // Degradê escuro na base da foto para o nome gigante ler por cima.
 static inline void drawNameGradientBase(int x, int y, int w, int h, int gradH) {
-    // v0.12.0: textura de degrade interpolada pela GPU (antes: faixas de
-    // 4 unidades = degraus visiveis, piores esticados na TV).
-    drawVerticalAlphaGradient(x + 3, y + h - 3 - gradH, w - 6, gradH, {5, 8, 14, 255});
+    drawVerticalAlphaGradient(x + 3, y + h - 3 - gradH, w - 6, gradH, {5, 9, 16, 255});
 }
 
-// Efeito de estado: degradê da cor do estado sobre o card inteiro (foto
-// inclusa, sem esconder o rosto) + borda grossa arredondada + ícone redondo
-// no canto. É a leitura de 3m: cor do objeto diz o estado, sem carimbo.
-static inline void drawCardStateEffect(int x, int y, int w, int h, int radius,
-                                       CardState st, double t, Uint8 alpha,
-                                       bool withIcon) {
-    if (st == CardState::None) return;
-    Color col = C_FOCUS;
-    const char* ico = nullptr;
-    int topA = 70, botA = 150, borderW = 3;
+// Cor e espessura únicas da borda externa do card para cada CardState (Figma v0.16.0).
+// A borda é desenhada UMA ÚNICA VEZ em drawPlayerBanner, eliminando o artefato de borda dupla nos cantos.
+static inline void resolveCardStateBorder(CardState st, Color fallbackCol, int fallbackW,
+                                          bool focused, Color focusAccent,
+                                          Color& outCol, int& outW) {
+    outCol = fallbackCol;
+    outW = fallbackW;
     switch (st) {
         case CardState::Battle:
-            col = hex(UiTheme::HEX_GREEN); ico = "v16_swords"; topA = 34; botA = 112; break;
-        case CardState::Leader:
-            col = C_AMBER; ico = "v16_crown"; topA = 40; botA = 96; break;
-        case CardState::NextLeader:
-            col = hex(UiTheme::HEX_ACCENT); ico = "v16_crown"; topA = 26; botA = 64; borderW = 2; break;
-        case CardState::YourTurn: {
-            col = C_AMBER; ico = "v16_clock";
-            double p = animPulse(t);
-            topA = int(30 + 30 * p); botA = int(76 + 52 * p); borderW = 4; break;
-        }
-        case CardState::Voted:
-            col = hex(UiTheme::HEX_FOCUS); ico = "v16_check"; topA = 16; botA = 52; break;
-        case CardState::Waiting:
-            col = hex(UiTheme::HEX_AZUL_MEDIO_46586E); ico = "v16_clock";
-            topA = 120; botA = 150; borderW = 2; break;
         case CardState::Approved:
-            col = hex(UiTheme::HEX_GREEN); ico = "v16_check"; topA = 46; botA = 128; break;
-        case CardState::Rejected:
-            col = C_SPY; ico = "v16_x"; topA = 46; botA = 128; break;
+            outCol = hex(UiTheme::HEX_ID_APROVADO); outW = 3; break;
+        case CardState::Leader:
+            outCol = hex(UiTheme::HEX_ID_DOURADO); outW = 3; break;
+        case CardState::NextLeader:
+            outCol = hex(UiTheme::HEX_ID_PROX_LIDER); outW = 3; break;
+        case CardState::YourTurn:
+            outCol = hex(UiTheme::HEX_ID_DOURADO); outW = 4; break;
+        case CardState::Voted:
         case CardState::Success:
-            col = C_RES; ico = "v16_check"; topA = 46; botA = 128; break;
+            outCol = hex(UiTheme::HEX_ID_VOTOU); outW = 3; break;
+        case CardState::Waiting:
+            outCol = hex(UiTheme::HEX_ID_BORDA); outW = 2; break;
+        case CardState::Rejected:
         case CardState::Sabotage:
-            col = C_SPY; ico = "v16_x"; topA = 46; botA = 128; break;
+            outCol = hex(UiTheme::HEX_ID_ALVO); outW = 3; break;
+        case CardState::None:
         default: break;
     }
-    Color top = col; top.a = Uint8((topA * int(alpha)) / 255);
-    Color bot = col; bot.a = Uint8((botA * int(alpha)) / 255);
-    if (st == CardState::Waiting) { // aguardando apaga com véu escuro, não pinta
-        top = {5, 8, 14, Uint8((110 * int(alpha)) / 255)};
-        bot = {5, 8, 14, Uint8((150 * int(alpha)) / 255)};
+    if (focused) {
+        outCol = focusAccent;
+        outW = std::max(outW, 3);
     }
-    Color bd = col; bd.a = alpha;
-    // Degradê translúcido SEM borda embutida (a borda do roundedRectGrad
-    // pinta o fundo inteiro e mataria a transparência); anel desenhado à parte.
-    roundedRectGrad(x, y, w, h, radius, top, bot, bd, 0, 255);
-    {
-        int r = std::min(radius, std::min(w / 2, h / 2));
-        setColor(bd);
-        SDL_Rect edges[4] = {
-            {x + r, y, w - 2 * r, borderW},
-            {x + r, y + h - borderW, w - 2 * r, borderW},
-            {x, y + r, borderW, h - 2 * r},
-            {x + w - borderW, y + r, borderW, h - 2 * r},
-        };
-        SDL_RenderFillRects(g_ren, edges, 4);
-        // Cantos: arco recortado por quadrante (círculo inteiro vazaria).
-        auto corner = [&](int cx, int cy, int qx, int qy) {
-            SDL_Rect clip{qx, qy, r + borderW, r + borderW};
-            SDL_RenderSetClipRect(g_ren, &clip);
-            strokeCircle(cx, cy, r - borderW / 2, borderW, bd);
-            SDL_RenderSetClipRect(g_ren, nullptr);
-        };
-        corner(x + r, y + r, x - borderW, y - borderW);
-        corner(x + w - r, y + r, x + w - r, y - borderW);
-        corner(x + r, y + h - r, x - borderW, y + h - r);
-        corner(x + w - r, y + h - r, x + w - r, y + h - r);
+}
+
+// Efeito de estado: degradê translúcido da cor do estado sobre o card inteiro
+// + ícone redondo nítido no canto (sem desenhar segunda borda sobreposta!).
+static inline void drawCardStateEffect(int x, int y, int w, int h, int radius,
+                                       CardState st, double t, Uint8 alpha,
+                                       bool withIcon, bool extraLeaderCrown = false) {
+    if (st == CardState::None && !extraLeaderCrown) return;
+    Color col = hex(UiTheme::HEX_ID_SELECIONANDO);
+    const char* ico = nullptr;
+    int topA = 34, botA = 104;
+    switch (st) {
+        case CardState::Battle:
+            col = hex(UiTheme::HEX_ID_APROVADO); ico = "v16_swords"; topA = 28; botA = 96; break;
+        case CardState::Leader:
+            col = hex(UiTheme::HEX_ID_DOURADO); ico = "v16_crown"; topA = 34; botA = 88; break;
+        case CardState::NextLeader:
+            col = hex(UiTheme::HEX_ID_PROX_LIDER); ico = "v16_crown"; topA = 24; botA = 64; break;
+        case CardState::YourTurn: {
+            col = hex(UiTheme::HEX_ID_DOURADO); ico = "v16_clock";
+            double p = animPulse(t);
+            topA = int(28 + 26 * p); botA = int(72 + 48 * p); break;
+        }
+        case CardState::Voted:
+            col = hex(UiTheme::HEX_ID_VOTOU); ico = "v16_check"; topA = 24; botA = 76; break;
+        case CardState::Waiting:
+            col = hex(UiTheme::HEX_ID_BORDA); ico = "v16_clock";
+            topA = 105; botA = 148; break;
+        case CardState::Approved:
+            col = hex(UiTheme::HEX_ID_APROVADO); ico = "v16_check"; topA = 40; botA = 116; break;
+        case CardState::Rejected:
+            col = hex(UiTheme::HEX_ID_ALVO); ico = "v16_x"; topA = 40; botA = 116; break;
+        case CardState::Success:
+            col = hex(UiTheme::HEX_ID_VOTOU); ico = "v16_check"; topA = 40; botA = 116; break;
+        case CardState::Sabotage:
+            col = hex(UiTheme::HEX_ID_ALVO); ico = "v16_x"; topA = 40; botA = 116; break;
+        default: break;
+    }
+    if (st != CardState::None) {
+        Color top = col; top.a = Uint8((topA * int(alpha)) / 255);
+        Color bot = col; bot.a = Uint8((botA * int(alpha)) / 255);
+        if (st == CardState::Waiting) {
+            top = {5, 9, 16, Uint8((105 * int(alpha)) / 255)};
+            bot = {5, 9, 16, Uint8((148 * int(alpha)) / 255)};
+        }
+        roundedRectGrad(x, y, w, h, radius, top, bot, col, 0, 255);
     }
     if (withIcon && ico) {
-        int r = 19;
+        Color bd = col; bd.a = alpha;
+        int r = 18;
         int cx = x + w - r - 8, cy = y + r + 8;
-        fillCircle(cx, cy + 2, r, {0, 0, 0, Uint8((150 * int(alpha)) / 255)});
+        fillCircle(cx, cy + 2, r, {0, 0, 0, Uint8((155 * int(alpha)) / 255)});
         fillCircle(cx, cy, r, bd);
-        drawSpriteTinted(ico, cx - 13, cy - 13, 26, 26,
-                         hex(UiTheme::HEX_AZUL_FUNDO_0B121D, alpha), alpha);
+        drawSpriteTinted(ico, cx - 12, cy - 12, 24, 24,
+                         hex(UiTheme::HEX_ID_FUNDO_ESCURO, alpha), alpha);
+        if (extraLeaderCrown) {
+            int cx2 = cx - r * 2 - 6;
+            Color gold = hex(UiTheme::HEX_ID_DOURADO, alpha);
+            fillCircle(cx2, cy + 2, r, {0, 0, 0, Uint8((155 * int(alpha)) / 255)});
+            fillCircle(cx2, cy, r, gold);
+            drawSpriteTinted("v16_crown", cx2 - 12, cy - 12, 24, 24,
+                             hex(UiTheme::HEX_ID_FUNDO_ESCURO, alpha), alpha);
+        }
     }
 }
 
 // Desenha o banner completo e devolve onde ficam as informações (selos etc.).
 static inline PlayerBannerInfo drawPlayerBanner(int x, int y, int w, int h,
                                                 const PlayerBannerSpec& s) {
+    Color finalBd; int finalBdW;
+    resolveCardStateBorder(s.state, s.border, s.borderW, s.focused, s.focusAccent, finalBd, finalBdW);
+
     if (s.focused) focusGlow(x, y, w, h, s.radius, s.focusAccent, s.t);
     else drawCardShadow(x, y, w, h, s.radius, s.shadowAlpha, s.shadowDy);
-    roundedRectGrad(x, y, w, h, s.radius, s.topCol, s.botCol, s.border, s.borderW, s.alpha);
+    roundedRectGrad(x, y, w, h, s.radius, s.topCol, s.botCol, finalBd, finalBdW, s.alpha);
 
     if (s.kind == PlayerBannerKind::Vertical) {
         int avH = (s.avatarH > 0) ? s.avatarH : h - 2 * s.pad;
@@ -250,7 +271,7 @@ static inline PlayerBannerInfo drawPlayerBanner(int x, int y, int w, int h,
                            s.seatNum, s.alpha, s.goldTag, s.avatarIdx);
         int gradH = (s.gradientH >= 0) ? s.gradientH : 112;
         if (gradH > 0) drawNameGradientBase(x, y, w, h, gradH);
-        drawCardStateEffect(x, y, w, h, s.radius, s.state, s.t, s.alpha, s.stateIcon);
+        drawCardStateEffect(x, y, w, h, s.radius, s.state, s.t, s.alpha, s.stateIcon, s.extraLeaderCrown);
         if (s.showName) {
             int nameY = (s.nameY >= 0) ? s.nameY : h - 48;
             drawPlayerName(s.name, s.namePx, s.nameColor, x + w / 2, y + nameY, w - 16, 1);
@@ -262,12 +283,16 @@ static inline PlayerBannerInfo drawPlayerBanner(int x, int y, int w, int h,
     int avH = (s.avatarH > 0) ? s.avatarH : h - 48;
     drawAgentAvatarV16(x + s.pad, y + s.pad, s.avatarW, avH, s.name,
                        s.seatNum, s.alpha, s.goldTag, s.avatarIdx);
-    drawCardStateEffect(x, y, w, h, s.radius, s.state, s.t, s.alpha, s.stateIcon);
+    drawCardStateEffect(x, y, w, h, s.radius, s.state, s.t, s.alpha, s.stateIcon, s.extraLeaderCrown);
     int infoX = x + s.pad + s.avatarW + s.infoGap;
     int infoW = w - (s.pad + s.avatarW + s.infoGap) - s.infoRightPad;
     if (s.showName) {
-        int nameY = (s.nameY >= 0) ? s.nameY : 72;
-        drawPlayerName(s.name, s.namePx, s.nameColor, infoX, y + nameY, infoW, 0);
+        int nameY = (s.nameY >= 0) ? s.nameY : 64;
+        // Reserva margem direita se o ícone de estado puder colidir com o topo do nome
+        int badgeReserve = (s.state != CardState::None && s.stateIcon && nameY < 62)
+                           ? (s.extraLeaderCrown ? 78 : 40) : 0;
+        drawPlayerName(s.name, s.namePx, s.nameColor, infoX, y + nameY,
+                       std::max(60, infoW - badgeReserve), 0);
     }
     return {infoX, infoW};
 }

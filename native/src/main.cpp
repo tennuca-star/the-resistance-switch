@@ -52,7 +52,7 @@ enum HitKind {
     HIT_BLOCK = 0, HIT_TITLE_ITEM, HIT_RULES_TAB, HIT_CONFIG_ITEM,
     HIT_SETUP_ITEM, HIT_SETUP_TAB, HIT_SETUP_START, HIT_GRID_CARD, HIT_PAUSE_ITEM,
     HIT_MODAL_A, HIT_MODAL_B, HIT_BACK, HIT_ADVANCE, HIT_HISTORY,
-    HIT_BOARD_Y, HIT_BOARD_A, HIT_BOARD_PLUS, HIT_BOARD_CURTAIN,
+    HIT_BOARD_Y, HIT_BOARD_A, HIT_BOARD_PLUS, HIT_BOARD_CURTAIN, HIT_BOARD_PAUSE,
 };
 struct TouchHit { int x, y, w, h; int kind; int arg; };
 static std::vector<TouchHit> g_hits;
@@ -323,8 +323,6 @@ static double g_peekShownAt = 0.0;
 // Banner diagonal de virada de rodada + animação de coroa + batimento tiro final
 static double g_roundBannerUntil = 0.0;
 static std::string g_roundBannerText, g_roundBannerSub;
-static double g_crownX = W / 2.0, g_crownY = 260.0;
-static bool g_crownInit = false;
 static double g_lastHeartbeatAt = 0.0;
 static double g_padTestFlash[8] = {};
 static std::string g_padTestLastBtn[8];
@@ -454,15 +452,6 @@ static void clickFeedback(Sfx sfx = Sfx::Move) {
 static Color roleColor(game::Role r) {
     const char* c = game::roleMeta(r).color;
     unsigned v = 0; sscanf(c + 1, "%x", &v); return hex(v);
-}
-static bool wasInLastFailedMission(int playerId) {
-    for (int m = 4; m >= 0; m--) {
-        const auto& mr = g_game.missionResults[m];
-        if (mr.completed && mr.outcome == game::Faction::Spy) {
-            return std::find(mr.teamIds.begin(), mr.teamIds.end(), playerId) != mr.teamIds.end();
-        }
-    }
-    return false;
 }
 
 // ---------- HUD SUPERIOR AAA (estilo Foto2 / Foto3) ----------
@@ -743,7 +732,7 @@ int main(int argc, char* argv[]) {
                                 g_setupFocus = 4; g_voteStyle = (hb.arg == 300) ? 1 : 0;
                                 saveConfig(); clickFeedback(Sfx::Confirm);
                             } else if (hb.arg >= 400 && hb.arg < 410) { g_setupFocus = hb.arg - 400; touchDown |= HidNpadButton_A; }
-                            else if (hb.arg >= 600 && hb.arg <= 608) { g_setupFocus = hb.arg - 600; touchDown |= HidNpadButton_A; }
+                            else if (hb.arg >= 600 && hb.arg <= 609) { g_setupFocus = hb.arg - 600; touchDown |= HidNpadButton_A; }
                             else { g_setupFocus = hb.arg; touchDown |= HidNpadButton_A; }
                         }
                         else if (hb.kind == HIT_SETUP_TAB) { g_setupTab = hb.arg; g_setupFocus = 0; clickFeedback(Sfx::Move); }
@@ -763,7 +752,8 @@ int main(int argc, char* argv[]) {
                         else if (hb.kind == HIT_BOARD_Y) { touchDown |= HidNpadButton_Y; }
                         else if (hb.kind == HIT_BOARD_A) { touchDown |= HidNpadButton_A; }
                         else if (hb.kind == HIT_BOARD_PLUS) { touchDown |= HidNpadButton_Plus; }
-                        else if (hb.kind == HIT_BOARD_CURTAIN) { g_boardCurtain = false; }
+                        else if (hb.kind == HIT_BOARD_CURTAIN) { g_boardCurtain = false; clickFeedback(Sfx::Confirm); }
+                        else if (hb.kind == HIT_BOARD_PAUSE) { touchDown |= HidNpadButton_Minus; }
                         break;
                     }
                 }
@@ -1244,11 +1234,11 @@ int main(int argc, char* argv[]) {
                                                     padGetButtonsDown(&pads[i])).pause;
                 }
                 // Dossiê pelo botão da posição (X / → / Y), exceto onde ele
-                // já tem outro papel: proposta (confirmar equipe/grade),
+                // já tem outro papel: proposta no Joy-Con deitado (confirmar equipe),
                 // joinha (confirmar votos) e tiro deitado (grade).
                 bool dossierPressed = ma.dossier && !secretOpen && !g_nightActive &&
                     g_game.phase != Phase::RoleReveal &&
-                    g_game.phase != Phase::TeamProposal &&
+                    !(g_game.phase == Phase::TeamProposal && mainKind != PadKind::Full) &&
                     !(g_game.phase == Phase::TeamVote && g_secretRoomVote) &&
                     !(g_game.phase == Phase::Assassination && mainKind != PadKind::Full);
                 if (!secretOpen && pausePressed) { clickFeedback(Sfx::Back); g_paused = true; g_pauseFocus = 0; autoSave(); }
@@ -1333,7 +1323,7 @@ int main(int argc, char* argv[]) {
                             int prevG = g_gridFocus;
                             gridMove(navRight, navLeft, navDown, navUp);
                             if (g_gridFocus != prevG) clickFeedback();
-                            if (g_timerOption > 0 && mainKind == PadKind::Full && ma.dossier) { // X pausa o cronômetro
+                            if (g_timerOption > 0 && mainKind == PadKind::Full && ma.approve) { // Y pausa o cronômetro
                                 g_timerPaused = !g_timerPaused; clickFeedback(Sfx::Confirm);
                             }
                             if (mainConfirm) {

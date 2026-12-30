@@ -33,6 +33,8 @@ static void enterPhase() {
     g_roomVoteCountBeep = -1;
     g_roomVoteReady = false;
     g_historyOpen = false;
+    g_boardCurtain = false;
+    g_boardCurtainSeat = -1;
     if (g_game.phase == Phase::TeamProposal) {
         MissionConfig mc; currentMissionConfig(g_game, mc);
         g_roundBannerText = "OPERAÇÃO 0" + std::to_string(g_game.missionIndex + 1) + "  —  " + std::to_string(mc.teamSize) + " AGENTES";

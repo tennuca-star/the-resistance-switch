@@ -38,12 +38,12 @@ transparente, sem deformar a arte.
   `degrade`, `borda`, `mascara`/`recorte`, `nome_jogador`,
   `historico_votacao`, `resultado_round`.
 
-## Avatares
+## Avatares e Aplicação em C++ (v0.16.0)
 
-Os 18 agentes novos (`agente_01` a `agente_18`, 500×500 no Figma) são os
-retratos oficiais desde a v0.15.0, embutidos em base64 em
-`native/src/ui_avatar_assets.h` (224×224) porque o conector não sobe
-binário — mesma rota dos botões da v0.14.8; o CI extrai os PNG para o
-romfs a cada release. Os avatares antigos (`portrait_*`, `agent_*`) não
-são mais usados pelo jogo; os arquivos continuam no repo até a limpeza
-geral aprovada pelo Thiago (deletar um a um custaria muitas aprovações).
+Os 18 agentes oficiais do Figma (`agente_01.png` a `agente_18.png`, 224×224) e os 13 ícones de botões (`btn_*.png`, 128×128) foram extraídos diretamente para `native/romfs/sprites/` na **v0.16.0**, removendo os headers base64 antigos (`ui_avatar_assets.h`, `ui_btn_assets.h`) e os 37 arquivos legados não utilizados (`portrait_*`, `agent_*`, `home_*`, fundos/fontes antigos).
+
+Desde a **v0.16.0**, a identidade visual do Figma está aplicada nos cards principais do jogo:
+- Placa escura `#111926 → #050910` com borda única arredondada (sem artefato de canto duplo).
+- Nome do jogador com degradê vertical metálico (`#FFFFFF → #888888`) em `Saira Condensed ExtraBold`.
+- Faixa **`HISTÓRICO DE VOTAÇÃO`** com bolinhas numeradas `1..5` (verde aprovou, vermelho rejeitou, cinza pendente) nos cards de Convocação e Resultado de Votação.
+- Pílulas de rodada `R1..R5` e selos circulares de estado (`Líder`, `Próximo Líder`, `Na Batalha`, `Votou`, `Aprovou`, `Rejeitou`).

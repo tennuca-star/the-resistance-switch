@@ -53,10 +53,6 @@ static const Color C_AVATAR[10] = {
     hex(UiTheme::HEX_AZUL_CLARO_3B82F6), hex(UiTheme::HEX_CIANO_MEDIO_10B981), hex(UiTheme::HEX_LARANJA_MEDIO_F59E0B), hex(UiTheme::HEX_ROSA_CLARO_EC4899), hex(UiTheme::HEX_AZUL_CLARO_8B5CF6),
     hex(UiTheme::HEX_AZUL_MEDIO_06B6D4), hex(UiTheme::HEX_LARANJA_MEDIO_F97316), hex(UiTheme::HEX_VERDE_MEDIO_84CC16), hex(UiTheme::HEX_VERMELHO_CLARO_EF4444), hex(UiTheme::HEX_CIANO_MEDIO_14B8A6),
 };
-static const char* kColorNames[10] = {
-    "Azul", "Esmeralda", "Âmbar", "Rosa", "Violeta",
-    "Ciano", "Laranja", "Lima", "Carmesim", "Turquesa"
-};
 
 static inline void applyTheme(int idx) {
     if (idx == 1) { // OLED Clássico
@@ -416,10 +412,114 @@ static inline void drawTextFit(Font& font, const std::string& text, int startPx,
                                int x, int y, int maxW, int align = 0, int minPx = 14) {
     drawText(font, text, fitFontPx(font, text, startPx, maxW, minPx), col, x, y, align);
 }
+// Texto com degradê vertical (identidade visual Figma v0.16.0: nomes metálicos #FFFFFF -> #888888).
+// Mesmo cache g_textCache: zero alocação por frame e mesma nitidez nativa 720p/1080p.
+static inline TextTex renderTextGrad(Font& font, const std::string& text, int px,
+                                     Color topCol, Color botCol) {
+    if (!font.ok || !g_ren || text.empty()) return {nullptr, 0, 0};
+    float fs = std::max(0.5f, std::min(2.0f, g_renderScale));
+    int rpx = UiScale::fontRasterPx(px, fs);
+    unsigned tRGB = (unsigned(topCol.r) << 16) | (unsigned(topCol.g) << 8) | topCol.b;
+    unsigned bRGB = (unsigned(botCol.r) << 16) | (unsigned(botCol.g) << 8) | botCol.b;
+    char keybuf[640];
+    int klen = snprintf(keybuf, sizeof(keybuf), "G|%d|%p|%06X|%06X|%s", rpx,
+                        (const void*)&font, tRGB, bRGB, text.c_str());
+    std::string keyStorage;
+    std::string_view keyView;
+    if (klen >= 0 && klen < int(sizeof(keybuf))) {
+        keyView = std::string_view(keybuf, size_t(klen));
+    } else {
+        keyStorage = "G|" + std::to_string(rpx) + "|" + std::to_string(tRGB) + "|" + std::to_string(bRGB) + "|" + text;
+        keyView = keyStorage;
+    }
+    auto it = g_textCache.find(keyView);
+    if (it != g_textCache.end()) { it->second.lastUse = g_uiFrame; return it->second; }
+    if (g_textCache.size() > 750) evictTextCache();
+    auto cps = utf8Decode(text);
+    float scale = stbtt_ScaleForPixelHeight(&font.info, float(rpx));
+    int ascent = 0, descent = 0, lineGap = 0;
+    stbtt_GetFontVMetrics(&font.info, &ascent, &descent, &lineGap);
+    int baseline = int(ascent * scale);
+    int height = int((ascent - descent) * scale) + 2;
+    int width = 0;
+    for (size_t i = 0; i < cps.size(); i++) {
+        int adv = 0, lsb = 0;
+        stbtt_GetCodepointHMetrics(&font.info, int(cps[i]), &adv, &lsb);
+        width += int(adv * scale);
+        if (i + 1 < cps.size())
+            width += int(stbtt_GetCodepointKernAdvance(&font.info, int(cps[i]), int(cps[i+1])) * scale);
+    }
+    width += 4;
+    if (width <= 0 || height <= 0 || width > 4096 || height > 512) return {nullptr, 0, 0};
+    std::vector<Uint32> pixels(size_t(width) * size_t(height), 0);
+    int capTop = std::max(0, baseline - int(ascent * scale * 0.78f));
+    int capSpan = std::max(1, baseline - capTop);
+    int x = 2;
+    for (size_t i = 0; i < cps.size(); i++) {
+        int gw = 0, gh = 0, gx = 0, gy = 0;
+        unsigned char* bmp = stbtt_GetCodepointBitmap(&font.info, scale, scale, int(cps[i]), &gw, &gh, &gx, &gy);
+        if (bmp) {
+            for (int yy = 0; yy < gh; yy++)
+                for (int xx = 0; xx < gw; xx++) {
+                    int dx = x + gx + xx, dy = baseline + gy + yy;
+                    if (dx < 0 || dy < 0 || dx >= width || dy >= height) continue;
+                    Uint8 a = bmp[yy * gw + xx];
+                    if (!a) continue;
+                    Uint32& dst = pixels[size_t(dy) * size_t(width) + size_t(dx)];
+                    Uint8 da = Uint8(dst >> 24);
+                    Uint8 na = a > da ? a : da;
+                    double f = std::max(0.0, std::min(1.0, double(dy - capTop) / double(capSpan)));
+                    Uint8 cr = Uint8(topCol.r + (botCol.r - topCol.r) * f);
+                    Uint8 cg = Uint8(topCol.g + (botCol.g - topCol.g) * f);
+                    Uint8 cb = Uint8(topCol.b + (botCol.b - topCol.b) * f);
+                    dst = (Uint32(na) << 24) | (Uint32(cr) << 16) | (Uint32(cg) << 8) | cb;
+                }
+            stbtt_FreeBitmap(bmp, nullptr);
+        }
+        int adv = 0, lsb = 0;
+        stbtt_GetCodepointHMetrics(&font.info, int(cps[i]), &adv, &lsb);
+        x += int(adv * scale);
+        if (i + 1 < cps.size())
+            x += int(stbtt_GetCodepointKernAdvance(&font.info, int(cps[i]), int(cps[i+1])) * scale);
+    }
+    SDL_Surface* surf = SDL_CreateRGBSurfaceFrom(pixels.data(), width, height, 32, width * 4,
+        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+    SDL_Texture* tex = surf ? SDL_CreateTextureFromSurface(g_ren, surf) : nullptr;
+    if (surf) SDL_FreeSurface(surf);
+    if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    TextTex tt{tex, int(round(width / fs)), int(round(height / fs)), g_uiFrame, width, height};
+    g_textCache[std::string(keyView)] = tt;
+    return tt;
+}
+
+static inline void drawTextGrad(Font& font, const std::string& text, int px,
+                                Color topCol, Color botCol, int x, int y,
+                                int align = 0, Uint8 alpha = 255) {
+    if (text.empty()) return;
+    TextTex tt = renderTextGrad(font, text, px, topCol, botCol);
+    if (!tt.tex) return;
+    SDL_SetTextureAlphaMod(tt.tex, alpha);
+    float fs = std::max(0.5f, std::min(2.0f, g_renderScale));
+    float dw = tt.texW > 0 ? UiScale::designSizeOf(tt.texW, fs) : float(tt.w);
+    float dh = tt.texH > 0 ? UiScale::designSizeOf(tt.texH, fs) : float(tt.h);
+    float dx = align == 1 ? float(x) - dw * 0.5f : align == 2 ? float(x) - dw : float(x);
+    SDL_FRect dst{dx, float(y) - dh * 0.5f, dw, dh};
+    SDL_RenderCopyF(g_ren, tt.tex, nullptr, &dst);
+}
+
 // Nome do jogador: protagonista do card (>= FONT_NAME_MIN sempre que couber).
+// Identidade visual Figma v0.16.0: degradê metálico vertical (#FFFFFF -> #888888)
+// com sombra sutil para leitura a 3m da TV quando a cor é clara.
 static inline void drawPlayerName(const std::string& name, int startPx, Color col,
                                   int x, int y, int maxW, int align = 0) {
-    drawTextFit(g_fontDisp800, name, std::max(startPx, UiTheme::FONT_NAME_MIN), col, x, y, maxW, align, 16);
+    int px = fitFontPx(g_fontDisp800, name, std::max(startPx, UiTheme::FONT_NAME_MIN), maxW, 16);
+    if (col.r >= 220 && col.g >= 220 && col.b >= 220) {
+        drawText(g_fontDisp800, name, px, {0, 0, 0, Uint8((165 * int(col.a)) / 255)}, x, y + 2, align);
+        drawTextGrad(g_fontDisp800, name, px, hex(0xFFFFFF),
+                     hex(UiTheme::HEX_ID_NOME_CINZA), x, y, align, col.a);
+    } else {
+        drawText(g_fontDisp800, name, px, col, x, y, align);
+    }
 }
 
 // ---------- formas anti-aliased via GPU (zero serrilhado!) ----------
@@ -594,32 +694,12 @@ static inline void drawMetalRivets(int x, int y, int w, int h) {
 // Switch LIGADO / DESLIGADO estilo Foto5
 
 // ---------- sprites e fundos reais (cache sob demanda + fallback seguro) ----------
-#include "ui_btn_assets.h"
-#include "ui_avatar_assets.h"
-static inline unsigned char* loadBtnAsset(const std::string& name, int* w, int* h) {
-    const char* b64 = btnAssetBase64(name);
-    if (!b64) b64 = avatarAssetBase64(name);
-    if (!b64) return nullptr;
-    static const char* tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string data;
-    int val = 0, bits = -8;
-    for (const char* p = b64; *p; p++) {
-        const char* q = strchr(tbl, *p);
-        if (!q) continue;
-        val = (val << 6) | int(q - tbl); bits += 6;
-        if (bits >= 0) { data += char((val >> bits) & 0xFF); bits -= 8; }
-    }
-    int comp = 0;
-    return stbi_load_from_memory(reinterpret_cast<const unsigned char*>(data.data()),
-                                 int(data.size()), w, h, &comp, 4);
-}
 static inline SpriteTex spriteEntry(const std::string& name) {
     auto it = g_sprites.find(std::string_view(name));
     if (it != g_sprites.end()) return it->second;
     std::string path = g_romfsPrefix + "sprites/" + name + ".png";
     int w = 0, h = 0, comp = 0;
     unsigned char* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
-    if (!px) px = loadBtnAsset(name, &w, &h);
     SDL_Texture* tex = nullptr;
     if (px && w > 0 && h > 0 && w <= 1024 && h <= 1024) {
         SDL_Surface* surf = SDL_CreateRGBSurfaceFrom(px, w, h, 32, w * 4,

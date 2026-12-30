@@ -52,6 +52,114 @@
     "bytes": 96028
   },
   {
+    "arquivo": "native/romfs/sprites/agente_01.png",
+    "categoria": "sprites",
+    "bytes": 70318,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_02.png",
+    "categoria": "sprites",
+    "bytes": 79025,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_03.png",
+    "categoria": "sprites",
+    "bytes": 71010,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_04.png",
+    "categoria": "sprites",
+    "bytes": 78023,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_05.png",
+    "categoria": "sprites",
+    "bytes": 68335,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_06.png",
+    "categoria": "sprites",
+    "bytes": 70629,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_07.png",
+    "categoria": "sprites",
+    "bytes": 72140,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_08.png",
+    "categoria": "sprites",
+    "bytes": 73370,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_09.png",
+    "categoria": "sprites",
+    "bytes": 64656,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_10.png",
+    "categoria": "sprites",
+    "bytes": 71943,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_11.png",
+    "categoria": "sprites",
+    "bytes": 68495,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_12.png",
+    "categoria": "sprites",
+    "bytes": 72454,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_13.png",
+    "categoria": "sprites",
+    "bytes": 72569,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_14.png",
+    "categoria": "sprites",
+    "bytes": 73449,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_15.png",
+    "categoria": "sprites",
+    "bytes": 73021,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_16.png",
+    "categoria": "sprites",
+    "bytes": 74386,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_17.png",
+    "categoria": "sprites",
+    "bytes": 67896,
+    "dimensoes": "224x224"
+  },
+  {
+    "arquivo": "native/romfs/sprites/agente_18.png",
+    "categoria": "sprites",
+    "bytes": 72338,
+    "dimensoes": "224x224"
+  },
+  {
     "arquivo": "native/romfs/sprites/assassin_crosshair.png",
     "categoria": "sprites",
     "bytes": 96966,
@@ -68,6 +176,84 @@
     "categoria": "sprites",
     "bytes": 76685,
     "dimensoes": "256x256"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_a.png",
+    "categoria": "sprites",
+    "bytes": 12945,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_b.png",
+    "categoria": "sprites",
+    "bytes": 12518,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_dpad.png",
+    "categoria": "sprites",
+    "bytes": 8769,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_l.png",
+    "categoria": "sprites",
+    "bytes": 2679,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_minus.png",
+    "categoria": "sprites",
+    "bytes": 10327,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_plus.png",
+    "categoria": "sprites",
+    "bytes": 10877,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_r.png",
+    "categoria": "sprites",
+    "bytes": 3770,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_sl.png",
+    "categoria": "sprites",
+    "bytes": 4342,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_sr.png",
+    "categoria": "sprites",
+    "bytes": 5237,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_x.png",
+    "categoria": "sprites",
+    "bytes": 13593,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_y.png",
+    "categoria": "sprites",
+    "bytes": 12168,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_zl.png",
+    "categoria": "sprites",
+    "bytes": 6012,
+    "dimensoes": "128x128"
+  },
+  {
+    "arquivo": "native/romfs/sprites/btn_zr.png",
+    "categoria": "sprites",
+    "bytes": 7069,
+    "dimensoes": "128x128"
   },
   {
     "arquivo": "native/romfs/sprites/card_sabotage.png",
@@ -100,66 +286,6 @@
     "dimensoes": "256x256"
   },
   {
-    "arquivo": "native/romfs/sprites/portrait_0.png",
-    "categoria": "sprites",
-    "bytes": 113402,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_1.png",
-    "categoria": "sprites",
-    "bytes": 126336,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_2.png",
-    "categoria": "sprites",
-    "bytes": 120088,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_3.png",
-    "categoria": "sprites",
-    "bytes": 125244,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_4.png",
-    "categoria": "sprites",
-    "bytes": 116148,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_5.png",
-    "categoria": "sprites",
-    "bytes": 137542,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_6.png",
-    "categoria": "sprites",
-    "bytes": 116883,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_7.png",
-    "categoria": "sprites",
-    "bytes": 132885,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_8.png",
-    "categoria": "sprites",
-    "bytes": 128387,
-    "dimensoes": "256x320"
-  },
-  {
-    "arquivo": "native/romfs/sprites/portrait_9.png",
-    "categoria": "sprites",
-    "bytes": 113139,
-    "dimensoes": "256x320"
-  },
-  {
     "arquivo": "native/romfs/sprites/resistance_shield.png",
     "categoria": "sprites",
     "bytes": 111678,
@@ -187,12 +313,6 @@
     "arquivo": "native/romfs/sprites/v16_book.png",
     "categoria": "sprites",
     "bytes": 3566,
-    "dimensoes": "256x256"
-  },
-  {
-    "arquivo": "native/romfs/sprites/v16_bot.png",
-    "categoria": "sprites",
-    "bytes": 3077,
     "dimensoes": "256x256"
   },
   {

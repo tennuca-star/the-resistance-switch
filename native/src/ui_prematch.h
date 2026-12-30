@@ -9,7 +9,7 @@ static void drawPreMatchSummary(double t) {
     using namespace game;
     int n = int(g_game.players.size());
     if (n <= 0) return;
-    MissionTableRow row; missionTable(n, row);
+    MissionTableRow row{}; missionTable(n, row);
 
     drawText(g_fontDisplay, "CONFIRA A MESA", 58, C_TEXT, W / 2, 62, 1);
     drawText(g_fontBody, "Confirme os jogadores antes da distribuição dos papéis",

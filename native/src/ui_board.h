@@ -1,8 +1,8 @@
-// ui_board.h — MODO TABULEIRO (v0.15.0): o Switch deitado na mesa vira o
-// tabuleiro físico. Cards ao redor da mesa, placar (tableau) no centro com
-// trilha de missões + trilha de rejeições, fichas de líder/equipe e cartas
-// gigantes de voto/missão tocáveis. Mesma máquina de estados do modo TV:
-// aqui só muda o desenho e os alvos de toque. Ver docs/MODO_TABULEIRO.md.
+// ui_board.h — MODO TABULEIRO (v0.16.0): o Switch deitado na mesa vira o
+// tabuleiro físico. Cards dispostos ao redor do placar central (sem sobrepor
+// botões, cartas ou rodapé em 5..10 jogadores), placar (tableau) no centro com
+// trilha de missões + aviso 2× na M4 + trilha de rejeições, cartas de revelação
+// dentro do tableau (com ícones reais v16_check/v16_x) e botões tocáveis.
 #pragma once
 
 static inline int boardAvatarIdx(int seat) {
@@ -10,16 +10,53 @@ static inline int boardAvatarIdx(int seat) {
     return (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (seat % 18);
 }
 
-// Posição do card na mesa: elipse ao redor do placar central.
+// Posição do card ao redor da mesa (sentido horário): topo, direita, base, esquerda.
+// Garante zero sobreposição com o tableau central (340..940, 202..452),
+// pílulas de topo (16..286 e 1004..1264) e rodapé (656..720) para 5..10 jogadores.
 static inline void boardSeatRect(int seat, int n, int& x, int& y, int& w, int& h) {
-    w = n <= 6 ? 176 : (n <= 8 ? 156 : 138);
-    h = n <= 6 ? 196 : (n <= 8 ? 176 : 158);
-    double ang = -3.14159265 / 2.0 + 2.0 * 3.14159265 * seat / std::max(1, n);
-    double cx = W / 2.0 + std::cos(ang) * 512.0;
-    double cy = 352.0 + std::sin(ang) * 208.0;
-    x = int(cx - w / 2); y = int(cy - h / 2);
-    x = std::max(14, std::min(W - w - 14, x));
-    y = std::max(14, std::min(H - h - 14, y));
+    n = std::max(5, std::min(10, n));
+    w = (n <= 8) ? 152 : 142;
+    h = (n <= 8) ? 166 : 160;
+    int gap = (n <= 8) ? 20 : 16;
+
+    // Distribuição horária equilibrada: topo, direita (1), base, esquerda (1).
+    int topN = (n <= 6) ? 2 : (n <= 8 ? 3 : 4);
+    int rightN = 1;
+    int leftN = 1;
+    int botN = std::max(1, n - topN - rightN - leftN);
+
+    if (seat < topN) {
+        int totalW = topN * w + (topN - 1) * gap;
+        x = (W - totalW) / 2 + seat * (w + gap);
+        y = 18;
+    } else if (seat < topN + rightN) {
+        x = W - 76 - w;
+        y = 248;
+    } else if (seat < topN + rightN + botN) {
+        int bi = seat - topN - rightN;
+        int rev = (botN - 1) - bi; // sentido horário: direita -> esquerda na base
+        int totalW = botN * w + (botN - 1) * gap;
+        x = (W - totalW) / 2 + rev * (w + gap);
+        y = 474;
+    } else {
+        x = 76;
+        y = 248;
+    }
+}
+
+static inline void drawBoardTopActions(bool showDossier) {
+    if (showDossier) {
+        roundedRect(1004, 18, 124, 52, 26, hex(UiTheme::HEX_ID_CAPSULA_TOP),
+                    hex(UiTheme::HEX_ID_BORDA), 2);
+        drawSpriteTinted("v16_dossier", 1018, 32, 24, 24, C_ACCENT);
+        drawText(g_fontDisp800, "DOSSIÊ", 22, C_TEXT, 1084, 45, 1);
+        addHit(1004, 18, 124, 52, HIT_HISTORY, 0);
+    }
+    roundedRect(1138, 18, 122, 52, 26, hex(UiTheme::HEX_ID_CAPSULA_TOP),
+                hex(UiTheme::HEX_ID_BORDA), 2);
+    drawSpriteTinted("v16_exit", 1152, 32, 22, 22, C_TEXT2);
+    drawText(g_fontDisp800, "PAUSA", 22, C_TEXT, 1214, 45, 1);
+    addHit(1138, 18, 122, 52, HIT_BOARD_PAUSE, 0);
 }
 
 static inline void drawBoardCard(int seat, double t, bool touchable) {
@@ -37,45 +74,50 @@ static inline void drawBoardCard(int seat, double t, bool touchable) {
     banner.name = p.name;
     banner.avatarIdx = boardAvatarIdx(seat);
     banner.seatNum = seat + 1;
+    banner.goldTag = leader;
     banner.border = inTeam ? hex(UiTheme::HEX_ID_APROVADO)
                     : leader ? hex(UiTheme::HEX_ID_DOURADO)
                     : hex(UiTheme::HEX_ID_BORDA);
-    banner.borderW = (inTeam || leader) ? 5 : 3;
-    banner.radius = 22;
+    banner.borderW = (inTeam || leader) ? 4 : 3;
+    banner.radius = 20;
     banner.focused = focused;
     banner.focusAccent = hex(UiTheme::HEX_ID_SELECIONANDO);
     banner.t = t;
     banner.pad = 3;
-    banner.namePx = 40;
-    banner.nameY = h - 34;
-    banner.gradientH = 84;
+    banner.namePx = (n <= 8) ? 34 : 30;
+    banner.nameY = h - 28;
+    banner.gradientH = 74;
     banner.topCol = hex(UiTheme::HEX_ID_FUNDO);
     banner.botCol = hex(UiTheme::HEX_ID_FUNDO_ESCURO);
     banner.state = inTeam ? CardState::Battle
                    : leader ? CardState::Leader : CardState::None;
+    banner.extraLeaderCrown = (inTeam && leader);
     drawPlayerBanner(x, y, w, h, banner);
-    if (leader) {
-        roundedRect(x + w / 2 - 52, y + 6, 104, 30, 15,
-                    hex(UiTheme::HEX_ID_DOURADO), hex(UiTheme::HEX_ID_LIDER_FIM), 2);
-        drawText(g_fontDisp800, "LÍDER", 20, hex(UiTheme::HEX_ID_FUNDO_ESCURO),
-                 x + w / 2, y + 22, 1);
-    }
     if (touchable) addHit(x, y, w, h, HIT_GRID_CARD, seat);
 }
 
-// Placar central estilo tableau do jogo físico: 5 missões (tamanho da
-// equipe dentro), marcadores azul/vermelho e trilha de rejeições 0..5.
-static inline void drawBoardTableau(const std::string& title, const std::string& sub) {
-    using namespace game;
-    const int tw = 520, th = 300, tx = (W - tw) / 2, ty = 218;
+// Placar central estilo tableau do jogo físico (340..940, 202..452):
+// 5 missões (tamanho real via missionConfig + badge 2× na M4 quando exigido)
+// e trilha de rejeições 0..5 (ou botão customizado / cartas de revelação).
+static inline void drawBoardTableauBox(const std::string& title, const std::string& sub,
+                                       Color borderCol = hex(UiTheme::HEX_ID_BORDA)) {
+    const int tw = 600, th = 250, tx = (W - tw) / 2, ty = 202;
+    drawCardShadow(tx + 2, ty, tw, th, UiTheme::RADIUS_ID_CARD, 140, 8);
     roundedRectGrad(tx, ty, tw, th, UiTheme::RADIUS_ID_CARD,
                     hex(UiTheme::HEX_ID_FUNDO), hex(UiTheme::HEX_ID_FUNDO_ESCURO),
-                    hex(UiTheme::HEX_ID_BORDA), 3);
-    drawTextFit(g_fontDisp800, title, 44, C_TEXT, W / 2, ty + 44, tw - 40, 1, 30);
-    drawTextFit(g_fontUi700, sub, 21, C_TEXT2, W / 2, ty + 82, tw - 40, 1, 17);
+                    borderCol, 3);
+    drawTextFit(g_fontDisp800, title, 40, C_TEXT, W / 2, ty + 34, tw - 36, 1, 26);
+    drawTextFit(g_fontUi700, sub, 19, C_TEXT2, W / 2, ty + 66, tw - 36, 1, 15);
+}
+
+static inline void drawBoardTableau(const std::string& title, const std::string& sub,
+                                    bool showRejectTrack = true) {
+    using namespace game;
+    const int tw = 600, tx = (W - tw) / 2, ty = 202;
+    drawBoardTableauBox(title, sub);
     int n = int(g_game.players.size());
     for (int m = 0; m < 5; m++) {
-        int cx = tx + 78 + m * 92, cy = ty + 152, r = 38;
+        int cx = tx + 88 + m * 106, cy = ty + 128, r = 34;
         const auto& mr = g_game.missionResults[m];
         Color fill = hex(UiTheme::HEX_ID_CAPSULA_BOT);
         Color ring = hex(UiTheme::HEX_ID_BORDA);
@@ -87,34 +129,58 @@ static inline void drawBoardTableau(const std::string& title, const std::string&
             ring = hex(UiTheme::HEX_ID_DOURADO);
         }
         fillCircle(cx, cy, r, fill);
-        strokeCircle(cx, cy, r, m == g_game.missionIndex ? 5 : 3, ring);
-        MissionConfig mc;
+        strokeCircle(cx, cy, r, m == g_game.missionIndex ? 4 : 3, ring);
+        MissionConfig mc{};
         std::string label = "?";
-        // tamanho da equipe da missão m para n jogadores
-        static const int kTeam[6][5] = {{2,3,2,3,3},{2,3,4,3,4},{2,3,3,4,4},
-                                        {3,4,4,5,5},{3,4,4,5,5},{3,4,4,5,5}};
-        if (n >= 5 && n <= 10) label = std::to_string(kTeam[n - 5][m]);
-        drawText(g_fontDisp800, label, 40, C_TEXT, cx, cy + 2, 1);
-        drawText(g_fontUi800, "M" + std::to_string(m + 1), 17, C_TEXT2, cx, cy + r + 18, 1);
+        if (missionConfig(n, m, mc)) label = std::to_string(mc.teamSize);
+        drawText(g_fontDisp800, label, 36, C_TEXT, cx, cy + 2, 1);
+        drawText(g_fontUi800, "M" + std::to_string(m + 1), 15, C_TEXT2, cx, cy + r + 14, 1);
+        if (mc.failsRequired > 1) {
+            roundedRect(cx + r - 18, cy - r - 4, 34, 20, 10,
+                        hex(UiTheme::HEX_ID_ALVO), hex(UiTheme::HEX_VERMELHO_GELO_FFC2C8), 1);
+            drawText(g_fontUi800, "2x", 13, C_TEXT, cx + r - 1, cy - r + 6, 1);
+        }
     }
-    // Trilha de rejeições: 5 casas, acende conforme as equipes rejeitadas.
-    drawText(g_fontUi800, "EQUIPES REJEITADAS", 18, C_TEXT2, W / 2, ty + 232, 1);
-    for (int i = 0; i < 5; i++) {
-        int cx = W / 2 - 104 + i * 52, cy = ty + 264;
-        bool on = i < g_game.consecutiveRejections;
-        fillCircle(cx, cy, 17, on ? hex(UiTheme::HEX_ID_ALVO)
-                                  : hex(UiTheme::HEX_ID_CAPSULA_TOP));
-        strokeCircle(cx, cy, 17, 2, on ? hex(UiTheme::HEX_ID_ALVO)
-                                       : hex(UiTheme::HEX_ID_BORDA));
-        if (i == 4) drawText(g_fontDisp800, "5", 20, C_TEXT, cx, cy + 1, 1);
+    if (showRejectTrack) {
+        int ry = ty + 216;
+        drawText(g_fontUi800, "REJEIÇÕES:", 16, C_TEXT2, tx + 116, ry, 2);
+        for (int i = 0; i < 5; i++) {
+            int cx = tx + 158 + i * 74;
+            bool on = i < g_game.consecutiveRejections;
+            fillCircle(cx, ry, 16, on ? hex(UiTheme::HEX_ID_ALVO)
+                                      : hex(UiTheme::HEX_ID_CAPSULA_TOP));
+            strokeCircle(cx, ry, 16, 2, on ? hex(UiTheme::HEX_ID_ALVO)
+                                           : hex(UiTheme::HEX_ID_BORDA));
+            drawText(g_fontDisp800, std::to_string(i + 1), 18,
+                     on ? C_TEXT : (i == 4 ? hex(UiTheme::HEX_SPY_TEXT) : C_TEXT2),
+                     cx, ry + 1, 1);
+        }
     }
 }
 
 static inline void drawBoardTable(double t, const std::string& title,
-                                  const std::string& sub, bool touchable) {
+                                  const std::string& sub, bool touchable,
+                                  bool showRejectTrack = true) {
     int n = int(g_game.players.size());
-    drawBoardTableau(title, sub);
+    drawBoardTableau(title, sub, showRejectTrack);
     for (int seat = 0; seat < n; seat++) drawBoardCard(seat, t, touchable);
+}
+
+// Verifica se algum humano já votou/selou carta na fase atual (para o título da cortina).
+static inline bool boardHasPriorVoteInPhase() {
+    using namespace game;
+    if (g_game.phase == Phase::TeamVote) {
+        for (int i = 0; i < int(g_game.players.size()); i++)
+            if (!g_game.players[i].isBot && i < int(g_game.votes.size()) && g_game.votes[i] >= 0)
+                return true;
+    } else if (g_game.phase == Phase::MissionExecution) {
+        for (int i = 0; i < int(g_game.missionQueue.size()); i++) {
+            int pid = g_game.missionQueue[i];
+            if (!g_game.players[pid].isBot && i < int(g_game.missionCards.size()) && g_game.missionCards[i] >= 0)
+                return true;
+        }
+    }
+    return false;
 }
 
 // Cortina entre votantes no aparelho único: confirmação neutra, igual dos
@@ -126,16 +192,18 @@ static inline bool drawBoardCurtainIfNeeded(int activeSeat) {
         g_boardCurtain = true;
     }
     if (!g_boardCurtain) return false;
-    roundedRectGrad(190, 130, 900, 460, UiTheme::RADIUS_ID_CARD,
+    bool hasPrior = boardHasPriorVoteInPhase();
+    drawBoardTopActions(false);
+    roundedRectGrad(190, 124, 900, 464, UiTheme::RADIUS_ID_CARD,
                     hex(UiTheme::HEX_ID_FUNDO), hex(UiTheme::HEX_ID_FUNDO_ESCURO),
                     hex(UiTheme::HEX_ID_SELECIONANDO), 3);
-    drawText(g_fontDisp800, "CARTA SELADA", 40, hex(UiTheme::HEX_ID_SELECIONANDO),
-             W / 2, 240, 1);
+    drawText(g_fontDisp800, hasPrior ? "CARTA SELADA" : "SUA VEZ — PRIVADO",
+             40, hex(UiTheme::HEX_ID_SELECIONANDO), W / 2, 224, 1);
     drawTextFit(g_fontDisp800, "PASSE PARA " + g_game.players[activeSeat].name,
-                64, C_TEXT, W / 2, 330, 840, 1, 40);
-    drawText(g_fontUi700, "Toque aqui quando estiver pronto. Ninguém vê seu voto.",
-             24, C_TEXT2, W / 2, 430, 1);
-    addHit(190, 130, 900, 460, HIT_BOARD_CURTAIN, 0);
+                64, C_TEXT, W / 2, 324, 840, 1, 40);
+    drawText(g_fontUi700, "Toque aqui quando estiver pronto. Ninguém vê sua escolha.",
+             24, C_TEXT2, W / 2, 424, 1);
+    addHit(190, 124, 900, 464, HIT_BOARD_CURTAIN, 0);
     drawFooter({{"A", "Estou pronto"}, {"-", "Pausar"}}, 0, elapsedSec());
     return true;
 }
@@ -144,24 +212,26 @@ static inline bool drawBoardCurtainIfNeeded(int activeSeat) {
 // idêntica dos dois lados; o toque vira (Y)/(A) e o fluxo secreto decide.
 static inline void drawBoardHalves(const std::string& leftTitle,
                                    const std::string& rightTitle,
+                                   Color leftCol,
                                    const std::string& header,
                                    const std::string& sub, double t) {
-    drawTextFit(g_fontDisp800, header, 46, C_TEXT, W / 2, 58, 1100, 1, 32);
-    drawTextFit(g_fontUi700, sub, 23, C_TEXT2, W / 2, 104, 1100, 1, 18);
-    const int hy = 140, hh = 452, hw = 596;
+    drawBoardTopActions(true);
+    drawTextFit(g_fontDisp800, header, 46, C_TEXT, W / 2, 54, 760, 1, 30);
+    drawTextFit(g_fontUi700, sub, 22, C_TEXT2, W / 2, 98, 1100, 1, 17);
+    const int hy = 136, hh = 468, hw = 596;
     roundedRectGrad(28, hy, hw, hh, UiTheme::RADIUS_ID_CARD,
-                    hex(UiTheme::HEX_ID_APROVADO), hex(UiTheme::HEX_ID_FUNDO_ESCURO),
-                    hex(UiTheme::HEX_ID_APROVADO), 4);
-    drawSpriteTinted("v16_check", 28 + hw / 2 - 70, hy + 70, 140, 140, C_TEXT);
-    drawTextFit(g_fontDisp800, leftTitle, 84, C_TEXT, 28 + hw / 2, hy + 330, hw - 40, 1, 52);
-    drawText(g_fontUi800, "toque nesta metade · (Y)", 22, C_TEXT, 28 + hw / 2, hy + 398, 1);
+                    leftCol, hex(UiTheme::HEX_ID_FUNDO_ESCURO), leftCol, 4);
+    drawSpriteTinted("v16_check", 28 + hw / 2 - 70, hy + 72, 140, 140, C_TEXT);
+    drawTextFit(g_fontDisp800, leftTitle, 84, C_TEXT, 28 + hw / 2, hy + 332, hw - 40, 1, 52);
+    drawText(g_fontUi800, "toque nesta metade · (Y)", 22, C_TEXT, 28 + hw / 2, hy + 402, 1);
     addHit(28, hy, hw, hh, HIT_BOARD_Y, 0);
+
+    Color rightCol = hex(UiTheme::HEX_ID_ALVO);
     roundedRectGrad(W - 28 - hw, hy, hw, hh, UiTheme::RADIUS_ID_CARD,
-                    hex(UiTheme::HEX_ID_ALVO), hex(UiTheme::HEX_ID_FUNDO_ESCURO),
-                    hex(UiTheme::HEX_ID_ALVO), 4);
-    drawSpriteTinted("v16_x", W - 28 - hw / 2 - 70, hy + 70, 140, 140, C_TEXT);
-    drawTextFit(g_fontDisp800, rightTitle, 84, C_TEXT, W - 28 - hw / 2, hy + 330, hw - 40, 1, 52);
-    drawText(g_fontUi800, "toque nesta metade · (A)", 22, C_TEXT, W - 28 - hw / 2, hy + 398, 1);
+                    rightCol, hex(UiTheme::HEX_ID_FUNDO_ESCURO), rightCol, 4);
+    drawSpriteTinted("v16_x", W - 28 - hw / 2 - 70, hy + 72, 140, 140, C_TEXT);
+    drawTextFit(g_fontDisp800, rightTitle, 84, C_TEXT, W - 28 - hw / 2, hy + 332, hw - 40, 1, 52);
+    drawText(g_fontUi800, "toque nesta metade · (A)", 22, C_TEXT, W - 28 - hw / 2, hy + 402, 1);
     addHit(W - 28 - hw, hy, hw, hh, HIT_BOARD_A, 0);
     drawFooter({{"Y", leftTitle}, {"A", rightTitle}, {"X", "Dossiê"}, {"-", "Pausar"}}, -1, t);
 }
@@ -172,27 +242,31 @@ static void drawBoardGame(double t) {
     if (g_preMatchSummary) {
         drawBoardTable(t, "CONFIRA A MESA",
                        std::to_string(g_game.players.size()) + " agentes ao redor do tabuleiro",
-                       false);
-        roundedRect(W / 2 - 220, 612, 440, 72, 36, hex(UiTheme::HEX_ID_APROVADO),
+                       false, false);
+        // Botão COMEÇAR dentro da faixa inferior do tableau (zero sobreposição com os cards!).
+        roundedRect(W / 2 - 170, 392, 340, 48, 24, hex(UiTheme::HEX_ID_APROVADO),
                     hex(UiTheme::HEX_ID_APROVADO), 2);
-        drawText(g_fontDisp800, "COMEÇAR", 40, C_TEXT, W / 2, 649, 1);
-        addHit(W / 2 - 220, 612, 440, 72, HIT_MODAL_A, 0);
+        drawText(g_fontDisp800, "COMEÇAR PARTIDA", 30, C_TEXT, W / 2, 417, 1);
+        addHit(W / 2 - 170, 392, 340, 48, HIT_MODAL_A, 0);
+        drawFooter({{"A", "Começar"}, {"B", "Voltar"}}, 0, t);
         return;
     }
     if (ph == Phase::TeamProposal) {
-        MissionConfig mc; currentMissionConfig(g_game, mc);
+        MissionConfig mc{}; currentMissionConfig(g_game, mc);
         std::string sub = "Líder " + g_game.players[g_game.leaderIndex].name +
             " · toque nos cards: " + std::to_string(g_game.proposedTeam.size()) +
             " de " + std::to_string(mc.teamSize) + " na equipe";
         drawBoardTable(t, "MONTE A EQUIPE", sub, true);
+        drawBoardTopActions(true);
         bool full = int(g_game.proposedTeam.size()) == mc.teamSize;
-        roundedRect(24, 16, 330, 60, 30,
+        roundedRect(20, 18, 266, 52, 26,
                     full ? hex(UiTheme::HEX_ID_APROVADO) : hex(UiTheme::HEX_ID_CAPSULA_TOP),
                     full ? hex(UiTheme::HEX_ID_APROVADO) : hex(UiTheme::HEX_ID_BORDA), 2);
         drawText(g_fontDisp800, full ? "CONFIRMAR EQUIPE" : "ESCOLHA A EQUIPE",
-                 32, C_TEXT, 189, 47, 1);
-        addHit(24, 16, 330, 60, HIT_BOARD_PLUS, 0);
-        drawFooter({{"A", "Tocar no card"}, {"+", "Confirmar"}, {"X", "Dossiê"}, {"-", "Pausar"}}, 1, t);
+                 26, C_TEXT, 153, 45, 1);
+        addHit(20, 18, 266, 52, HIT_BOARD_PLUS, 0);
+        drawFooter({{"A", "Tocar no card"}, {"+", "Confirmar"}, {"X", "Dossiê"}, {"-", "Pausar"}},
+                   full ? 1 : 0, t);
         return;
     }
     if (ph == Phase::TeamVote) {
@@ -201,8 +275,9 @@ static void drawBoardGame(double t) {
             drawBoardTable(t, vr.approved ? "EQUIPE APROVADA!" : "EQUIPE REJEITADA!",
                            std::to_string(vr.approvals) + " aprovaram × " +
                            std::to_string(vr.rejections) + " rejeitaram", false);
-            addHit(0, 0, W, H, HIT_MODAL_A, 0);
-            drawFooter({{"A", vr.approved ? "Ir à missão" : "Próximo líder"}, {"-", "Pausar"}}, 0, t);
+            drawBoardTopActions(true);
+            addHit(340, 202, 600, 250, HIT_MODAL_A, 0);
+            drawFooter({{"A", vr.approved ? "Ir à missão" : "Próximo líder"}, {"X", "Dossiê"}, {"-", "Pausar"}}, 0, t);
             return;
         }
         if (g_secretRoomVote) { drawTeamVotePhase(t); return; }
@@ -211,6 +286,7 @@ static void drawBoardGame(double t) {
         std::string who = activeSeat >= 0 ? g_game.players[activeSeat].name + ", vote em segredo"
                                           : "Votem nos seus controles";
         drawBoardHalves(g_content.votoAprovar, g_content.votoRejeitar,
+                        hex(UiTheme::HEX_ID_APROVADO),
                         "VOTAÇÃO DA EQUIPE", who + " · " + listNamesFull(g_game.proposedTeam), t);
         return;
     }
@@ -222,6 +298,7 @@ static void drawBoardGame(double t) {
         std::string who = activeSeat >= 0 ? g_game.players[activeSeat].name + ", escolha sua carta"
                                           : "Escolham nos seus controles";
         drawBoardHalves(g_content.missaoSucesso, g_content.missaoSabotar,
+                        hex(UiTheme::HEX_ID_VOTOU),
                         "CARTA DA MISSÃO",
                         who + " · " + std::to_string(sealed) + " de " +
                         std::to_string(g_game.missionQueue.size()) + " seladas", t);
@@ -229,23 +306,46 @@ static void drawBoardGame(double t) {
     }
     if (ph == Phase::MissionReveal) {
         int nCards = int(g_game.missionRevealCards.size());
-        drawBoardTable(t, "REVELAÇÃO", "As cartas da missão, embaralhadas", false);
+        MissionRevealStep st = updateMissionRevealState(t, nCards, false, 0, 0, 0);
+        bool allShown = !st.shuffling && st.shown >= nCards;
+        bool okMission = g_game.missionRevealOutcome == Faction::Resistance;
+        std::string title = st.shuffling ? "EMBARALHANDO CARTAS..."
+            : allShown ? (okMission ? "MISSÃO CUMPRIDA!" : "MISSÃO SABOTADA!")
+                       : "REVELANDO CARTAS...";
+        std::string sub = st.shuffling ? "Ordem 100% misturada — sigilo garantido"
+            : allShown ? (std::to_string(g_game.missionRevealSabotages) +
+                          (g_game.missionRevealSabotages == 1 ? " sabotagem revelada" : " sabotagens reveladas"))
+                       : "As cartas da missão, embaralhadas";
+        Color tabBd = allShown ? (okMission ? hex(UiTheme::HEX_ID_VOTOU) : hex(UiTheme::HEX_ID_ALVO))
+                               : hex(UiTheme::HEX_ID_DOURADO);
+        drawBoardTableauBox(title, sub, tabBd);
+        // Cartas de revelação DENTRO do tableau central (zero sobreposição com cards da base!).
+        const int cw = (nCards <= 4) ? 104 : 94;
+        const int ch = 136;
+        const int gap = (nCards <= 4) ? 18 : 14;
+        int sx = (W - (nCards * cw + (nCards - 1) * gap)) / 2;
+        int cy = 298;
         for (int i = 0; i < nCards; i++) {
-            int cw = 120, ch = 160, gap = 18;
-            int sx = (W - (nCards * cw + (nCards - 1) * gap)) / 2;
-            int x = sx + i * (cw + gap), y = 560;
-            bool shown = i < g_missionRevealLastShown;
-            bool ok = shown && g_game.missionRevealCards[i];
-            roundedRectGrad(x, y, cw, ch, 18,
-                            shown ? (ok ? hex(UiTheme::HEX_ID_VOTOU) : hex(UiTheme::HEX_ID_ALVO))
-                                  : hex(UiTheme::HEX_ID_CAPSULA_TOP),
-                            hex(UiTheme::HEX_ID_FUNDO_ESCURO),
-                            hex(UiTheme::HEX_ID_BORDA), 3);
-            drawText(g_fontDisp800, shown ? (ok ? "✓" : "✕") : "?", 64, C_TEXT,
-                     x + cw / 2, y + ch / 2, 1);
+            int x = sx + i * (cw + gap);
+            bool shown = !st.shuffling && i < st.shown;
+            bool ok = shown && g_game.missionRevealCards[i] == 1;
+            Color topC = shown ? (ok ? hex(UiTheme::HEX_ID_VOTOU) : hex(UiTheme::HEX_ID_ALVO))
+                               : hex(UiTheme::HEX_ID_CAPSULA_TOP);
+            Color bdC  = shown ? (ok ? C_RES : C_SPY) : hex(UiTheme::HEX_ID_BORDA);
+            roundedRectGrad(x, cy, cw, ch, 16, topC, hex(UiTheme::HEX_ID_FUNDO_ESCURO), bdC, 3);
+            int icoSz = 52;
+            drawSpriteTinted(shown ? (ok ? "v16_check" : "v16_x") : "v16_shield",
+                             x + (cw - icoSz) / 2, cy + 24, icoSz, icoSz,
+                             shown ? C_TEXT : C_ACCENT);
+            drawTextFit(g_fontDisp800, shown ? (ok ? "SUCESSO" : "SABOTOU") : "SELADA",
+                        20, shown ? C_TEXT : C_TEXT2, x + cw / 2, cy + 106, cw - 10, 1, 14);
         }
-        if (g_missionRevealLastShown >= nCards) addHit(0, 0, W, H, HIT_MODAL_A, 0);
-        drawFooter({{"A", "Continuar"}, {"-", "Pausar"}}, 0, t);
+        int nPlayers = int(g_game.players.size());
+        for (int seat = 0; seat < nPlayers; seat++) drawBoardCard(seat, t, false);
+        drawBoardTopActions(true);
+        if (allShown) addHit(340, 202, 600, 250, HIT_MODAL_A, 0);
+        drawFooter({{"A", allShown ? "Continuar" : "Revelando..."}, {"X", "Dossiê"}, {"-", "Pausar"}},
+                   allShown ? 0 : -1, t);
         return;
     }
     // Papel secreto, noite, tiro final e fim de jogo reusam as telas do

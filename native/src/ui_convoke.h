@@ -14,6 +14,7 @@ struct ConvokePlayerV16 {
     bool isNextLeader = false;
     bool inTeam = false;
     int roundHist[5] = {}; // 0=não foi/futuro, 1=foi+ok, 2=foi+fail, 3=na batalha agora, 4=fora na rodada atual
+    int voteHist[5] = {};  // 0=sem voto/futuro, 1=aprovou, 2=rejeitou (Figma HISTÓRICO DE VOTAÇÃO)
 };
 
 struct ConvokeViewData {
@@ -36,9 +37,8 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
     bool lastChance = (d.consecutiveRejections >= 4);
 
     // v0.13.0 dieta de texto: coroa + nome do líder + quantos faltam.
-    // A frase longa saiu; ícone + nome + número se leem a 3m.
     int hdrY = 126;
-    drawSpriteTinted("v16_crown", MARGIN_X, hdrY - 20, 40, 40, C_AMBER);
+    drawSpriteTinted("v16_crown", MARGIN_X, hdrY - 20, 40, 40, hex(HEX_ID_DOURADO));
     std::string guide = d.leaderName + (d.leaderIsBot ? " (robô)" : "") +
                         "  ·  escolha " + std::to_string(d.teamSize);
     drawTextFit(g_fontDisp800, guide, 36, C_TEXT, MARGIN_X + 52, hdrY,
@@ -90,35 +90,38 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
         bool f = (d.focus == i);
         UiRect cell = grid.cell(i, f ? -5 : 0);
         int x = cell.x, y = cell.y;
-        Uint8 alpha = (f || p.inTeam) ? 255 : 215;
+        Uint8 alpha = (f || p.inTeam) ? 255 : 225;
 
-        // Banner do jogador (agrupamento único): casca + foto + nome gigante.
-        // Foto colorida, sem tingir pela cor do time/selo — só borda + selo.
+        // Banner do jogador (Identidade Visual Figma v0.16.0): placa escura,
+        // borda limpa sem artefato de canto duplo, nome metálico e coroa preservada.
         PlayerBannerSpec banner;
         banner.kind = (cols == 5) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
         banner.name = p.name;
         banner.avatarIdx = p.avatarIdx;
         banner.alpha = alpha;
-        banner.topCol = p.inTeam ? hex(HEX_TEAM_TOP) : hex(HEX_CARD_TOP);
-        banner.botCol = p.inTeam ? hex(HEX_TEAM_BOT) : hex(HEX_CARD_BOT);
-        banner.border = f ? C_FOCUS : (p.inTeam ? C_GREEN : (p.isLeader ? C_AMBER : C_BORDER));
-        banner.borderW = (f || p.inTeam || p.isLeader) ? 3 : 1;
-        banner.radius = RADIUS_PLAYER_CARD;
+        banner.topCol = hex(HEX_ID_FUNDO);
+        banner.botCol = hex(HEX_ID_FUNDO_ESCURO);
+        banner.border = hex(HEX_ID_BORDA);
+        banner.borderW = 2;
+        banner.radius = 20;
         banner.focused = f;
+        banner.focusAccent = hex(HEX_ID_SELECIONANDO);
         banner.t = t;
         banner.shadowAlpha = 125;
         banner.pad = (cols == 5) ? 8 : 10;
-        banner.avatarW = (cols == 3) ? 148 : (cols == 4 ? 106 : 84);
+        banner.avatarW = (cols == 3) ? 142 : (cols == 4 ? 104 : 78);
         banner.avatarH = h - 54;
-        banner.namePx = (cols == 3) ? 52 : (cols == 4 ? 42 : 36);
-        banner.nameY = 62;
+        banner.namePx = (cols == 3) ? 50 : (cols == 4 ? 42 : 34);
+        banner.nameY = 54;
         banner.nameColor = hex(HEX_TEXT, alpha);
-        // v0.13.0: estado no próprio card (verde=na batalha, âmbar=líder,
-        // azul=próximo líder) com ícone redondo no canto. Sem carimbo.
         banner.state = p.inTeam ? CardState::Battle
                        : p.isLeader ? CardState::Leader
                        : p.isNextLeader ? CardState::NextLeader : CardState::None;
-        drawPlayerBanner(x, y, w, h, banner);
+        banner.extraLeaderCrown = (p.inTeam && p.isLeader);
+        PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
+
+        // Identidade visual Figma: "HISTÓRICO DE VOTAÇÃO" (bolinhas 1..5 verde/vermelho/cinza).
+        drawVoteHistoryDots(info.infoX, y + 108, info.infoW, p.voteHist, alpha);
 
         // Faixa inferior com as 5 pílulas ovais R1–R5 (mantidas, legíveis).
         drawRoundPillsBar(x, y, w, h, p.roundHist, 42, 39, 34, 10, (cols == 5) ? 4 : 6);

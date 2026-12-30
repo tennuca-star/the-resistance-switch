@@ -4,13 +4,13 @@
 // Retorna 0 se tudo passar, != 0 se alguma verificação falhar.
 
 #include <cstdio>
+#include <cstring>
 #include <random>
 #include <string>
 #include <vector>
 
 #include "game_core.h"
 #include "ui_scale.h"
-#include "ui_avatar_assets.h"
 
 using namespace game;
 
@@ -1092,8 +1092,23 @@ static void testUiScale() {
   CHECK(designSizeOf(56, 1.0f) == 56.0f);
 }
 
-// Modo tabuleiro (v0.15.0): tamanhos de equipe do placar central e os
-// 18 agentes novos embutidos.
+// Modo tabuleiro (v0.16.0): tamanhos de equipe do placar central e os
+// 18 agentes novos + 13 botoes extraidos em native/romfs/sprites/.
+static bool isValidPngFile(const std::string& rel) {
+  const char* prefixes[2] = {"native/romfs/sprites/", "romfs/sprites/"};
+  for (const char* pre : prefixes) {
+    std::string p = std::string(pre) + rel;
+    std::FILE* f = std::fopen(p.c_str(), "rb");
+    if (!f) continue;
+    unsigned char hdr[8]{};
+    size_t n = std::fread(hdr, 1, 8, f);
+    std::fclose(f);
+    static const unsigned char kPng[8] = {0x89,'P','N','G',0x0D,0x0A,0x1A,0x0A};
+    return n == 8 && std::memcmp(hdr, kPng, 8) == 0;
+  }
+  return false;
+}
+
 static void testBoardMode() {
   static const int kTeam[6][5] = {{2,3,2,3,3},{2,3,4,3,4},{2,3,3,4,4},
                                   {3,4,4,5,5},{3,4,4,5,5},{3,4,4,5,5}};
@@ -1104,11 +1119,14 @@ static void testBoardMode() {
       CHECK(mc.teamSize == kTeam[n - 5][m]);
     }
   for (int i = 1; i <= 18; i++) {
-    std::string name = "agente_" + std::string(i < 10 ? "0" : "") + std::to_string(i);
-    const char* b64 = avatarAssetBase64(name);
-    CHECK(b64 != nullptr && b64[0] != '\0');
+    std::string name = "agente_" + std::string(i < 10 ? "0" : "") + std::to_string(i) + ".png";
+    CHECK(isValidPngFile(name));
   }
-  CHECK(avatarAssetBase64("portrait_0") == nullptr);
+  static const char* kBtns[] = {"btn_a.png","btn_b.png","btn_x.png","btn_y.png",
+    "btn_l.png","btn_r.png","btn_zl.png","btn_zr.png","btn_plus.png","btn_minus.png",
+    "btn_dpad.png","btn_sl.png","btn_sr.png"};
+  for (const char* b : kBtns) CHECK(isValidPngFile(b));
+  CHECK(!isValidPngFile("portrait_0.png"));
 }
 
 int main() {

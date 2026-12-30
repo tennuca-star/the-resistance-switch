@@ -3,26 +3,66 @@
 // Incluído pelo main.cpp; o drawGame só escolhe a fase e chama aqui.
 #pragma once
 
-static void drawMissionRevealPhase(double t) {
-    using namespace game;
-    bool ok = g_game.missionRevealOutcome == Faction::Resistance;
-    int n = int(g_game.missionRevealCards.size());
-    const double kShuffleDur = 2.1;
-    double elapsed = std::max(0.0, t - g_phaseStart);
-    bool shuffling = elapsed < kShuffleDur;
-    // Cartas BEM MAIORES (216x328) para máximo impacto a 3m da TV!
-    const int cardWFull = (n <= 4) ? 224 : 204;
-    const int cardH = 328;
-    const int cardGap = (n <= 4) ? 26 : 18;
-    int bx0 = centeredRowStartX(n, cardWFull, cardGap);
+struct MissionRevealStep {
+    double elapsed = 0.0;
+    double post = 0.0;
+    bool shuffling = true;
+    int shown = 0;
+};
 
-    if (shuffling) {
-        int sTick = int(elapsed / 0.42);
+static inline MissionRevealStep updateMissionRevealState(double t, int n, bool emitPulse,
+                                                         int bx0, int cardWFull, int cardGap) {
+    MissionRevealStep st{};
+    const double kShuffleDur = 2.1;
+    st.elapsed = std::max(0.0, t - g_phaseStart);
+    st.shuffling = st.elapsed < kShuffleDur;
+    if (st.shuffling) {
+        int sTick = int(st.elapsed / 0.42);
         if (sTick != g_shuffleLastSound) {
             g_shuffleLastSound = sTick;
             g_sfx.play(Sfx::Shuffle);
             g_vib.pulseAll(VibPattern::Click);
         }
+        return st;
+    }
+    st.post = st.elapsed - kShuffleDur;
+    for (int i = 0; i < n; i++) {
+        double revealAt = i * 1.15 + ((i == n - 1 && n >= 2) ? 0.60 : 0.0);
+        if (st.post >= revealAt) st.shown = i + 1;
+    }
+    if (st.shown > g_missionRevealLastShown && st.shown <= n) {
+        g_missionRevealLastShown = st.shown;
+        bool isSuc = g_game.missionRevealCards[st.shown - 1] == 1;
+        if (emitPulse) {
+            int cardX = bx0 + (st.shown - 1) * (cardWFull + cardGap) + cardWFull / 2;
+            g_fx.pulse(cardX, 386, isSuc ? C_RES : C_SPY, 180, 0.50);
+        }
+        if (!isSuc) {
+            g_sfx.play(Sfx::Sabotage);
+            g_fx.shake(14.0, 0.36);
+            g_vib.pulseAll(VibPattern::LongStrong);
+        } else {
+            g_sfx.play(Sfx::Success);
+            g_vib.pulseAll(VibPattern::Short);
+        }
+    }
+    return st;
+}
+
+static void drawMissionRevealPhase(double t) {
+    using namespace game;
+    bool ok = g_game.missionRevealOutcome == Faction::Resistance;
+    int n = int(g_game.missionRevealCards.size());
+    const double kShuffleDur = 2.1;
+    // Cartas BEM MAIORES (216x328) para máximo impacto a 3m da TV!
+    const int cardWFull = (n <= 4) ? 224 : 204;
+    const int cardH = 328;
+    const int cardGap = (n <= 4) ? 26 : 18;
+    int bx0 = centeredRowStartX(n, cardWFull, cardGap);
+    MissionRevealStep st = updateMissionRevealState(t, n, true, bx0, cardWFull, cardGap);
+    double elapsed = st.elapsed;
+
+    if (st.shuffling) {
         drawImpactBanner(W / 2, 122, 1020, 68, BannerTone::Neutral,
                          "EMBARALHANDO CARTAS EM SIGILO...",
                          "Ordem 100% misturada — ninguém sabe quem jogou qual carta!");
@@ -44,27 +84,8 @@ static void drawMissionRevealPhase(double t) {
         drawFooter({{"X", "Dossiê"}, {"-", "Pausar"}}, -1, t);
         return;
     }
-    double post = elapsed - kShuffleDur;
-    int shown = 0;
-    for (int i = 0; i < n; i++) {
-        double revealAt = i * 1.15 + ((i == n - 1 && n >= 2) ? 0.60 : 0.0);
-        if (post >= revealAt) shown = i + 1;
-    }
-
-    if (shown > g_missionRevealLastShown && shown <= n) {
-        g_missionRevealLastShown = shown;
-        bool isSuc = g_game.missionRevealCards[shown - 1] == 1;
-        int cardX = bx0 + (shown - 1) * (cardWFull + cardGap) + cardWFull / 2;
-        g_fx.pulse(cardX, 386, isSuc ? C_RES : C_SPY, 180, 0.50);
-        if (!isSuc) {
-            g_sfx.play(Sfx::Sabotage);
-            g_fx.shake(14.0, 0.36);
-            g_vib.pulseAll(VibPattern::LongStrong);
-        } else {
-            g_sfx.play(Sfx::Success);
-            g_vib.pulseAll(VibPattern::Short);
-        }
-    }
+    double post = st.post;
+    int shown = st.shown;
     BannerTone banTone = shown >= n ? (ok ? BannerTone::Resistance : BannerTone::Fail)
                                     : BannerTone::Neutral;
     drawImpactBanner(W / 2, 122, 1080, 72, banTone,

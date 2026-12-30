@@ -1,155 +1,88 @@
 # Assets do jogo — onde ficam, como baixar e como trocar
 
-Todos os assets do The Resistance (fotos, ícones, fundos e fontes) já estão
-neste repositório, na pasta [`native/romfs/`](../native/romfs/). São
-**53 arquivos visuais**. Não existe cópia duplicada em outra pasta: a pasta
-[`assets/`](../assets/) só tem este guia resumido e o catálogo em JSON.
+Todos os assets do The Resistance (retratos do Figma, ícones de botões, ícones de interface, fundos e fontes) estão em [`native/romfs/`](../native/romfs/). São **74 arquivos** (3.43 MB no total), limpos na **v0.16.0** (sem headers base64 e sem arquivos legados mortos).
 
-## Como baixar tudo pelo GitHub
+## Catálogo rápido
 
-- **Tudo de uma vez:** na página do repositório, botão verde **Code** →
-  **Download ZIP**. Dentro do ZIP, os assets estão em `native/romfs/`.
-- **Só os assets:** abra a pasta
-  [`native/romfs`](https://github.com/tennuca-star/the-resistance-switch/tree/main/native/romfs)
-  no GitHub e baixe arquivo por arquivo, ou use o ZIP acima e apague o resto.
-- **Catálogo legível por máquina:** [`assets/catalogo.json`](../assets/catalogo.json)
-  lista cada arquivo com caminho, categoria, tamanho e dimensões.
+- **Catálogo em JSON:** [`assets/catalogo.json`](../assets/catalogo.json)
+- **Identidade Visual (Figma):** [`docs/IDENTIDADE_VISUAL.md`](./IDENTIDADE_VISUAL.md)
+- **Previews reais v0.16.0:** [`docs/PREVIEW_VISUAL_ATUAL.html`](./PREVIEW_VISUAL_ATUAL.html) e pasta [`preview_real/`](../preview_real/)
 
-## Como o jogo usa os assets
+## Inventário completo (`native/romfs/`)
 
-Na hora de compilar, tudo que está em `native/romfs/` entra dentro do
-arquivo do jogo (`.nro`). O código carrega cada imagem pelo nome, sem a
-extensão: por exemplo, `portrait_0.png` é chamado de `portrait_0` no código.
-
-## Como substituir um asset
-
-1. Gere ou edite a imagem nova mantendo **o mesmo nome de arquivo**.
-2. Mantenha **o mesmo tamanho em pixels** e o formato **PNG com fundo
-   transparente** (retratos e ícones) — fundo só os `backgrounds/` têm.
-3. **Sem texto dentro da imagem**: nome, número e palavras o jogo escreve
-   por cima, porque mudam a cada partida.
-4. Mande o arquivo para o Muse introduzir, ou substitua em
-   `native/romfs/...` e publique uma versão nova. No Switch, ZL+ZR atualiza.
-
-## Como pedir um asset novo para outra IA
-
-Peça assim: "gere um PNG com fundo transparente, sem nenhum texto, no
-estilo sala de guerra azul-marinho do The Resistance, tamanho
-[largura]×[altura]". Tamanhos que o jogo já usa: retrato 256×320,
-ícone 256×256, fundo 1280×720. Depois mande o arquivo aqui para o Muse
-colocar no jogo e mostrar o preview antes de publicar. A ideia a longo
-prazo é justamente essa: cada vez mais visual vindo de assets prontos
-gerados do jeito que você imagina, e menos desenho feito em código.
-
-## Estrutura do repositório (linguagem simples)
-
-| Pasta | O que tem |
-|---|---|
-| `native/src/` | O código do jogo; cada tela mora em um arquivo `ui_*.h` |
-| `native/romfs/` | **Os assets** que entram no jogo: `sprites/`, `backgrounds/`, `fonts/` |
-| `assets/` | Este guia resumido + `catalogo.json` (sem duplicar imagem) |
-| `conteudo/` | Textos e cores que mudam sem recompilar (`conteudo.json`) |
-| `docs/` | Guias: design, controles, atualizador, assets (este) |
-| `preview_real/` | Fotos reais de todas as telas do jogo |
-
-## Catálogo completo
-
-### Retratos dos jogadores (10)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-| `native/romfs/sprites/portrait_0.png` | 111 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_1.png` | 123 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_2.png` | 117 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_3.png` | 122 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_4.png` | 113 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_5.png` | 134 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_6.png` | 114 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_7.png` | 130 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_8.png` | 125 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-| `native/romfs/sprites/portrait_9.png` | 110 KB | 256×320 | Foto do jogador nos cards (revisão, votação, convocação) |
-
-### Avatares dos jogadores (10)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-
-### Ícones de interface (v16) (28)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-| `native/romfs/sprites/v16_agent.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_book.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_bot.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_check.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_clock.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_crosshair.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_crown.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_dossier.png` | 2 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_exit.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_eye.png` | 7 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_eye_off.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_gamepad.png` | 5 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_gamepads.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_history.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_lock.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_mask.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_play.png` | 2 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_shield.png` | 5 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_swords.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_trophy.png` | 5 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_users.png` | 6 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_warning.png` | 4 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/v16_x.png` | 3 KB | 256×256 | Ícone desenhado nas telas |
-
-### Ícones da Home (4)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-
-### Cartas de missão (2)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-| `native/romfs/sprites/card_sabotage.png` | 103 KB | 256×256 | Ícone desenhado nas telas |
-
-### Ícones de papel e símbolos (10)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-| `native/romfs/sprites/assassin_crosshair.png` | 95 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/blind_spy.png` | 81 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/bodyguard_shield.png` | 75 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/commander_star.png` | 90 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/deep_cover.png` | 88 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/false_commander.png` | 99 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/leader_crown.png` | 85 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/resistance_shield.png` | 109 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/skull_alert.png` | 113 KB | 256×256 | Ícone desenhado nas telas |
-| `native/romfs/sprites/spy_mask.png` | 87 KB | 256×256 | Ícone desenhado nas telas |
-
-### Fundos (5)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-| `native/romfs/backgrounds/bg_redalert_v16.png` | 68 KB | 1280×720 | Fundo das telas (sala de guerra / alerta) |
-| `native/romfs/backgrounds/bg_warroom_v16.png` | 70 KB | 1280×720 | Fundo das telas (sala de guerra / alerta) |
-
-### Fontes (10)
-
-| Arquivo | Tamanho | Dimensões | Onde é usado |
-|---|---|---|---|
-| `native/romfs/fonts/Barlow-Bold.ttf` | 106 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/Barlow-ExtraBold.ttf` | 108 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/Barlow-Medium.ttf` | 101 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/Barlow-SemiBold.ttf` | 106 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/SairaCondensed-Bold.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/SairaCondensed-ExtraBold.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
-| `native/romfs/fonts/SairaCondensed-SemiBold.ttf` | 94 KB | — | Fonte do jogo (títulos ou interface) |
-
-O arquivo `native/romfs/cacert.pem` não é visual: é o certificado que o jogo usa para baixar atualizações com segurança. Não mexa nele.
-
-
-## Botões do controle (btn_*.png)
-
-Ícones `btn_a/b/x/y`, `btn_zl/zr/l/r`, `btn_plus/minus` e `btn_dpad` (256×256) vêm do pack [flat-gamepad-icons](https://github.com/RobTheFiveNine/flat-gamepad-icons) de RobTheFiveNine, licença Creative Commons Attribution-ShareAlike 4.0 (CC-BY-SA 4.0) — texto completo em `docs/LICENSE-flat-gamepad-icons.md`. `btn_sl/btn_sr` foram gerados no mesmo estilo.
+| Arquivo | Categoria | Dimensões | Tamanho |
+|---|---|---:|---:|
+| `native/romfs/cacert.pem` | romfs | — | 177.2 KB |
+| `native/romfs/backgrounds/bg_redalert_v16.png` | backgrounds | 1280x720 | 68.1 KB |
+| `native/romfs/backgrounds/bg_warroom_v16.png` | backgrounds | 1280x720 | 69.7 KB |
+| `native/romfs/fonts/Barlow-Bold.ttf` | fonts | — | 105.7 KB |
+| `native/romfs/fonts/Barlow-ExtraBold.ttf` | fonts | — | 107.6 KB |
+| `native/romfs/fonts/Barlow-Medium.ttf` | fonts | — | 101.1 KB |
+| `native/romfs/fonts/Barlow-SemiBold.ttf` | fonts | — | 105.8 KB |
+| `native/romfs/fonts/SairaCondensed-Bold.ttf` | fonts | — | 94.2 KB |
+| `native/romfs/fonts/SairaCondensed-ExtraBold.ttf` | fonts | — | 94.3 KB |
+| `native/romfs/fonts/SairaCondensed-SemiBold.ttf` | fonts | — | 93.8 KB |
+| `native/romfs/sprites/agente_01.png` | sprites | 224x224 | 68.7 KB |
+| `native/romfs/sprites/agente_02.png` | sprites | 224x224 | 77.2 KB |
+| `native/romfs/sprites/agente_03.png` | sprites | 224x224 | 69.3 KB |
+| `native/romfs/sprites/agente_04.png` | sprites | 224x224 | 76.2 KB |
+| `native/romfs/sprites/agente_05.png` | sprites | 224x224 | 66.7 KB |
+| `native/romfs/sprites/agente_06.png` | sprites | 224x224 | 69.0 KB |
+| `native/romfs/sprites/agente_07.png` | sprites | 224x224 | 70.4 KB |
+| `native/romfs/sprites/agente_08.png` | sprites | 224x224 | 71.7 KB |
+| `native/romfs/sprites/agente_09.png` | sprites | 224x224 | 63.1 KB |
+| `native/romfs/sprites/agente_10.png` | sprites | 224x224 | 70.3 KB |
+| `native/romfs/sprites/agente_11.png` | sprites | 224x224 | 66.9 KB |
+| `native/romfs/sprites/agente_12.png` | sprites | 224x224 | 70.8 KB |
+| `native/romfs/sprites/agente_13.png` | sprites | 224x224 | 70.9 KB |
+| `native/romfs/sprites/agente_14.png` | sprites | 224x224 | 71.7 KB |
+| `native/romfs/sprites/agente_15.png` | sprites | 224x224 | 71.3 KB |
+| `native/romfs/sprites/agente_16.png` | sprites | 224x224 | 72.6 KB |
+| `native/romfs/sprites/agente_17.png` | sprites | 224x224 | 66.3 KB |
+| `native/romfs/sprites/agente_18.png` | sprites | 224x224 | 70.6 KB |
+| `native/romfs/sprites/assassin_crosshair.png` | sprites | 256x256 | 94.7 KB |
+| `native/romfs/sprites/blind_spy.png` | sprites | 256x256 | 81.4 KB |
+| `native/romfs/sprites/bodyguard_shield.png` | sprites | 256x256 | 74.9 KB |
+| `native/romfs/sprites/btn_a.png` | sprites | 128x128 | 12.6 KB |
+| `native/romfs/sprites/btn_b.png` | sprites | 128x128 | 12.2 KB |
+| `native/romfs/sprites/btn_dpad.png` | sprites | 128x128 | 8.6 KB |
+| `native/romfs/sprites/btn_l.png` | sprites | 128x128 | 2.6 KB |
+| `native/romfs/sprites/btn_minus.png` | sprites | 128x128 | 10.1 KB |
+| `native/romfs/sprites/btn_plus.png` | sprites | 128x128 | 10.6 KB |
+| `native/romfs/sprites/btn_r.png` | sprites | 128x128 | 3.7 KB |
+| `native/romfs/sprites/btn_sl.png` | sprites | 128x128 | 4.2 KB |
+| `native/romfs/sprites/btn_sr.png` | sprites | 128x128 | 5.1 KB |
+| `native/romfs/sprites/btn_x.png` | sprites | 128x128 | 13.3 KB |
+| `native/romfs/sprites/btn_y.png` | sprites | 128x128 | 11.9 KB |
+| `native/romfs/sprites/btn_zl.png` | sprites | 128x128 | 5.9 KB |
+| `native/romfs/sprites/btn_zr.png` | sprites | 128x128 | 6.9 KB |
+| `native/romfs/sprites/card_sabotage.png` | sprites | 256x256 | 103.0 KB |
+| `native/romfs/sprites/commander_star.png` | sprites | 256x256 | 90.5 KB |
+| `native/romfs/sprites/deep_cover.png` | sprites | 256x256 | 87.6 KB |
+| `native/romfs/sprites/false_commander.png` | sprites | 256x256 | 98.8 KB |
+| `native/romfs/sprites/leader_crown.png` | sprites | 256x256 | 85.1 KB |
+| `native/romfs/sprites/resistance_shield.png` | sprites | 256x256 | 109.1 KB |
+| `native/romfs/sprites/skull_alert.png` | sprites | 256x256 | 113.4 KB |
+| `native/romfs/sprites/spy_mask.png` | sprites | 256x256 | 87.2 KB |
+| `native/romfs/sprites/v16_agent.png` | sprites | 256x256 | 3.7 KB |
+| `native/romfs/sprites/v16_book.png` | sprites | 256x256 | 3.5 KB |
+| `native/romfs/sprites/v16_check.png` | sprites | 256x256 | 3.4 KB |
+| `native/romfs/sprites/v16_clock.png` | sprites | 256x256 | 6.2 KB |
+| `native/romfs/sprites/v16_crosshair.png` | sprites | 256x256 | 5.6 KB |
+| `native/romfs/sprites/v16_crown.png` | sprites | 256x256 | 4.4 KB |
+| `native/romfs/sprites/v16_dossier.png` | sprites | 256x256 | 2.3 KB |
+| `native/romfs/sprites/v16_exit.png` | sprites | 256x256 | 2.9 KB |
+| `native/romfs/sprites/v16_eye.png` | sprites | 256x256 | 6.6 KB |
+| `native/romfs/sprites/v16_eye_off.png` | sprites | 256x256 | 6.3 KB |
+| `native/romfs/sprites/v16_gamepad.png` | sprites | 256x256 | 5.3 KB |
+| `native/romfs/sprites/v16_gamepads.png` | sprites | 256x256 | 5.5 KB |
+| `native/romfs/sprites/v16_history.png` | sprites | 256x256 | 6.4 KB |
+| `native/romfs/sprites/v16_lock.png` | sprites | 256x256 | 3.7 KB |
+| `native/romfs/sprites/v16_mask.png` | sprites | 256x256 | 5.6 KB |
+| `native/romfs/sprites/v16_play.png` | sprites | 256x256 | 1.7 KB |
+| `native/romfs/sprites/v16_shield.png` | sprites | 256x256 | 4.8 KB |
+| `native/romfs/sprites/v16_swords.png` | sprites | 256x256 | 3.0 KB |
+| `native/romfs/sprites/v16_trophy.png` | sprites | 256x256 | 4.6 KB |
+| `native/romfs/sprites/v16_users.png` | sprites | 256x256 | 6.2 KB |
+| `native/romfs/sprites/v16_warning.png` | sprites | 256x256 | 3.6 KB |
+| `native/romfs/sprites/v16_x.png` | sprites | 256x256 | 2.9 KB |

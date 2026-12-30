@@ -52,9 +52,9 @@ static std::string playerPortraitKey(const game::Player& p) {
     int idx = std::max(0, p.id) % 18 + 1;
     return "agente_" + std::string(idx < 10 ? "0" : "") + std::to_string(idx);
 }
-// Stubs do modo tabuleiro para preview (v0.15.0)
-enum HitKind { HIT_BLOCK=0, HIT_GRID_CARD, HIT_MODAL_A, HIT_BOARD_Y, HIT_BOARD_A,
-               HIT_BOARD_PLUS, HIT_BOARD_CURTAIN };
+// Stubs do modo tabuleiro para preview (v0.16.0)
+enum HitKind { HIT_BLOCK=0, HIT_GRID_CARD, HIT_MODAL_A, HIT_HISTORY,
+               HIT_BOARD_Y, HIT_BOARD_A, HIT_BOARD_PLUS, HIT_BOARD_CURTAIN, HIT_BOARD_PAUSE };
 static void addHit(int,int,int,int,int,int=0) {}
 static bool g_boardMode = true, g_boardCurtain = false, g_secretSimultaneous = false;
 static bool g_secretRoomVote = false, g_preMatchSummary = false, g_nightActive = false;
@@ -68,6 +68,15 @@ static void drawRoleRevealPhase(double) {}
 static void drawAssassinationPhase(double) {}
 static void drawGameOverPhase(double) {}
 static void drawTeamVotePhase(double) {}
+struct MissionRevealStep { double elapsed = 0.0; double post = 0.0; bool shuffling = false; int shown = 0; };
+static inline MissionRevealStep updateMissionRevealState(double t, int n, bool, int, int, int) {
+    MissionRevealStep st{};
+    st.elapsed = t;
+    st.shuffling = (t < 2.1);
+    st.post = std::max(0.0, t - 2.1);
+    st.shown = st.shuffling ? 0 : std::min(n, g_missionRevealLastShown > 0 ? g_missionRevealLastShown : n);
+    return st;
+}
 
 #include "ui_prematch.h"
 static std::string listNamesFull(const game::GameState& g, const std::vector<int>& ids) {
@@ -231,6 +240,15 @@ static void renderConvokeHelper(const game::GameState& g) {
                 bool went = std::find(mr.teamIds.begin(), mr.teamIds.end(), i) != mr.teamIds.end();
                 cp.roundHist[r] = went ? (mr.outcome == game::Faction::Resistance ? 1 : 2) : 0;
             } else if (r == g.missionIndex) cp.roundHist[r] = cp.inTeam ? 3 : 4;
+            cp.voteHist[r] = 0;
+        }
+        for (const auto& he : g.history) {
+            int mi = he.missionNumber - 1;
+            if (mi < 0 || mi >= 5) continue;
+            if (std::find(he.approverIds.begin(), he.approverIds.end(), i) != he.approverIds.end())
+                cp.voteHist[mi] = 1;
+            else if (std::find(he.rejecterIds.begin(), he.rejecterIds.end(), i) != he.rejecterIds.end())
+                cp.voteHist[mi] = 2;
         }
         cd.players.push_back(cp);
     }
@@ -249,9 +267,10 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
         return;
     }
 
-    if (id == "setup_aba1" || id == "setup_aba2" || id == "setup_aba3") {
+    if (id == "setup_aba1" || id == "setup_aba2" || id == "setup_aba2_classico" || id == "setup_aba3") {
         SetupViewData sd;
-        sd.tab = (id == "setup_aba1") ? 0 : (id == "setup_aba2" ? 1 : 2);
+        sd.tab = (id == "setup_aba1") ? 0 : ((id == "setup_aba2" || id == "setup_aba2_classico") ? 1 : 2);
+        sd.classicMode = (id == "setup_aba2_classico");
         sd.focus = (sd.tab == 0) ? 1 : 0;
         sd.playerCount = std::max(5, std::min(10, paramN));
         for (int i = 0; i < 10; i++) { sd.names[i] = kDemoNames[i]; sd.avatars[i] = i; }
@@ -290,17 +309,26 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
 
     if (id == "revisao") { g_game = makeDemoState(paramN, 0, 0, 0, 0); drawPreMatchSummary(0.0); return; }
     if (id.rfind("tabuleiro", 0) == 0) {
-        g_game = makeDemoState(paramN, 1, 0, 1, 2);
+        g_game = makeDemoState(paramN, 1, 1, 2, 2);
         g_boardCurtain = false; g_boardCurtainSeat = -1; g_preMatchSummary = false;
+        double bt = 5.0;
         if (id == "tabuleiro_mesa") { g_game.phase = Phase::TeamProposal; }
+        else if (id == "tabuleiro_revisao") { g_preMatchSummary = true; g_game.phase = Phase::TeamProposal; }
         else if (id == "tabuleiro_voto") { g_game.phase = Phase::TeamVote; g_boardCurtainSeat = 0; }
         else if (id == "tabuleiro_missao") { g_game.phase = Phase::MissionExecution; g_boardCurtainSeat = 0; }
         else if (id == "tabuleiro_placar") { g_game.phase = Phase::TeamProposal; g_game.proposedTeam.clear(); }
         else if (id == "tabuleiro_cortina") { g_game.phase = Phase::TeamVote; }
-        drawBoardGame(0.0); return;
+        else if (id == "tabuleiro_revelacao") {
+            g_game.phase = Phase::MissionReveal;
+            g_game.missionRevealCards = {1, 0, 1, 1};
+            g_game.missionRevealOutcome = Faction::Spy;
+            g_game.missionRevealSabotages = 1;
+            g_missionRevealLastShown = 4;
+        }
+        drawBoardGame(bt); return;
     }
     if (id == "convocacao") {
-        auto g = makeDemoState(paramN, 1, 0, 1, 1);
+        auto g = makeDemoState(paramN, 1, 1, 2, 1);
         drawScoreBarReal(g, 0.0, 94);
         renderConvokeHelper(g);
         return;
@@ -628,6 +656,7 @@ int main(int argc, char** argv) {
             {"01_home_sem_save.png",          "home_sem_save",         6},
             {"02_setup_aba1_como_jogar.png",  "setup_aba1",            6},
             {"02_setup_aba2_regras.png",      "setup_aba2",            6},
+            {"02_setup_aba2_classico.png",    "setup_aba2_classico",   6},
             {"02_setup_aba3_jogadores_5p.png","setup_aba3",            5},
             {"02_setup_aba3_jogadores_8p.png","setup_aba3",            8},
             {"02_setup_aba3_jogadores_10p.png","setup_aba3",          10},
@@ -649,6 +678,11 @@ int main(int argc, char** argv) {
             {"11_dossie.png",                 "dossie",                6},
             {"12_intersticial_votacao.png",   "intersticial_votacao",  6},
             {"12_intersticial_missao.png",    "intersticial_missao",   6},
+            {"13_tabuleiro_mesa_6p.png",      "tabuleiro_mesa",        6},
+            {"14_tabuleiro_mesa_10p.png",     "tabuleiro_mesa",       10},
+            {"15_tabuleiro_votacao.png",      "tabuleiro_voto",        6},
+            {"16_tabuleiro_revelacao.png",    "tabuleiro_revelacao",   6},
+            {"17_confira_a_mesa.png",         "revisao",               8},
         };
         int ok = 0;
         for (const auto& j : jobs) {
