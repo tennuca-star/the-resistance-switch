@@ -1,8 +1,8 @@
 {
-  "version": "0.14.9",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.14.9/the-resistance-nativo.nro",
-  "sizeBytes": 15863086,
-  "sha256": "ee0d6c7f4bf26a5c1d9eeea2a317939d66f1e726bda7ff876771da9e48b8ce95",
-  "changelog": "v0.14.9: Tela de jogadores do setup redesenhada no modelo do Thiago: titulo gigante, badges, cards com foto preenchendo, nome gigante, selo P1-P10 e selecao dourada. v0.14.8: Botoes do rodape profissionais (pack flat-gamepad-icons, CC-BY-SA) em todas as telas, nitidos em Full HD. v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal, secundarios com icone grande, selo de versao em capsula. v0.14.6: Repositorio organizado - era antiga removida, so assets usados (retrato",
-  "buildDate": "2026-12-28"
+  "version": "0.15.0",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.15.0/the-resistance-nativo.nro",
+  "sizeBytes": 17607982,
+  "sha256": "47b8804ea4ebd3f822aa707c2b25b2b718d4e97d6e7828090697749c1cd6e11e",
+  "changelog": "v0.15.0: Modo tabuleiro (Switch na mesa, toque nos cards, metades gigantes de voto/missao), identidade visual do Figma e 18 agentes novos. v0.14.9: Tela de jogadores do setup redesenhada no modelo do Thiago: titulo gigante, badges, cards com foto preenchendo, nome gigante, selo P1-P10 e selecao dourada. v0.14.8: Botoes do rodape profissionais (pack flat-gamepad-icons, CC-BY-SA) em todas as telas, nitidos em Full HD. v0.14.7: Home redesenhada - titulo no topo, icone grande ciano no card principal",
+  "buildDate": "2026-12-30"
 }
