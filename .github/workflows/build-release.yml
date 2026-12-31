@@ -312,8 +312,10 @@ jobs:
               #   -lmbedtls/-lmbedx509/-lmbedcrypto -> switch-mbedtls
               #   -lEGL/-lglapi/-ldrm_nouveau -> switch-mesa (+ deps)
               #   -lz -> switch-zlib | -lnx/-lpthread/-lm vem do libnx/toolchain
-              if ! dkp-pacman -Syu --noconfirm --needed \
-                    switch-sdl2 switch-curl switch-mbedtls switch-mesa switch-zlib; then
+              PORTLIBS="switch-sdl2 switch-curl switch-mbedtls switch-mesa switch-zlib"
+              if dkp-pacman -Q $PORTLIBS >/dev/null 2>&1; then
+                echo "Portlibs ja pre-instalados na imagem devkitpro/devkita64; pulando dkp-pacman -Syu."
+              elif ! dkp-pacman -Syu --noconfirm --needed $PORTLIBS; then
                 echo "ERRO no dkp-pacman. Pacotes switch-* disponiveis:"
                 dkp-pacman -Ss "^switch-" || true
                 exit 1
