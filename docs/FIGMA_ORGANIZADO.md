@@ -177,3 +177,17 @@ reais é uma etapa de teste visual, só quando o Thiago pedir.
   organizado e publica as versões do jogo.
 - Antes de qualquer envio, conferir o topo atual da `main` e partir dele.
 - O Thiago aprova vendo a prévia; nada visual muda sem o ok dele.
+
+## Atualização 2026-12-31 — referências da Home exportadas
+
+A partir da main na **v0.17.0** (commit `2161000`, publicada pelo
+Antigravity), as referências da Home nova foram exportadas do Figma e
+estão em `assets/figma/` como `.png.b64`, prontas para integração:
+
+- `opcoes_home.png.b64` — 1790×729 (reduzido de 3581×1459)
+- `cabecalho.png.b64` — 3840×254
+- `rodape.png.b64` — 3840×254
+
+Esta entrega é só assets de referência e documentação — nenhum arquivo
+de código foi tocado. A integração da Home nova no jogo é do
+Antigravity, substituindo a home atual pelo modelo do Thiago.
