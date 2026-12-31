@@ -30,6 +30,9 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "sound_fx.h"
 #include "ui_gfx.h"
 #include "ui_home.h"
+#include "ui_setup_flow.h"
+#include "ui_pad_center.h"
+#include "ui_agents_center.h"
 #include "ui_setup.h"
 #include "ui_role.h"
 #include "ui_convoke.h"
@@ -95,9 +98,25 @@ static void diagWrite(const char* reason) {
     g_diag.writeToFile(kDiagPath, reason);
 }
 
+// ---------- Standby / Sleep longo (3+ dias): hook oficial do Switch ----------
+static std::atomic<bool> g_needSuspendSave{false};
+static std::atomic<bool> g_needResumeSync{false};
+static void onAppletHook(AppletHookType hook, void* /*param*/) {
+    if (hook == AppletHookType_OnFocusState) {
+        if (appletGetFocusState() != AppletFocusState_InFocus) g_needSuspendSave = true;
+        else g_needResumeSync = true;
+    } else if (hook == AppletHookType_OnResume || hook == AppletHookType_OnOperationMode) {
+        g_needResumeSync = true;
+    } else if (hook == AppletHookType_OnExitRequest) {
+        g_needSuspendSave = true;
+    }
+}
+
 // ---------- estado da UI ----------
-enum Screen { SCR_TITLE, SCR_RULES, SCR_SETUP, SCR_GAME, SCR_NET, SCR_PADTEST };
+enum Screen { SCR_TITLE, SCR_RULES, SCR_SETUP, SCR_GAME, SCR_NET, SCR_PADTEST, SCR_AGENTS };
 static Screen g_screen = SCR_TITLE;
+static Screen g_padCenterReturn = SCR_TITLE;
+static bool g_padCenterFromPause = false;
 static double g_screenChangeAt = -10.0;
 static void setScreen(Screen s) {
     if (s != g_screen) g_transition.start(C_FOCUS);
@@ -116,11 +135,15 @@ static int g_confirmAction = 0; // 1 = Encerrar partida, 2 = Apagar save, 3 = Sa
 static std::string g_confirmTitle, g_confirmSub;
 static double g_exitHold = 0.0; // segurar (+)+(−) 1,2s abre a confirmação de saída
 
-static int g_titleFocus = 0; // v0.14.3: foco inteligente = ação principal
-static bool g_boardMode = false; // v0.15.0: Switch como tabuleiro na mesa
+static int g_titleFocus = 0;
+static bool g_boardMode = false; // Switch como tabuleiro na mesa
 static bool g_boardCurtain = false; static int g_boardCurtainSeat = -1;
 static int g_rulesTab = 0;            // 0 regras, 1 papéis, 2 controles, 3 config
-static int g_setupTab = 0;            // 0 modo & papéis, 1 primos, 2 sala & config
+static int g_setupTab = 0;            // 0 modo TV/Tab, 1 qtd, 2 controles, 3 agentes, 4 regras
+static int g_venueFocus = 0;          // 0 = TV, 1 = Tabuleiro
+static int g_padFocusCard = 0;        // 0..2 na Central de Controles
+static int g_agentsFocus = 0;         // 0..17 na Central de Agentes Fixos
+static int g_setupTargetPlayers = 6;  // 5..10 escolhido no Passo 2
 static int g_configFocus = 0;
 static long g_clicks = 0;
 static bool g_rumble = true;
@@ -267,7 +290,6 @@ static void initDefaultProfiles() {
     }
 }
 static std::string playerDisplayName(int famIdx) {
-    if (famIdx >= 0 && famIdx < 18 && !g_customNames[famIdx].empty()) return g_customNames[famIdx];
     if (famIdx >= 0 && famIdx < game::kFamilyRosterSize) return game::kFamilyRoster[famIdx];
     return "Agente";
 }
@@ -278,26 +300,9 @@ static Color playerAccentColor(const game::Player& p) {
 }
 static std::string playerPortraitKey(const game::Player& p) {
     int fi = p.familyId;
-    int idx = (fi >= 0 && fi < 18) ? (g_customAvatar[fi] % 18) : (p.id % 18);
+    int idx = (fi >= 0 && fi < 18) ? fi : (p.id % 18);
     idx = ((idx % 18) + 18) % 18 + 1;
     return "agente_" + std::string(idx < 10 ? "0" : "") + std::to_string(idx);
-}
-static bool editNameWithSwkbd(const std::string& initial, std::string& out) {
-    SwkbdConfig kbd;
-    if (R_FAILED(swkbdCreate(&kbd, 0))) return false;
-    swkbdConfigMakePresetDefault(&kbd);
-    swkbdConfigSetHeaderText(&kbd, "Nome do Agente / Primo");
-    swkbdConfigSetGuideText(&kbd, "Digite o nome (até 14 letras)");
-    swkbdConfigSetInitialText(&kbd, initial.c_str());
-    swkbdConfigSetStringLenMax(&kbd, 14);
-    char buf[64] = {0};
-    Result rc = swkbdShow(&kbd, buf, sizeof(buf));
-    swkbdClose(&kbd);
-    if (R_SUCCEEDED(rc) && buf[0] != '\0') {
-        out = buf;
-        return true;
-    }
-    return false;
 }
 
 // ---------- partida ----------
@@ -305,7 +310,7 @@ static std::mt19937 g_rng;
 static game::GameState g_game;
 static bool g_hasGame = false;
 static bool g_hasSave = false;
-static bool g_sel[18] = {1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0};
+static bool g_sel[18] = {1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0};
 static bool g_botFlag[18] = {};
 static int g_setupFocus = 0;
 static game::Mode g_setupMode = game::Mode::Complete;
@@ -326,6 +331,7 @@ static std::string g_roundBannerText, g_roundBannerSub;
 static double g_lastHeartbeatAt = 0.0;
 static double g_padTestFlash[8] = {};
 static std::string g_padTestLastBtn[8];
+static Color g_padTestColor[8] = {C_TEXT2, C_TEXT2, C_TEXT2, C_TEXT2, C_TEXT2, C_TEXT2, C_TEXT2, C_TEXT2};
 
 static bool g_nightActive = false; static int g_nightStep = 0;
 static std::vector<game::NarrationStep> g_nightSteps;
@@ -578,6 +584,8 @@ int main(int argc, char* argv[]) {
     // sobem; destrava so no fim do teardown, p/ nunca fechar no meio
     // de socket/SDL/escrita no SD.
     appletLockExit();
+    AppletHookCookie appletHookCookie{};
+    appletHook(&appletHookCookie, onAppletHook, nullptr);
     g_bootTick = armGetSystemTick();
     { uint32_t entropy[8] = {0};
       u64 t = armGetSystemTick();
@@ -597,6 +605,7 @@ int main(int argc, char* argv[]) {
     if (updateLauncherChainload(g_argv0, argc > 1 && argv[1] ? argv[1] : "")) {
         logLine("launcher: abrindo slot ativo pela chave; saindo p/ chainload");
         if (g_log) fclose(g_log);
+        appletUnhook(&appletHookCookie);
         appletUnlockExit();
         return 0;
     }
@@ -613,7 +622,7 @@ int main(int argc, char* argv[]) {
     loadProfiles();
     loadFamilyStats();
     g_vib.init(g_rumble);
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) { logLine(std::string("SDL_Init FALHOU: ") + SDL_GetError()); appletUnlockExit(); return 1; }
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) { logLine(std::string("SDL_Init FALHOU: ") + SDL_GetError()); appletUnhook(&appletHookCookie); appletUnlockExit(); return 1; }
     g_sfx.init();
     g_sfx.setVolumeLevel(g_volumeLevel);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
@@ -623,11 +632,11 @@ int main(int argc, char* argv[]) {
     int winH = isDocked ? 1080 : H;
     g_renderScale = isDocked ? 1.5f : 1.0f; // refinado pela saida real abaixo
     SDL_Window* win = SDL_CreateWindow("The Resistance", 0, 0, winW, winH, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
-    if (!win) { appletUnlockExit(); return 1; }
+    if (!win) { appletUnhook(&appletHookCookie); appletUnlockExit(); return 1; }
     g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!g_ren) g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!g_ren) g_ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
-    if (!g_ren) { logLine(std::string("renderer FALHOU: ") + SDL_GetError()); appletUnlockExit(); return 1; }
+    if (!g_ren) { logLine(std::string("renderer FALHOU: ") + SDL_GetError()); appletUnhook(&appletHookCookie); appletUnlockExit(); return 1; }
     SDL_RenderSetIntegerScale(g_ren, SDL_FALSE);
     SDL_RenderSetLogicalSize(g_ren, W, H);
     {   // v0.12.0: escala a partir do tamanho REAL de saida (1920x1080 na
@@ -677,6 +686,13 @@ int main(int argc, char* argv[]) {
     double lastDiagCheckpoint = elapsedSec();
 
     while (appletMainLoop() && running) {
+        // Auto-save imediato se o Switch entrou em standby / perdeu foco
+        if (g_needSuspendSave.exchange(false)) {
+            g_vib.stopAll();
+            g_revealHold = 0.0; g_sniperHold = 0.0; g_exitHold = 0.0; g_touchHeld = false;
+            if (g_hasGame && g_game.phase != game::Phase::GameOver) autoSave();
+            diagWrite("standby/suspenso");
+        }
         // Troca dinâmica instantânea entre Dock (1920x1080 Full HD) e Portátil OLED (1280x720)
         AppletOperationMode curOp = appletGetOperationMode();
         if (curOp != opMode) {
@@ -722,18 +738,25 @@ int main(int argc, char* argv[]) {
                         else if (hb.kind == HIT_RULES_TAB) { g_rulesTab = hb.arg; clickFeedback(Sfx::Move); }
                         else if (hb.kind == HIT_CONFIG_ITEM) { g_configFocus = hb.arg; touchDown |= HidNpadButton_A; }
                         else if (hb.kind == HIT_SETUP_ITEM) {
-                            if (hb.arg >= 105 && hb.arg <= 110) { g_setupFocus = 0; adjustPlayerCountTo(hb.arg - 100); clickFeedback(Sfx::Confirm); }
-                            else if (hb.arg >= 200 && hb.arg <= 202) {
-                                int ci = hb.arg - 200;
-                                g_setupFocus = 1 + ci;
-                                g_controlMode = (ci == 0) ? 0 : (ci == 1 ? 2 : 1);
+                            if (hb.arg == 700 || hb.arg == 701) {
+                                g_venueFocus = hb.arg - 700;
+                                touchDown |= HidNpadButton_A;
+                            } else if (hb.arg >= 105 && hb.arg <= 110) {
+                                g_setupTargetPlayers = hb.arg - 100;
+                                adjustPlayerCountTo(g_setupTargetPlayers);
+                                clickFeedback(Sfx::Confirm);
+                            } else if (hb.arg >= 200 && hb.arg <= 202) {
+                                int m = hb.arg - 200; // 0=passa, 1=multi, 2=duplas
+                                g_controlMode = m;
+                                g_padFocusCard = (m == 0) ? 0 : (m == 2 ? 1 : 2);
                                 saveConfig(); clickFeedback(Sfx::Confirm);
-                            } else if (hb.arg == 300 || hb.arg == 301) {
-                                g_setupFocus = 4; g_voteStyle = (hb.arg == 300) ? 1 : 0;
-                                saveConfig(); clickFeedback(Sfx::Confirm);
-                            } else if (hb.arg >= 400 && hb.arg < 410) { g_setupFocus = hb.arg - 400; touchDown |= HidNpadButton_A; }
-                            else if (hb.arg >= 600 && hb.arg <= 609) { g_setupFocus = hb.arg - 600; touchDown |= HidNpadButton_A; }
-                            else { g_setupFocus = hb.arg; touchDown |= HidNpadButton_A; }
+                            } else if (hb.arg >= 400 && hb.arg < 418) {
+                                g_agentsFocus = hb.arg - 400;
+                                touchDown |= HidNpadButton_A;
+                            } else if (hb.arg >= 600 && hb.arg <= 609) {
+                                g_setupFocus = hb.arg - 600;
+                                touchDown |= HidNpadButton_A;
+                            } else { g_setupFocus = hb.arg; touchDown |= HidNpadButton_A; }
                         }
                         else if (hb.kind == HIT_SETUP_TAB) { g_setupTab = hb.arg; g_setupFocus = 0; clickFeedback(Sfx::Move); }
                         else if (hb.kind == HIT_SETUP_START) { touchDown |= HidNpadButton_Plus; }
@@ -760,23 +783,53 @@ int main(int argc, char* argv[]) {
             }
         }
         // Toque segurado (tiro final): mover o dedo para fora do alvo zera o anel.
-        // (FINGERUP/MOTION chegam pelo SDL_PollEvent acima via g_touchHeld.)
         Uint32 frameStartMs = SDL_GetTicks();
         double nowSec = elapsedSec();
-        double rawDt = std::max(0.0, nowSec - lastFrameSec); // sem clamp: travadinha real
-        double dt = std::min(0.05, rawDt);
+        double rawDt = std::max(0.0, nowSec - lastFrameSec);
+        bool wokeFromSleep = (rawDt > 2.0) || g_needResumeSync.exchange(false);
+        if (wokeFromSleep) {
+            // Recuperação limpa após standby/sleep (mesmo depois de 3+ dias!):
+            // desloca todos os carimbos de tempo pelo salto do sleep para nenhum
+            // temporizador, modal, tela secreta ou watchdog disparar falso!
+            double gap = (rawDt > 2.0) ? rawDt : 0.0;
+            if (gap > 0.0) {
+                g_phaseStart += gap;
+                g_peekShownAt += gap;
+                g_revealShownAt += gap;
+                g_historyOpenedAt += gap;
+                g_screenChangeAt += gap;
+                if (g_installStart > 0.0) g_installStart += gap;
+                if (g_checkingSince > 0.0) g_checkingSince += gap;
+                if (g_updateDoneAt > 0.0) g_updateDoneAt += gap;
+                if (g_roundBannerUntil > 0.0) g_roundBannerUntil += gap;
+                if (g_toastUntil > 0.0) g_toastUntil += gap;
+                g_introStart += gap;
+                fpsWindowStart += gap;
+                lastDiagCheckpoint += gap;
+                lastHeartbeat += gap;
+                g_scorePopAt += gap;
+                for (int i = 0; i < 8; i++) if (g_padTestFlash[i] > 0.0) g_padTestFlash[i] += gap;
+            }
+            g_revealHold = 0.0; g_sniperHold = 0.0; g_exitHold = 0.0; g_touchHeld = false;
+            g_vib.stopAll();
+            invalidateClockCache();
+            snprintf(buf, sizeof(buf), "standby: retomado apos %.1fs — timers e relogio sincronizados", gap);
+            logLineSoft(buf);
+        }
+        double diagDt = wokeFromSleep ? 0.016 : rawDt;
+        double dt = std::min(0.05, diagDt);
         lastFrameSec = nowSec;
         {   // diagnostico: so aritmetica, nenhum dado da partida
             int dScreen = g_introActive ? diag::SCR_ABERTURA
                 : g_screen == SCR_TITLE ? diag::SCR_INICIO
                 : g_screen == SCR_RULES ? diag::SCR_REGRAS
-                : g_screen == SCR_SETUP ? diag::SCR_PREPARACAO
+                : (g_screen == SCR_SETUP || g_screen == SCR_AGENTS) ? diag::SCR_PREPARACAO
                 : g_screen == SCR_NET ? diag::SCR_REDE
                 : g_screen == SCR_PADTEST ? diag::SCR_TESTE_CONTROLES
                 : diag::SCR_PARTIDA;
             int dPhase = (g_screen == SCR_GAME && g_hasGame)
                 ? int(g_game.phase) : diag::PH_NENHUMA;
-            g_diag.frame(rawDt, dScreen, dPhase);
+            g_diag.frame(diagDt, dScreen, dPhase);
         }
         g_fx.update(dt);
         g_transition.update(dt);
@@ -812,6 +865,7 @@ int main(int argc, char* argv[]) {
         // Ações do controle principal já traduzidas pela pegada dele
         // (toque na tela conta como controle completo). Ver CONTROLES.md.
         PadKind mainKind = padKindForSlot(0);
+        g_footerPadSideways = (mainKind == PadKind::JoyLeft || mainKind == PadKind::JoyRight);
         PadActions ma = translatePad(mainKind, down & ~touchDown);
         {
             PadActions ta = translatePad(PadKind::Full, touchDown);
@@ -863,7 +917,7 @@ int main(int argc, char* argv[]) {
         } else if (g_pendingModal) {
             if (mainConfirm) {
                 if (g_installTimedOut && !g_installDone) { g_pendingModal = false; g_installTimedOut = false; }
-                else { diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false; }
+                else { diagWrite("atualizacao instalada — fechando limpo"); running = false; }
             }
         } else if (g_checkingModal) {
             if (ma.back) g_checkingModal = false;
@@ -881,7 +935,7 @@ int main(int argc, char* argv[]) {
                 else { g_checkingModal = true; g_updateAnswered = false; updateCheckForce(); }
             } else if (ma.back) g_updateFailed = false;
         } else if (g_downloading) {
-            if (g_updateDone) { if (mainConfirm) { diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false; } }
+            if (g_updateDone) { if (mainConfirm) { diagWrite("atualizacao instalada — fechando limpo"); running = false; } }
             else if (ma.back) updateDownloadCancel();
         } else if (g_updateModal) {
             if (mainConfirm) {
@@ -911,11 +965,6 @@ int main(int argc, char* argv[]) {
                 if (g_tutorialStep >= 3) { g_tutorialOpen = false; g_tutorialStep = 0; }
             }
         } else if (g_peekStage > 0) {
-            // "Esqueci meu papel": escolher o nome é público, revelar não.
-            // Modos 2/3: só o controle da própria pessoa (slot dela) segura
-            // o botão de confirmar e revela; o controle principal só cancela.
-            // Cadeira 9-10 ou controle desconectado: passa o principal.
-            // Modo 1: passa o controle principal, como antes.
             int n = int(g_game.players.size());
             if (g_peekStage == 1) {
                 if (navRight) { g_peekTarget = std::min(n - 1, g_peekTarget + 1); clickFeedback(); }
@@ -946,7 +995,6 @@ int main(int argc, char* argv[]) {
                     }
                 }
             } else if (g_peekStage == 3) {
-                // Fecha sozinho em 5s para não ficar exposto na TV.
                 if (mainConfirm || ma.back || nowSec - g_peekShownAt >= 5.0) {
                     clickFeedback(Sfx::Confirm);
                     g_peekStage = 0; g_paused = false;
@@ -958,16 +1006,24 @@ int main(int argc, char* argv[]) {
             else if (ma.pageNext || (mainKind == PadKind::Full && (down & HidNpadButton_Right))) { g_historyPage = std::min(4, g_historyPage + 1); clickFeedback(); }
         } else if (g_paused) {
             if ((down & HidNpadButton_StickLDown) ||
-                (mainKind == PadKind::Full && (down & HidNpadButton_Down)) || ma.pageNext) { g_pauseFocus = (g_pauseFocus + 1) % 5; clickFeedback(); }
+                (mainKind == PadKind::Full && (down & HidNpadButton_Down)) || ma.pageNext) { g_pauseFocus = (g_pauseFocus + 1) % 6; clickFeedback(); }
             if ((down & HidNpadButton_StickLUp) ||
-                (mainKind == PadKind::Full && (down & HidNpadButton_Up)) || ma.pagePrev) { g_pauseFocus = (g_pauseFocus + 4) % 5; clickFeedback(); }
+                (mainKind == PadKind::Full && (down & HidNpadButton_Up)) || ma.pagePrev) { g_pauseFocus = (g_pauseFocus + 5) % 6; clickFeedback(); }
             if (ma.back || ma.pause) { clickFeedback(Sfx::Back); g_paused = false; }
             else if (mainConfirm) {
                 clickFeedback(Sfx::Confirm);
                 if (g_pauseFocus == 0) g_paused = false;
                 else if (g_pauseFocus == 1) { g_peekStage = 1; g_peekTarget = 0; }
                 else if (g_pauseFocus == 2) { g_paused = false; g_historyOpen = true; g_historyPage = std::min(4, g_game.missionIndex); g_historyOpenedAt = nowSec; }
-                else if (g_pauseFocus == 3) { autoSave(); g_paused = false; setScreen(SCR_TITLE); g_titleFocus = 0; }
+                else if (g_pauseFocus == 3) {
+                    // Abre Central de Controles SEM perder a partida!
+                    g_paused = false;
+                    g_padCenterReturn = SCR_GAME;
+                    g_padCenterFromPause = true;
+                    g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                    setScreen(SCR_PADTEST);
+                }
+                else if (g_pauseFocus == 4) { autoSave(); g_paused = false; setScreen(SCR_TITLE); g_titleFocus = 0; }
                 else {
                     g_confirmOpen = true; g_confirmAction = 1;
                     g_confirmTitle = "ENCERRAR PARTIDA?";
@@ -975,28 +1031,70 @@ int main(int argc, char* argv[]) {
                 }
             }
         } else if (g_screen == SCR_PADTEST) {
-            // Mostra a AÇÃO traduzida pela pegada, não só a letra impressa.
+            // Central de Controles ao vivo: detecta e traduz ações dos 8 controles!
             for (int i = 0; i < 8; i++) {
                 u64 d = padGetButtonsDown(&pads[i]);
                 if (d) {
                     g_padTestFlash[i] = nowSec;
                     PadKind k = padKindForSlot(i);
                     PadActions pa = translatePad(k, d);
-                    const char* act = pa.approve ? "APROVAR" : pa.rejectConfirm ? "REJEITAR/CONFIRMAR"
-                        : pa.dossier ? "DOSSIÊ" : pa.back ? "VOLTAR" : pa.pause ? "PAUSA"
-                        : pa.pagePrev ? "PÁGINA −" : pa.pageNext ? "PÁGINA +" : "outro botão";
-                    g_padTestLastBtn[i] = std::string(padKindName(k)) + ": " + act;
-                    g_sfx.play(Sfx::Confirm);
-                    g_vib.pulse(i, VibPattern::Neutral);
+                    if (pa.approve)            { g_padTestLastBtn[i] = "APROVAR (Y)";  g_padTestColor[i] = hex(UiTheme::HEX_ID_DOURADO); }
+                    else if (pa.rejectConfirm) { g_padTestLastBtn[i] = "CONFIRMAR (A)"; g_padTestColor[i] = hex(UiTheme::HEX_ID_APROVADO); }
+                    else if (pa.dossier)       { g_padTestLastBtn[i] = "DOSSIÊ (X)";   g_padTestColor[i] = hex(UiTheme::HEX_ID_VOTOU); }
+                    else if (pa.back)          { g_padTestLastBtn[i] = "VOLTAR (B)";   g_padTestColor[i] = hex(UiTheme::HEX_ID_ALVO); }
+                    else if (pa.pause)         { g_padTestLastBtn[i] = "PAUSA";        g_padTestColor[i] = hex(UiTheme::HEX_ID_SELECIONANDO); }
+                    else if (pa.pagePrev)      { g_padTestLastBtn[i] = "ANTERIOR";     g_padTestColor[i] = hex(0xCBD5E1); }
+                    else if (pa.pageNext)      { g_padTestLastBtn[i] = "PRÓXIMA";      g_padTestColor[i] = hex(0xCBD5E1); }
+                    else                       { g_padTestLastBtn[i] = "DIRECIONAL";   g_padTestColor[i] = hex(0xCBD5E1); }
+                    if (i > 0) { g_sfx.play(Sfx::Confirm); g_vib.pulse(i, VibPattern::Neutral); }
                 }
             }
-            if (ma.back) { clickFeedback(Sfx::Back); setScreen(SCR_RULES); }
+            if (navLeft)  { g_padFocusCard = (g_padFocusCard + 2) % 3; clickFeedback(); }
+            if (navRight) { g_padFocusCard = (g_padFocusCard + 1) % 3; clickFeedback(); }
+            if (mainConfirm) {
+                const int mapMode[3] = {0, 2, 1};
+                g_controlMode = mapMode[g_padFocusCard];
+                saveConfig();
+                clickFeedback(Sfx::Confirm);
+                g_vib.pulseAll(VibPattern::Short);
+                toast("Modo de controle salvo!", 3);
+            } else if (ma.dossier) {
+                g_sfx.play(Sfx::Convoke);
+                g_vib.pulseAll(VibPattern::Short);
+                toast("Teste de vibração enviado aos controles conectados!", 3);
+            } else if (ma.back) {
+                clickFeedback(Sfx::Back);
+                saveConfig();
+                Screen ret = g_padCenterReturn;
+                bool fromP = g_padCenterFromPause;
+                g_padCenterFromPause = false;
+                setScreen(ret);
+                if (fromP && ret == SCR_GAME) g_paused = true;
+            }
+        } else if (g_screen == SCR_AGENTS) {
+            // Central de Agentes Fixos (18 agentes oficiais — grade 6×3, sem renomear/trocar foto!)
+            if (navRight) { g_agentsFocus = (g_agentsFocus + 1) % 18; clickFeedback(); }
+            if (navLeft)  { g_agentsFocus = (g_agentsFocus + 17) % 18; clickFeedback(); }
+            if (navDown)  { g_agentsFocus = (g_agentsFocus + 6) % 18; clickFeedback(); }
+            if (navUp)    { g_agentsFocus = (g_agentsFocus + 12) % 18; clickFeedback(); }
+            if (mainConfirm) {
+                if (g_sel[g_agentsFocus]) {
+                    if (selectedCount() > 5) { g_sel[g_agentsFocus] = false; saveProfiles(); clickFeedback(Sfx::Back); }
+                    else { clickFeedback(Sfx::Back); toast("Mínimo de 5 agentes na mesa.", 3); }
+                } else {
+                    if (selectedCount() < 10) { g_sel[g_agentsFocus] = true; saveProfiles(); clickFeedback(Sfx::Confirm); }
+                    else { clickFeedback(Sfx::Back); toast("Máximo de 10 agentes na mesa. Tire alguém primeiro.", 3); }
+                }
+            } else if (ma.dossier) {
+                g_botFlag[g_agentsFocus] = !g_botFlag[g_agentsFocus];
+                saveProfiles(); clickFeedback(Sfx::Confirm);
+            } else if (ma.back) {
+                clickFeedback(Sfx::Back);
+                saveProfiles();
+                setScreen(SCR_TITLE);
+            }
         } else if (g_screen == SCR_TITLE) {
-            // Home modularizada: ui_home.h decide, main.cpp só executa.
             HomeInput hin;
-            // Deitado: navegar no analógico ou SL/SR; confirmar/voltar/
-            // dossiê pela posição; pausa (+ ou −, o que existir) abre a
-            // nova partida; SL+SR juntos = atualizar (equivalente ao ZL+ZR).
             hin.navNext = (down & (HidNpadButton_StickLDown | HidNpadButton_StickLRight)) || ma.pageNext ||
                           (mainKind == PadKind::Full && (down & (HidNpadButton_Down | HidNpadButton_Right)));
             hin.navPrev = (down & (HidNpadButton_StickLUp | HidNpadButton_StickLLeft)) || ma.pagePrev ||
@@ -1023,20 +1121,33 @@ int main(int argc, char* argv[]) {
                     clickFeedback(Sfx::Confirm); g_tutorialOpen = true; g_tutorialStep = 0;
                     break;
                 case HomeCommand::OpenSetup:
-                    clickFeedback(Sfx::Confirm); g_boardMode = false;
+                    clickFeedback(Sfx::Confirm);
+                    g_venueFocus = g_boardMode ? 1 : 0;
+                    g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
                     setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
                     break;
                 case HomeCommand::OpenBoardSetup:
-                    clickFeedback(Sfx::Confirm); g_boardMode = true;
+                    clickFeedback(Sfx::Confirm); g_boardMode = true; g_venueFocus = 1;
                     g_boardCurtain = false; g_boardCurtainSeat = -1;
-                    setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
-                    toast("Modo tabuleiro: Switch deitado na mesa, toque nos cards.", 5);
+                    g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
+                    setScreen(SCR_SETUP); g_setupTab = 1; g_setupFocus = 0;
+                    break;
+                case HomeCommand::OpenPadCenter:
+                    clickFeedback(Sfx::Confirm);
+                    g_padCenterReturn = SCR_TITLE;
+                    g_padCenterFromPause = false;
+                    g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                    setScreen(SCR_PADTEST);
+                    break;
+                case HomeCommand::OpenAgentsCenter:
+                    clickFeedback(Sfx::Confirm);
+                    g_agentsFocus = 0;
+                    setScreen(SCR_AGENTS);
                     break;
                 case HomeCommand::OpenNet:
                     clickFeedback(Sfx::Confirm); setScreen(SCR_NET);
                     break;
                 case HomeCommand::Quit:
-                    // B na Home não sai direto: pede confirmação.
                     clickFeedback(Sfx::Back);
                     g_confirmOpen = true; g_confirmAction = 3;
                     g_confirmTitle = "SAIR DO JOGO?";
@@ -1073,7 +1184,11 @@ int main(int argc, char* argv[]) {
                         g_timerRem = double(timerSecondsForOption(g_timerOption));
                         g_timerPaused = false; saveConfig();
                     } else if (g_configFocus == 6) { g_mediatorMode = !g_mediatorMode; saveConfig(); }
-                    else if (g_configFocus == 7) { setScreen(SCR_PADTEST); }
+                    else if (g_configFocus == 7) {
+                        g_padCenterReturn = SCR_RULES; g_padCenterFromPause = false;
+                        g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                        setScreen(SCR_PADTEST);
+                    }
                     else {
                         if (!g_hasSave) toast("Não há partida salva.");
                         else {
@@ -1085,50 +1200,112 @@ int main(int argc, char* argv[]) {
                 }
             }
         } else if (g_screen == SCR_SETUP) {
-            if (ma.pageNext) { g_setupTab = (g_setupTab + 1) % 3; g_setupFocus = (g_setupTab == 0) ? 1 : 0; clickFeedback(); }
-            else if (ma.pagePrev) { g_setupTab = (g_setupTab + 2) % 3; g_setupFocus = (g_setupTab == 0) ? 1 : 0; clickFeedback(); }
-            else if (ma.back) { clickFeedback(Sfx::Back); saveProfiles(); saveConfig(); setScreen(SCR_TITLE); }
-            // Começar: (+) no completo; deitado, o botão de pausa que existir (+ ou −).
-            else if ((mainKind == PadKind::Full && (down & HidNpadButton_Plus)) ||
-                     (mainKind != PadKind::Full && ma.pause)) {
-                if (selectedCount() < 5 || selectedCount() > 10) { clickFeedback(Sfx::Back); toast("Escolha de 5 a 10 jogadores."); }
-                else { clickFeedback(Sfx::Confirm); startNewMatch(); }
+            // Fluxo de 5 passos com (B) voltando passo a passo limpo:
+            // 0 = TV ou Tabuleiro -> 1 = Quantas Pessoas -> 2 = Central de Controles ->
+            // 3 = Central de Agentes (18 fixos) -> 4 = Regras & Papéis -> Confira a Mesa!
+            if (ma.back) {
+                clickFeedback(Sfx::Back);
+                saveProfiles(); saveConfig();
+                if (g_setupTab > 0) {
+                    g_setupTab--;
+                    g_setupFocus = 0;
+                    if (g_setupTab == 2) g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                } else {
+                    setScreen(SCR_TITLE);
+                }
+            } else if (ma.pageNext && g_setupTab < 4) {
+                g_setupTab++; g_setupFocus = 0;
+                if (g_setupTab == 2) g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                clickFeedback();
+            } else if (ma.pagePrev && g_setupTab > 0) {
+                g_setupTab--; g_setupFocus = 0;
+                if (g_setupTab == 2) g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                clickFeedback();
             } else if (g_setupTab == 0) {
-                // Aba 0: 1 · COMO JOGAR (focus 0 = jogadores 5..10, 1..3 = 3 cards de controle, 4 = voto secreto/aberto)
-                if (navDown) {
-                    if (g_setupFocus == 0) g_setupFocus = 1;
-                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) g_setupFocus = 4;
-                    else g_setupFocus = 0;
-                    clickFeedback();
-                } else if (navUp) {
-                    if (g_setupFocus == 4) g_setupFocus = 1;
-                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) g_setupFocus = 0;
-                    else g_setupFocus = 4;
-                    clickFeedback();
-                } else if (navLeft) {
-                    if (g_setupFocus == 0) { adjustPlayerCountTo(selectedCount() - 1); clickFeedback(Sfx::Confirm); }
-                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) { g_setupFocus = 1 + ((g_setupFocus - 1 + 2) % 3); clickFeedback(); }
-                    else if (g_setupFocus == 4) { g_voteStyle = 1; saveConfig(); clickFeedback(Sfx::Confirm); }
-                } else if (navRight) {
-                    if (g_setupFocus == 0) { adjustPlayerCountTo(selectedCount() + 1); clickFeedback(Sfx::Confirm); }
-                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) { g_setupFocus = 1 + ((g_setupFocus - 1 + 1) % 3); clickFeedback(); }
-                    else if (g_setupFocus == 4) { g_voteStyle = 0; saveConfig(); clickFeedback(Sfx::Confirm); }
-                } else if (mainConfirm) {
+                // Passo 1: TV ou Modo Tabuleiro
+                if (navLeft || navRight) { g_venueFocus = 1 - g_venueFocus; clickFeedback(); }
+                else if (mainConfirm || (mainKind == PadKind::Full && (down & HidNpadButton_Plus))) {
+                    g_boardMode = (g_venueFocus == 1);
+                    g_boardCurtain = false; g_boardCurtainSeat = -1;
+                    g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
+                    g_setupTab = 1;
                     clickFeedback(Sfx::Confirm);
-                    if (g_setupFocus == 0) adjustPlayerCountTo(selectedCount() >= 10 ? 5 : selectedCount() + 1);
-                    else if (g_setupFocus >= 1 && g_setupFocus <= 3) {
-                        int ci = g_setupFocus - 1;
-                        g_controlMode = (ci == 0) ? 0 : (ci == 1 ? 2 : 1);
-                        saveConfig();
-                    } else if (g_setupFocus == 4) {
-                        g_voteStyle = (g_voteStyle + 1) % 2;
-                        saveConfig();
-                    }
                 }
             } else if (g_setupTab == 1) {
-                // Aba 1: 2 · REGRAS (esq: 0=modo, 1=timer, 2=mediador, 3=avatar; dir: 4..9 = 6 papéis especiais)
+                // Passo 2: Quantas Pessoas (5 a 10)
+                if (navLeft)  { g_setupTargetPlayers = std::max(5, selectedCount() - 1); adjustPlayerCountTo(g_setupTargetPlayers); clickFeedback(); }
+                if (navRight) { g_setupTargetPlayers = std::min(10, selectedCount() + 1); adjustPlayerCountTo(g_setupTargetPlayers); clickFeedback(); }
+                if (mainConfirm || (mainKind == PadKind::Full && (down & HidNpadButton_Plus))) {
+                    g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
+                    g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                    g_setupTab = 2;
+                    clickFeedback(Sfx::Confirm);
+                }
+            } else if (g_setupTab == 2) {
+                // Passo 3: Central de Controles (teste ao vivo + escolha do modo)
+                for (int i = 0; i < 8; i++) {
+                    u64 d = padGetButtonsDown(&pads[i]);
+                    if (d) {
+                        g_padTestFlash[i] = nowSec;
+                        PadKind k = padKindForSlot(i);
+                        PadActions pa = translatePad(k, d);
+                        if (pa.approve)            { g_padTestLastBtn[i] = "APROVAR (Y)";  g_padTestColor[i] = hex(UiTheme::HEX_ID_DOURADO); }
+                        else if (pa.rejectConfirm) { g_padTestLastBtn[i] = "CONFIRMAR (A)"; g_padTestColor[i] = hex(UiTheme::HEX_ID_APROVADO); }
+                        else if (pa.dossier)       { g_padTestLastBtn[i] = "DOSSIÊ (X)";   g_padTestColor[i] = hex(UiTheme::HEX_ID_VOTOU); }
+                        else if (pa.back)          { g_padTestLastBtn[i] = "VOLTAR (B)";   g_padTestColor[i] = hex(UiTheme::HEX_ID_ALVO); }
+                        else                       { g_padTestLastBtn[i] = "PRONTO";       g_padTestColor[i] = hex(0xCBD5E1); }
+                        if (i > 0) { g_sfx.play(Sfx::Confirm); g_vib.pulse(i, VibPattern::Neutral); }
+                    }
+                }
+                if (navLeft)  { g_padFocusCard = (g_padFocusCard + 2) % 3; clickFeedback(); }
+                if (navRight) { g_padFocusCard = (g_padFocusCard + 1) % 3; clickFeedback(); }
+                if (ma.dossier) { g_sfx.play(Sfx::Convoke); g_vib.pulseAll(VibPattern::Short); toast("Vibração enviada!", 2); }
+                else if (mainConfirm || (mainKind == PadKind::Full && (down & HidNpadButton_Plus))) {
+                    const int mapMode[3] = {0, 2, 1};
+                    g_controlMode = mapMode[g_padFocusCard];
+                    saveConfig();
+                    g_agentsFocus = 0;
+                    g_setupTab = 3;
+                    clickFeedback(Sfx::Confirm);
+                }
+            } else if (g_setupTab == 3) {
+                // Passo 4: Central de Agentes (18 fixos — sem renomear/trocar foto!)
+                if (navRight) { g_agentsFocus = (g_agentsFocus + 1) % 18; clickFeedback(); }
+                if (navLeft)  { g_agentsFocus = (g_agentsFocus + 17) % 18; clickFeedback(); }
+                if (navDown)  { g_agentsFocus = (g_agentsFocus + 6) % 18; clickFeedback(); }
+                if (navUp)    { g_agentsFocus = (g_agentsFocus + 12) % 18; clickFeedback(); }
+                if (mainConfirm) {
+                    if (g_sel[g_agentsFocus]) {
+                        g_sel[g_agentsFocus] = false; saveProfiles(); clickFeedback(Sfx::Back);
+                    } else if (selectedCount() < 10) {
+                        g_sel[g_agentsFocus] = true; saveProfiles(); clickFeedback(Sfx::Confirm);
+                    } else {
+                        clickFeedback(Sfx::Back); toast("Máximo de 10 agentes. Tire alguém primeiro.", 3);
+                    }
+                } else if (ma.dossier) {
+                    g_botFlag[g_agentsFocus] = !g_botFlag[g_agentsFocus];
+                    saveProfiles(); clickFeedback(Sfx::Confirm);
+                } else if ((mainKind == PadKind::Full && (down & HidNpadButton_Plus)) ||
+                           (mainKind != PadKind::Full && ma.pause)) {
+                    int cnt = selectedCount();
+                    if (cnt < 5 || cnt > 10) {
+                        clickFeedback(Sfx::Back); toast("Escolha entre 5 e 10 agentes para continuar.", 3);
+                    } else {
+                        auto rec = reconcileRoleOptions(cnt, g_setupMode, g_setupOpts);
+                        g_setupOpts = rec.options;
+                        saveProfiles();
+                        g_setupTab = 4; g_setupFocus = 0;
+                        clickFeedback(Sfx::Confirm);
+                    }
+                }
+            } else {
+                // Passo 5 (g_setupTab == 4): Regras & Papéis (esq: 0=modo, 1=voto, 2=timer, 3=mediador; dir: 4..9 = 6 papéis)
                 bool classic = (g_setupMode == Mode::Classic);
-                if (navDown) {
+                if ((mainKind == PadKind::Full && (down & HidNpadButton_Plus)) ||
+                    (mainKind != PadKind::Full && ma.pause)) {
+                    if (selectedCount() < 5 || selectedCount() > 10) { clickFeedback(Sfx::Back); toast("Escolha de 5 a 10 agentes."); }
+                    else { clickFeedback(Sfx::Confirm); startNewMatch(); }
+                } else if (navDown) {
                     if (g_setupFocus < 4) g_setupFocus = (g_setupFocus + 1) % 4;
                     else g_setupFocus = 4 + ((g_setupFocus - 4 + 1) % 6);
                     clickFeedback();
@@ -1148,15 +1325,15 @@ int main(int argc, char* argv[]) {
                         g_setupMode = classic ? Mode::Complete : Mode::Classic;
                         saveProfiles();
                     } else if (g_setupFocus == 1) {
+                        g_voteStyle = (g_voteStyle + 1) % 2;
+                        saveConfig();
+                    } else if (g_setupFocus == 2) {
                         g_timerOption = (g_timerOption + 1) % 4;
                         g_timerRem = double(timerSecondsForOption(g_timerOption));
                         g_timerPaused = false;
                         saveConfig();
-                    } else if (g_setupFocus == 2) {
-                        g_mediatorMode = !g_mediatorMode;
-                        saveConfig();
                     } else if (g_setupFocus == 3) {
-                        g_avatarStyle = (g_avatarStyle + 1) % 2;
+                        g_mediatorMode = !g_mediatorMode;
                         saveConfig();
                     } else if (g_setupFocus >= 4 && g_setupFocus <= 9) {
                         if (classic) toast("Ative o Modo Completo para usar papéis especiais.");
@@ -1174,41 +1351,6 @@ int main(int argc, char* argv[]) {
                         }
                     }
                 }
-            } else {
-                // Aba 2: 3 · JOGADORES (cards 0..n-1 em grade balanceada)
-                auto selIdx = selectedFamilyIndices();
-                int n = std::max(5, std::min(10, int(selIdx.size())));
-                if (g_setupFocus >= n) g_setupFocus = n - 1;
-                int topCount = (n + 1) / 2;
-                int prevF = g_setupFocus;
-                if (navRight) g_setupFocus = (g_setupFocus + 1) % n;
-                if (navLeft) g_setupFocus = (g_setupFocus + n - 1) % n;
-                if (navDown) {
-                    if (g_setupFocus < topCount) g_setupFocus = std::min(n - 1, g_setupFocus + topCount);
-                    else g_setupFocus = std::min(topCount - 1, g_setupFocus - topCount);
-                }
-                if (navUp) {
-                    if (g_setupFocus >= topCount) g_setupFocus = g_setupFocus - topCount;
-                    else g_setupFocus = std::min(n - 1, g_setupFocus + topCount);
-                }
-                if (g_setupFocus != prevF) clickFeedback();
-
-                int famIdx = (g_setupFocus < int(selIdx.size())) ? selIdx[g_setupFocus] : 0;
-                if (mainConfirm) {
-                    std::string edited;
-                    if (editNameWithSwkbd(playerDisplayName(famIdx), edited)) {
-                        edited = game::sanitizePlayerName(edited); if (!edited.empty()) g_customNames[famIdx] = edited;
-                        saveProfiles();
-                        toast("Nome atualizado: " + edited, 3);
-                    }
-                } else if (ma.dossier) {
-                    g_botFlag[famIdx] = !g_botFlag[famIdx];
-                    saveProfiles(); clickFeedback(Sfx::Confirm);
-                } else if (mainKind == PadKind::Full && (down & HidNpadButton_Minus)) {
-                    g_customColor[famIdx] = (g_customColor[famIdx] + 1) % 10;
-                    g_customAvatar[famIdx] = (g_customAvatar[famIdx] + 1) % 18;
-                    saveProfiles(); clickFeedback(Sfx::Confirm);
-                }
             }
         } else if (g_screen == SCR_NET) {
             if (mainConfirm) {
@@ -1218,7 +1360,7 @@ int main(int argc, char* argv[]) {
         } else if (g_screen == SCR_GAME) {
             if (g_preMatchSummary) {
                 if (mainConfirm) { clickFeedback(Sfx::Confirm); g_preMatchSummary = false; g_revealHold = 0.0; g_revealHoldLocked = true; }
-                else if (ma.back) { clickFeedback(Sfx::Back); g_preMatchSummary = false; setScreen(SCR_SETUP); }
+                else if (ma.back) { clickFeedback(Sfx::Back); g_preMatchSummary = false; g_setupTab = 4; g_setupFocus = 0; setScreen(SCR_SETUP); }
             } else {
                 bool secretOpen = (g_game.phase == Phase::RoleReveal && g_revealShown);
                 // Pausa: (+) ou (−), o que a pegada tiver, de qualquer
@@ -1445,7 +1587,11 @@ int main(int argc, char* argv[]) {
                         if (mainConfirm && g_missionRevealLastShown >= nCards) {
                             clickFeedback(Sfx::Confirm);
                             Phase before = ph;
+                            int resBefore = g_game.resistanceScore;
+                            int spyBefore = g_game.spyScore;
                             finishMissionReveal(g_game);
+                            if (g_game.resistanceScore > resBefore) triggerScorePop(elapsedSec(), 1);
+                            else if (g_game.spyScore > spyBefore) triggerScorePop(elapsedSec(), 2);
                             if (g_game.phase == Phase::GameOver) clearSave();
                             afterPhaseChange(before);
                         }
@@ -1522,7 +1668,8 @@ int main(int argc, char* argv[]) {
             else if (g_screen == SCR_RULES) drawRules();
             else if (g_screen == SCR_SETUP) drawSetup();
             else if (g_screen == SCR_NET) drawNet();
-            else if (g_screen == SCR_PADTEST) drawPadTest(t);
+            else if (g_screen == SCR_PADTEST) drawPadCenterScreen(t);
+            else if (g_screen == SCR_AGENTS) drawAgentsCenterScreen(t);
             else drawGame(t);
         }
         g_fx.render();
@@ -1544,9 +1691,9 @@ int main(int argc, char* argv[]) {
         if (!g_paused && g_peekStage == 0 && !g_historyOpen) g_interstitial.render();
         g_transition.render();
         if (!g_toast.empty() && t < g_toastUntil) {
-            int tw = std::min(textWidth(g_fontBodyBold, g_toast, 19) + 56, 1120);
-            roundedRect((W - tw) / 2, 586, tw, 44, 12, hex(UiTheme::HEX_VERDE_ESCURO_14532D), C_GREEN, 2);
-            drawText(g_fontBodyBold, g_toast, 19, hex(UiTheme::HEX_VERDE_GELO_DCFCE7), W / 2, 609, 1);
+            int tw = std::min(textWidth(g_fontDisp800, g_toast, 24) + 56, 1120);
+            roundedRect((W - tw) / 2, 586, tw, 44, 16, hex(0x16312D), hex(UiTheme::HEX_ID_APROVADO), 2);
+            drawText(g_fontDisp800, g_toast, 24, hex(0x86EFAC), W / 2, 609, 1);
         }
         SDL_RenderPresent(g_ren);
         if (!hasVsync) { // ritmo de 60fps mesmo sem vsync (ver criacao do renderer)
@@ -1563,8 +1710,8 @@ int main(int argc, char* argv[]) {
             g_installing = false; g_installTimedOut = true; g_pendingModal = true;
             g_diag.event(diag::EV_INSTALL_FAIL);
         }
-        if (g_pendingModal && g_installDone && g_installOk && t - g_installStart >= 3.0) {
-            diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false;
+        if (g_pendingModal && g_installDone && g_installOk && t - g_installStart >= 3.5) {
+            diagWrite("atualizacao instalada — fechando limpo"); running = false;
         }
         if (!updateStarted && frames >= 300) { updateStarted = true; updateCheckStart(); }
         // Conteúdo novo só entra na Home: nunca no meio da partida.
@@ -1578,8 +1725,7 @@ int main(int argc, char* argv[]) {
             }
         }
         // v0.14.1: "Procurando atualizacao" nunca fica eterno: 30s sem
-        // resposta vira a tela simples de erro com Tentar de novo (a
-        // thread continua tentando em segundo plano e avisa se achar).
+        // resposta vira a tela simples de erro com Tentar de novo.
         if (g_checkingModal) {
             if (g_checkingSince == 0.0) g_checkingSince = t;
             else if (t - g_checkingSince > 30.0) {
@@ -1617,7 +1763,9 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
-        if (g_downloading && g_updateDone && elapsedSec() - g_updateDoneAt >= 3.0) { diagWrite("saindo para abrir a versao nova"); updateRelaunchInstalled(); running = false; }
+        if (g_downloading && g_updateDone && elapsedSec() - g_updateDoneAt >= 3.5) {
+            diagWrite("atualizacao instalada — fechando limpo"); running = false;
+        }
         if (t - fpsWindowStart >= 1.0) { fps = fpsWindowFrames / (t - fpsWindowStart); fpsWindowStart = t; fpsWindowFrames = 0; }
         if (t - lastDiagCheckpoint >= 60.0) { // checkpoint: se travar, o resumo ja esta no SD
             lastDiagCheckpoint = t;
@@ -1639,6 +1787,7 @@ int main(int argc, char* argv[]) {
     if (g_log) fclose(g_log);
     uiShutdown();
     SDL_DestroyRenderer(g_ren); SDL_DestroyWindow(win); SDL_Quit(); romfsExit();
+    appletUnhook(&appletHookCookie);
     appletUnlockExit();
     return 0;
 }

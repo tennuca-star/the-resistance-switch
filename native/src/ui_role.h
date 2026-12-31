@@ -45,26 +45,21 @@ static inline void drawRoleProgressV16(int cx, int y, int doneCount, int totalPl
 
 static inline void drawRoleHeaderV16(int doneCount, int totalPlayers) {
     using namespace UiTheme;
-    // Cabeçalho dedicado de Reconhecimento (substitui o placar de batalha nesta fase!)
-    setColor(hex(HEX_HEADER, 252));
-    SDL_Rect bar{0, 0, W, 110};
+    setColor(hex(0x060B11));
+    SDL_Rect bar{0, 0, W, 108};
     SDL_RenderFillRect(g_ren, &bar);
-    setColor(C_BORDER);
-    SDL_Rect ln{0, 109, W, 1};
+    setColor(hex(0x313842));
+    SDL_Rect ln{0, 106, W, 2};
     SDL_RenderFillRect(g_ren, &ln);
 
-    drawSpriteTinted("v16_eye_off", MARGIN_X, 34, 40, 40, C_ACCENT);
-    drawText(g_fontDisp800, "RECONHECIMENTO SECRETO DE PAPÉIS", 34, C_TEXT, MARGIN_X + 54, 44, 0);
-    drawText(g_fontUi600, "Apenas quem está com o controle olha para a TV", 18, C_TEXT2, MARGIN_X + 54, 78, 0);
+    drawSpriteTinted("v16_eye_off", MARGIN_X, 32, 42, 42, hex(HEX_ID_DOURADO));
+    drawText(g_fontDisp800, "RECONHECIMENTO SECRETO DE PAPÉIS", 38, hex(0xFFFFFF), MARGIN_X + 56, 42, 0);
+    drawText(g_fontDisp600, "Apenas quem está com o controle olha para a TV", 21, C_TEXT2, MARGIN_X + 56, 78, 0);
 
-    // Progresso à direita
     std::string pTxt = "AGENTE " + std::to_string(std::min(totalPlayers, doneCount + 1)) + " DE " + std::to_string(totalPlayers);
-    SealSpec pill = sealTone(SealTone::FactionRes, pTxt, nullptr);
-    pill.bg = hex(HEX_RES_CHIP_BG); pill.bd = C_ACCENT; pill.fg = C_ACCENT;
-    pill.h = 38; pill.radius = 19; pill.fontPx = 18; pill.minPx = 18;
-    pill.centerText = true; pill.fitSlack = 32; pill.widthPad = 32;
-    int pw = measureSealFit(pill);
-    drawSealBox(W - MARGIN_X - pw, 36, pw, pill);
+    int pw = textWidth(g_fontDisp800, pTxt, 24) + 38;
+    roundedRect(W - MARGIN_X - pw, 33, pw, 42, 21, hex(HEX_ID_FUNDO), hex(HEX_ID_DOURADO), 2);
+    drawText(g_fontDisp800, pTxt, 24, hex(HEX_ID_SELECIONANDO), W - MARGIN_X - pw / 2, 55, 1);
 }
 
 static inline void renderRoleV16(const RoleViewData& d, double t) {

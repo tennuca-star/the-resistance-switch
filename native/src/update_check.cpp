@@ -1489,9 +1489,9 @@ static void downloadWorker() {
     }
     if (!installed) { netExit(); return dlFail(diag.str() + idg.str() + pdg.str() +
                       "instalacao falhou; pendente guardado, tenta ao reabrir"); }
-    setStep("Versão nova instalada! Reabrindo o jogo...");
+    setStep("Versão nova instalada! O jogo vai fechar — abra novamente pela Home do Switch.");
     setDlDetail(diag.str() + idg.str() + pdg.str() + "instalada v" +
-                g_dlInfo.remoteVersion + "; relancando pelo principal");
+                g_dlInfo.remoteVersion + "; fechando limpo para reabertura manual");
     netExit();
     g_dlState = int(DownloadState::Done);
 }

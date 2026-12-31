@@ -3,7 +3,16 @@
 // native/tests/render_preview.cpp leem daqui. Ao bumpar, atualize também
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
-#define APP_VERSION_STR "0.17.0"
+#define APP_VERSION_STR "0.18.0"
+
+// v0.18.0 — Redesign definitivo nivel Nintendo fiel ao Figma:
+// Home Nova (cabecalho + opcoes_home), rodape colorido por posicao com icones
+// vetoriais nitidos, selecao #F6D588 sem cantoneiras, cards limpos sem banho de
+// cor na foto, placar estilo transmissao grande e colorido com 2x na M4, fluxo
+// novo de inicio (TV/Tabuleiro -> 5..10 pessoas -> Central de Controles ->
+// Central de Agentes fixos -> Regras -> Confira a Mesa), recuperacao limpa de
+// standby longo (3+ dias), botao Voltar em todas as telas e atualizador com
+// fechamento limpo sem auto-relaunch.
 
 // v0.17.0 — Integracao completa de docs/FIGMA_ORGANIZADO.md: componentes-mestre
 // card_horizontal (foto cheia a esquerda, capsulas R1..R5 + aneis vazados de

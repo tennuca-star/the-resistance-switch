@@ -889,12 +889,13 @@ static inline void uiShutdown() {
 }
 
 // ---------- Relógio do Sistema (HH:MM) estilo Nintendo Switch ----------
+static inline time_t g_clockCachedMinute = -1;
+static inline void invalidateClockCache() { g_clockCachedMinute = -1; }
 static inline const std::string& currentClockHHMM() {
     static std::string cached = "--:--";
-    static time_t cachedMinute = -1;
     time_t now = time(nullptr);
-    if (now / 60 != cachedMinute) { // mesmo texto dentro do minuto
-        cachedMinute = now / 60;
+    if (now / 60 != g_clockCachedMinute) { // mesmo texto dentro do minuto
+        g_clockCachedMinute = now / 60;
         struct tm lt{};
         localtime_r(&now, &lt);
         char buf[16];

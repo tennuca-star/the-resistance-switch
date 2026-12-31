@@ -25,11 +25,23 @@ static inline void drawCardShadow(int x, int y, int w, int h, int radius,
     roundedRect(x + 2, y + dy, w, h, radius, {0, 0, 0, Uint8(alpha)}, {0, 0, 0, 0}, 0);
 }
 
-static inline void focusGlow(int x, int y, int w, int h, int r, Color accent = C_FOCUS, double /*t*/ = 0.0) {
-    // Foco AAA v1.6: sombra deslocada + 4 cantoneiras táticas 22px afastadas 9px (SEM barra amarela!)
-    drawCardShadow(x, y, w, h, r, 155, 12);
-    drawTacticalCorners(x - 9, y - 9, w + 18, h + 18, 22, accent, 3);
+static inline void focusGlow(int x, int y, int w, int h, int r,
+                             Color accent = hex(UiTheme::HEX_ID_SELECIONANDO), double t = 0.0) {
+    // Foco Figma oficial ("selecionando" #F6D588, raio externo r+5):
+    // sombra profunda + aura respirando suave a 60fps + anel externo contínuo arredondado.
+    // Sem barra amarela feia e sem cantoneiras soltas.
+    double pulse = 0.5 + 0.5 * std::sin(t * 4.2);
+    drawCardShadow(x, y, w, h, r, 165, 11);
+    Color outerAura = accent; outerAura.a = Uint8(36 + int(34 * pulse));
+    roundedRect(x - 7, y - 7, w + 14, h + 14, r + 7, outerAura, outerAura, 0);
+    Color midAura = accent; midAura.a = Uint8(88 + int(56 * pulse));
+    roundedRect(x - 4, y - 4, w + 8, h + 8, r + 4, midAura, midAura, 0);
 }
+
+// Estado de animação do placar estilo transmissão de futebol (pop ao pontuar).
+static inline double g_scorePopAt = -10.0;
+static inline int g_scorePopSide = 0; // 1 = Resistência, 2 = Espiões
+static inline void triggerScorePop(double t, int side) { g_scorePopAt = t; g_scorePopSide = side; }
 
 struct FxEngine {
     struct Ring { int cx, cy; double maxR, age, dur; Color col; };

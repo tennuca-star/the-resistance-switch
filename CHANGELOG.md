@@ -1,3 +1,24 @@
+## v0.18.0 — Redesign Definitivo Nível Nintendo (Figma 100% + Centrais + Standby 3 Dias)
+
+- **Home Nova fiel ao Figma** (`ui_home.h`): cabeçalho sólido `#060B11` + linha `#313842`, relógio do sistema e versão no topo, 5 cards verticais (`opcoes_home.png`: Continuar, Nova Partida, Controles, Agentes, Regras e Ajustes) + `ZL+ZR` Atualizar.
+- **Rodapé colorido por posição em todas as telas** (`ui_footer.h`): losango ABXY vetorial nítido (`A` verde `#2FBF71`, `B` vermelho `#FF2E31`, `X` azul `#2E9BFF`, `Y` dourado `#E8B33C`, inativos `#F0F6FC`), D-Pad/ombros/`+`/`−` vetoriais, rótulos em Saira Condensed Bold (dourado `#E8B33C` na ação principal, `#F0F6FC` nas demais) e adaptação automática para Joy-Con deitado (`SL`/`SR` e posição pura).
+- **Seleção Figma** (`ui_anim.h`): halo arredondado contínuo `#F6D588` respirando suave a 60fps — fim das cantoneiras soltas e da barra amarela antiga.
+- **Cards limpos sem banho de cor na foto** (`ui_card.h`, `ui_prematch.h`, `ui_board.h`): placa escura `#111926 → #050910`, retratos B&W limpos sem véu colorido sobre o rosto, cor do estado apenas na borda espessa (`4px`), no filete inferior e no selo circular; nome gigante metálico `#FFFFFF → #888888`.
+- **Placar estilo transmissão grande e colorido** (`ui_scoreboard.h`, `ui_scoreboard_screen.h`): lados Resistência Azul × Espiões Vermelho com animação pop ao pontuar, 5 pílulas grandes `R1–R5` com selo vermelho `2x` na Missão 4 (7–10 jogadores) e trilha numerada `1..5` de rejeições.
+- **Novo fluxo de início em 5 passos** (`ui_setup_flow.h`, `ui_pad_center.h`, `ui_agents_center.h`, `ui_setup.h`): (1) TV vs. Modo Tabuleiro → (2) Quantas pessoas (5–10 com composição ao vivo) → (3) **Central de Controles** (diagramas de pegada + 8 assentos com teste ao vivo de ação traduzida; também acessível da Home e da Pausa sem perder a partida!) → (4) **Central de Agentes** (18 agentes oficiais com nome e foto fixos, grade 6×3 + spotlight vertical, sem renomear/trocar foto) → (5) Regras & Papéis → **Confira a Mesa** (com cards do Figma).
+- **Modo Tabuleiro aprimorado** (`ui_board.h`): cards maiores por faixa de 5–10 jogadores, placar central físico com mini-placar Azul × Vermelho, missões maiores e selo `2x`.
+- **Standby/Sleep longo (3+ dias)**: `appletHook` oficial com auto-save ao suspender, sincronização automática de todos os timers relativos ao acordar, limpeza de holds/rumble e atualização imediata do relógio.
+- **Botão Voltar (`B`)** revisado passo a passo em todas as telas + correção do texto do Espião Cego em `ui_wrappers.h`.
+- **Atualizador com fechamento limpo**: após instalar, avisa claramente e fecha o jogo de forma limpa (`running = false`, sem auto-relaunch), abrindo a nova versão ao tocar no ícone na Home do Switch.
+
+## v0.17.0 — Cards Figma (horizontal, vertical e quadrado)
+
+- Integração completa dos componentes-mestre `card_horizontal`, `card_vertical` e `card_quadrado` em `ui_card.h`, `ui_convoke.h`, `ui_grid.h`, `ui_board.h`, `ui_vote_execution.h` e `ui_gameover.h`.
+
+## v0.16.0 — Correções críticas + PNGs limpos no romfs
+
+- Extração dos 18 `agente_01..18.png` para `native/romfs/sprites/`, remoção de 37 assets mortos e correções de revelação/toque no Modo Tabuleiro.
+
 ## v0.15.0 — Modo tabuleiro + identidade do Figma + 18 agentes novos
 
 - **MODO TABULEIRO** na Home: Switch deitado na mesa, sem TV e sem papel.

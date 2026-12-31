@@ -11,13 +11,13 @@ static inline int boardAvatarIdx(int seat) {
 }
 
 // Posição do card ao redor da mesa (sentido horário): topo, direita, base, esquerda.
-// Garante zero sobreposição com o tableau central (340..940, 202..452),
-// pílulas de topo (16..286 e 1004..1264) e rodapé (656..720) para 5..10 jogadores.
+// Garante zero sobreposição com o tableau central (332..948, 198..454),
+// pílulas de topo (16..286 e 1004..1264) e rodapé (652..720) para 5..10 jogadores.
 static inline void boardSeatRect(int seat, int n, int& x, int& y, int& w, int& h) {
     n = std::max(5, std::min(10, n));
-    w = (n <= 8) ? 152 : 142;
-    h = (n <= 8) ? 166 : 160;
-    int gap = (n <= 8) ? 20 : 16;
+    w = (n <= 6) ? 174 : (n <= 8 ? 160 : 146);
+    h = (n <= 6) ? 172 : (n <= 8 ? 168 : 162);
+    int gap = (n <= 6) ? 26 : (n <= 8 ? 20 : 14);
 
     // Distribuição horária equilibrada: topo, direita (1), base, esquerda (1).
     int topN = (n <= 6) ? 2 : (n <= 8 ? 3 : 4);
@@ -28,35 +28,35 @@ static inline void boardSeatRect(int seat, int n, int& x, int& y, int& w, int& h
     if (seat < topN) {
         int totalW = topN * w + (topN - 1) * gap;
         x = (W - totalW) / 2 + seat * (w + gap);
-        y = 18;
+        y = 14;
     } else if (seat < topN + rightN) {
-        x = W - 76 - w;
-        y = 248;
+        x = W - 46 - w;
+        y = 240;
     } else if (seat < topN + rightN + botN) {
         int bi = seat - topN - rightN;
         int rev = (botN - 1) - bi; // sentido horário: direita -> esquerda na base
         int totalW = botN * w + (botN - 1) * gap;
         x = (W - totalW) / 2 + rev * (w + gap);
-        y = 474;
+        y = 468;
     } else {
-        x = 76;
-        y = 248;
+        x = 46;
+        y = 240;
     }
 }
 
 static inline void drawBoardTopActions(bool showDossier) {
     if (showDossier) {
-        roundedRect(1004, 18, 124, 52, 26, hex(UiTheme::HEX_ID_CAPSULA_TOP),
-                    hex(UiTheme::HEX_ID_BORDA), 2);
-        drawSpriteTinted("v16_dossier", 1018, 32, 24, 24, C_ACCENT);
-        drawText(g_fontDisp800, "DOSSIÊ", 22, C_TEXT, 1084, 45, 1);
-        addHit(1004, 18, 124, 52, HIT_HISTORY, 0);
+        roundedRect(1000, 16, 126, 52, 26, hex(0x111926),
+                    hex(UiTheme::HEX_ID_VOTOU), 2);
+        drawSpriteTinted("v16_dossier", 1014, 30, 24, 24, hex(0x7DD3FC));
+        drawText(g_fontDisp800, "DOSSIÊ", 23, hex(0xFFFFFF), 1082, 43, 1);
+        addHit(1000, 16, 126, 52, HIT_HISTORY, 0);
     }
-    roundedRect(1138, 18, 122, 52, 26, hex(UiTheme::HEX_ID_CAPSULA_TOP),
+    roundedRect(1136, 16, 126, 52, 26, hex(0x111926),
                 hex(UiTheme::HEX_ID_BORDA), 2);
-    drawSpriteTinted("v16_exit", 1152, 32, 22, 22, C_TEXT2);
-    drawText(g_fontDisp800, "PAUSA", 22, C_TEXT, 1214, 45, 1);
-    addHit(1138, 18, 122, 52, HIT_BOARD_PAUSE, 0);
+    drawSpriteTinted("v16_exit", 1150, 31, 22, 22, C_TEXT2);
+    drawText(g_fontDisp800, "PAUSA", 23, hex(0xFFFFFF), 1214, 43, 1);
+    addHit(1136, 16, 126, 52, HIT_BOARD_PAUSE, 0);
 }
 
 static inline void drawBoardCard(int seat, double t, bool touchable) {
@@ -84,9 +84,9 @@ static inline void drawBoardCard(int seat, double t, bool touchable) {
     banner.focusAccent = hex(UiTheme::HEX_ID_SELECIONANDO);
     banner.t = t;
     banner.pad = 3;
-    banner.namePx = (n <= 8) ? 38 : 34;
+    banner.namePx = (n <= 6) ? 42 : (n <= 8 ? 38 : 34);
     banner.nameY = h - 26;
-    banner.gradientH = 78;
+    banner.gradientH = 82;
     banner.topCol = hex(UiTheme::HEX_ID_FUNDO);
     banner.botCol = hex(UiTheme::HEX_ID_FUNDO_ESCURO);
     banner.state = inTeam ? CardState::Battle
@@ -96,63 +96,74 @@ static inline void drawBoardCard(int seat, double t, bool touchable) {
     if (touchable) addHit(x, y, w, h, HIT_GRID_CARD, seat);
 }
 
-// Placar central estilo tableau do jogo físico (340..940, 202..452):
-// 5 missões (tamanho real via missionConfig + badge 2× na M4 quando exigido)
-// e trilha de rejeições 0..5 (ou botão customizado / cartas de revelação).
+// Placar central estilo tableau do jogo físico (332..948, 198..454):
+// placar Azul × Vermelho nos cantos superiores, 5 missões grandes + selo 2×
+// na M4 quando exigido, e trilha numerada de rejeições 1..5.
 static inline void drawBoardTableauBox(const std::string& title, const std::string& sub,
                                        Color borderCol = hex(UiTheme::HEX_ID_BORDA)) {
-    const int tw = 600, th = 250, tx = (W - tw) / 2, ty = 202;
-    drawCardShadow(tx + 2, ty, tw, th, UiTheme::RADIUS_ID_CARD, 140, 8);
+    const int tw = 616, th = 256, tx = (W - tw) / 2, ty = 198;
+    drawCardShadow(tx + 2, ty, tw, th, UiTheme::RADIUS_ID_CARD, 155, 10);
     roundedRectGrad(tx, ty, tw, th, UiTheme::RADIUS_ID_CARD,
                     hex(UiTheme::HEX_ID_FUNDO), hex(UiTheme::HEX_ID_FUNDO_ESCURO),
                     borderCol, 3);
-    drawTextFit(g_fontDisp800, title, 40, C_TEXT, W / 2, ty + 34, tw - 36, 1, 26);
-    drawTextFit(g_fontUi700, sub, 19, C_TEXT2, W / 2, ty + 66, tw - 36, 1, 15);
+    // Mini placar colorido Azul × Vermelho nos cantos do tableau
+    roundedRect(tx + 18, ty + 14, 92, 36, 18, hex(0x0B345C), hex(UiTheme::HEX_ID_VOTOU), 2);
+    drawSpriteTinted("v16_shield", tx + 28, ty + 20, 24, 24, hex(0x7DD3FC));
+    drawText(g_fontDisp800, std::to_string(g_game.resistanceScore) + "/3", 24, hex(0xFFFFFF), tx + 78, ty + 33, 1);
+
+    roundedRect(tx + tw - 110, ty + 14, 92, 36, 18, hex(0x4A121B), hex(UiTheme::HEX_ID_ALVO), 2);
+    drawSpriteTinted("v16_mask", tx + tw - 100, ty + 20, 24, 24, hex(0xFCA5A5));
+    drawText(g_fontDisp800, std::to_string(g_game.spyScore) + "/3", 24, hex(0xFFFFFF), tx + tw - 50, ty + 33, 1);
+
+    drawTextFit(g_fontDisp800, title, 40, hex(0xFFFFFF), W / 2, ty + 33, tw - 248, 1, 24);
+    drawTextFit(g_fontDisp600, sub, 21, C_TEXT2, W / 2, ty + 66, tw - 44, 1, 16);
 }
 
 static inline void drawBoardTableau(const std::string& title, const std::string& sub,
                                     bool showRejectTrack = true) {
     using namespace game;
-    const int tw = 600, tx = (W - tw) / 2, ty = 202;
+    const int tw = 616, tx = (W - tw) / 2, ty = 198;
     drawBoardTableauBox(title, sub);
     int n = int(g_game.players.size());
     for (int m = 0; m < 5; m++) {
-        int cx = tx + 88 + m * 106, cy = ty + 128, r = 34;
+        int cx = tx + 88 + m * 110, cy = ty + 132, r = 38;
         const auto& mr = g_game.missionResults[m];
-        Color fill = hex(UiTheme::HEX_ID_CAPSULA_BOT);
+        Color fill = hex(0x161E2B);
         Color ring = hex(UiTheme::HEX_ID_BORDA);
         if (mr.completed) {
-            fill = mr.outcome == Faction::Resistance ? hex(UiTheme::HEX_ID_VOTOU)
+            fill = mr.outcome == Faction::Resistance ? hex(0x0E4A8A)
+                                                     : hex(0x991B1B);
+            ring = mr.outcome == Faction::Resistance ? hex(UiTheme::HEX_ID_VOTOU)
                                                      : hex(UiTheme::HEX_ID_ALVO);
-            ring = fill;
         } else if (m == g_game.missionIndex) {
+            fill = hex(0x302816);
             ring = hex(UiTheme::HEX_ID_DOURADO);
         }
-        fillCircle(cx, cy, r, fill);
-        strokeCircle(cx, cy, r, m == g_game.missionIndex ? 4 : 3, ring);
+        fillCircle(cx, cy, r, ring);
+        fillCircle(cx, cy, r - (m == g_game.missionIndex ? 4 : 3), fill);
         MissionConfig mc{};
         std::string label = "?";
         if (missionConfig(n, m, mc)) label = std::to_string(mc.teamSize);
-        drawText(g_fontDisp800, label, 36, C_TEXT, cx, cy + 2, 1);
-        drawText(g_fontUi800, "M" + std::to_string(m + 1), 15, C_TEXT2, cx, cy + r + 14, 1);
+        drawText(g_fontDisp800, label, 40, hex(0xFFFFFF), cx, cy - 2, 1);
+        drawText(g_fontDisp700, "M" + std::to_string(m + 1), 17,
+                 m == g_game.missionIndex ? hex(UiTheme::HEX_ID_SELECIONANDO) : C_TEXT2,
+                 cx, cy + r + 14, 1);
         if (mc.failsRequired > 1) {
-            roundedRect(cx + r - 18, cy - r - 4, 34, 20, 10,
-                        hex(UiTheme::HEX_ID_ALVO), hex(UiTheme::HEX_VERMELHO_GELO_FFC2C8), 1);
-            drawText(g_fontUi800, "2x", 13, C_TEXT, cx + r - 1, cy - r + 6, 1);
+            roundedRect(cx + r - 20, cy - r - 4, 38, 22, 11,
+                        hex(UiTheme::HEX_ID_ALVO), hex(0xFFFFFF), 1);
+            drawText(g_fontDisp800, "2x", 16, hex(0xFFFFFF), cx + r - 1, cy - r + 7, 1);
         }
     }
     if (showRejectTrack) {
-        int ry = ty + 216;
-        drawText(g_fontUi800, "REJEIÇÕES:", 16, C_TEXT2, tx + 116, ry, 2);
+        int ry = ty + 224;
+        drawText(g_fontDisp800, "REJEIÇÕES:", 19, C_TEXT2, tx + 118, ry, 2);
         for (int i = 0; i < 5; i++) {
-            int cx = tx + 158 + i * 74;
+            int cx = tx + 162 + i * 76;
             bool on = i < g_game.consecutiveRejections;
-            fillCircle(cx, ry, 16, on ? hex(UiTheme::HEX_ID_ALVO)
-                                      : hex(UiTheme::HEX_ID_CAPSULA_TOP));
-            strokeCircle(cx, ry, 16, 2, on ? hex(UiTheme::HEX_ID_ALVO)
-                                           : hex(UiTheme::HEX_ID_BORDA));
-            drawText(g_fontDisp800, std::to_string(i + 1), 18,
-                     on ? C_TEXT : (i == 4 ? hex(UiTheme::HEX_SPY_TEXT) : C_TEXT2),
+            fillCircle(cx, ry, 17, on ? hex(0xFCA5A5) : (i == 4 ? hex(UiTheme::HEX_ID_ALVO) : hex(UiTheme::HEX_ID_BORDA)));
+            fillCircle(cx, ry, 14, on ? hex(UiTheme::HEX_ID_ALVO) : hex(0x111926));
+            drawText(g_fontDisp800, std::to_string(i + 1), 20,
+                     on ? hex(0xFFFFFF) : (i == 4 ? hex(0xFCA5A5) : C_TEXT2),
                      cx, ry + 1, 1);
         }
     }

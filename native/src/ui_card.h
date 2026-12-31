@@ -304,7 +304,7 @@ static inline void drawNameGradientBase(int x, int y, int w, int h, int gradH, U
                               {5, 9, 16, Uint8((248 * int(alpha)) / 255)});
 }
 
-// Borda externa única por estado (elimina artefato de canto duplo).
+// Borda externa única por estado (cor viva entra NA BORDA, nunca lavando a foto).
 static inline void resolveCardStateBorder(CardState st, Color fallbackCol, int fallbackW,
                                           bool focused, Color focusAccent,
                                           Color& outCol, int& outW) {
@@ -313,103 +313,116 @@ static inline void resolveCardStateBorder(CardState st, Color fallbackCol, int f
     switch (st) {
         case CardState::Battle:
         case CardState::Approved:
-            outCol = hex(UiTheme::HEX_ID_APROVADO); outW = 3; break;
+            outCol = hex(UiTheme::HEX_ID_APROVADO); outW = 4; break;
         case CardState::Leader:
-            outCol = hex(UiTheme::HEX_ID_DOURADO); outW = 3; break;
-        case CardState::NextLeader:
-            outCol = hex(UiTheme::HEX_ID_PROX_LIDER); outW = 3; break;
-        case CardState::YourTurn:
             outCol = hex(UiTheme::HEX_ID_DOURADO); outW = 4; break;
+        case CardState::NextLeader:
+            outCol = hex(UiTheme::HEX_ID_PROX_LIDER); outW = 4; break;
+        case CardState::YourTurn:
+            outCol = hex(UiTheme::HEX_ID_DOURADO); outW = 5; break;
         case CardState::Voted:
         case CardState::Success:
-            outCol = hex(UiTheme::HEX_ID_VOTOU); outW = 3; break;
+            outCol = hex(UiTheme::HEX_ID_VOTOU); outW = 4; break;
         case CardState::Waiting:
             outCol = hex(UiTheme::HEX_ID_BORDA); outW = 2; break;
         case CardState::Rejected:
         case CardState::Sabotage:
-            outCol = hex(UiTheme::HEX_ID_ALVO); outW = 3; break;
+            outCol = hex(UiTheme::HEX_ID_ALVO); outW = 4; break;
         case CardState::None:
         default: break;
     }
     if (focused) {
         outCol = focusAccent;
-        outW = std::max(outW, 3);
+        outW = std::max(outW, 4);
     }
 }
 
-// Grupo "status": degradê translúcido oficial do Figma (incluindo degradês
-// dedicados de lider_rodada #E8B33C->#826422 e proximo_lider #2D9AFF->#1B5C99)
-// + ícone circular nítido no canto.
+// Grupo "status" fiel ao Figma (v0.18.0):
+//  - ZERO banho de cor sobre o rosto do agente! A foto fica 100% limpa.
+//  - A cor do estado entra na borda espessa, num filete/brilho discreto
+//    restrito à faixa escura inferior (onde fica o nome) e no selo circular.
+//  - Apenas "falta_votar" (Waiting) aplica véu escuro neutro para dar destaque
+//    aos agentes ativos.
 static inline void drawCardStateEffect(int x, int y, int w, int h, int radius,
                                        CardState st, double t, Uint8 alpha,
                                        bool withIcon, bool extraLeaderCrown = false,
                                        bool badgeTopLeft = false) {
     if (st == CardState::None && !extraLeaderCrown) return;
-    Color topCol = hex(UiTheme::HEX_ID_SELECIONANDO);
-    Color botCol = topCol;
-    Color badgeCol = topCol;
+    Color accentCol = hex(UiTheme::HEX_ID_SELECIONANDO);
+    Color endCol = accentCol;
+    Color badgeCol = accentCol;
     const char* ico = nullptr;
-    int topA = 30, botA = 96;
     switch (st) {
         case CardState::Battle:
-            topCol = botCol = badgeCol = hex(UiTheme::HEX_ID_APROVADO);
-            ico = "v16_swords"; topA = 26; botA = 92; break;
+            accentCol = endCol = badgeCol = hex(UiTheme::HEX_ID_APROVADO);
+            ico = "v16_swords"; break;
         case CardState::Leader:
-            topCol = badgeCol = hex(UiTheme::HEX_ID_DOURADO);
-            botCol = hex(UiTheme::HEX_ID_LIDER_FIM);
-            ico = "v16_crown"; topA = 36; botA = 98; break;
+            accentCol = badgeCol = hex(UiTheme::HEX_ID_DOURADO);
+            endCol = hex(UiTheme::HEX_ID_LIDER_FIM);
+            ico = "v16_crown"; break;
         case CardState::NextLeader:
-            topCol = badgeCol = hex(UiTheme::HEX_ID_PROX_LIDER);
-            botCol = hex(UiTheme::HEX_ID_PROX_FIM);
-            ico = "v16_crown"; topA = 30; botA = 88; break;
-        case CardState::YourTurn: {
-            topCol = botCol = badgeCol = hex(UiTheme::HEX_ID_DOURADO);
-            ico = "v16_clock";
-            double p = animPulse(t);
-            topA = int(28 + 26 * p); botA = int(72 + 48 * p); break;
-        }
+            accentCol = badgeCol = hex(UiTheme::HEX_ID_PROX_LIDER);
+            endCol = hex(UiTheme::HEX_ID_PROX_FIM);
+            ico = "v16_crown"; break;
+        case CardState::YourTurn:
+            accentCol = endCol = badgeCol = hex(UiTheme::HEX_ID_DOURADO);
+            ico = "v16_clock"; break;
         case CardState::Voted:
-            topCol = botCol = badgeCol = hex(UiTheme::HEX_ID_VOTOU);
-            ico = "v16_check"; topA = 24; botA = 78; break;
+            accentCol = endCol = badgeCol = hex(UiTheme::HEX_ID_VOTOU);
+            ico = "v16_check"; break;
         case CardState::Waiting:
             badgeCol = hex(UiTheme::HEX_ID_BORDA);
-            ico = "v16_clock"; topA = 105; botA = 148; break;
+            ico = "v16_clock"; break;
         case CardState::Approved:
-            topCol = botCol = badgeCol = hex(UiTheme::HEX_ID_APROVADO);
-            ico = "v16_check"; topA = 38; botA = 112; break;
+            accentCol = endCol = badgeCol = hex(UiTheme::HEX_ID_APROVADO);
+            ico = "v16_check"; break;
         case CardState::Rejected:
-            topCol = botCol = badgeCol = hex(UiTheme::HEX_ID_ALVO);
-            ico = "v16_x"; topA = 38; botA = 112; break;
+            accentCol = endCol = badgeCol = hex(UiTheme::HEX_ID_ALVO);
+            ico = "v16_x"; break;
         case CardState::Success:
-            topCol = botCol = badgeCol = hex(UiTheme::HEX_ID_VOTOU);
-            ico = "v16_check"; topA = 38; botA = 112; break;
+            accentCol = endCol = badgeCol = hex(UiTheme::HEX_ID_VOTOU);
+            ico = "v16_check"; break;
         case CardState::Sabotage:
-            topCol = botCol = badgeCol = hex(UiTheme::HEX_ID_ALVO);
-            ico = "v16_x"; topA = 38; botA = 112; break;
+            accentCol = endCol = badgeCol = hex(UiTheme::HEX_ID_ALVO);
+            ico = "v16_x"; break;
         default: break;
     }
-    if (st != CardState::None) {
-        Color top = topCol; top.a = Uint8((topA * int(alpha)) / 255);
-        Color bot = botCol; bot.a = Uint8((botA * int(alpha)) / 255);
-        if (st == CardState::Waiting) {
-            top = {5, 9, 16, Uint8((105 * int(alpha)) / 255)};
-            bot = {5, 9, 16, Uint8((148 * int(alpha)) / 255)};
-        }
-        roundedRectGrad(x, y, w, h, radius, top, bot, topCol, 0, 255);
+
+    if (st == CardState::Waiting) {
+        // Véu escuro neutro sutil (nunca colorido) para quem aguarda a vez
+        roundedRect(x + 2, y + 2, w - 4, h - 4, std::max(4, radius - 2),
+                    {5, 9, 16, Uint8((108 * int(alpha)) / 255)}, {0, 0, 0, 0}, 0);
+    } else if (st != CardState::None) {
+        // Apenas uma assinatura luminosa na base inferior (atrás do nome, longe do rosto!)
+        int bandH = std::max(28, std::min(56, h * 24 / 100));
+        double pulse = (st == CardState::YourTurn) ? (0.65 + 0.35 * animPulse(t)) : 1.0;
+        Color glow = endCol;
+        glow.a = Uint8((int(76 * pulse) * int(alpha)) / 255);
+        drawVerticalAlphaGradient(x + 4, y + h - 4 - bandH, w - 8, bandH, glow);
+        // Filete de estado nítido na borda inferior (4px)
+        int barW = std::max(24, w - 2 * std::max(14, radius));
+        Color barC = accentCol;
+        barC.a = Uint8((int(235 * pulse) * int(alpha)) / 255);
+        roundedRect(x + (w - barW) / 2, y + h - 6, barW, 4, 2, barC, barC, 0);
     }
+
     if (withIcon && ico) {
         Color bd = badgeCol; bd.a = alpha;
-        int r = 17;
-        int cx = badgeTopLeft ? (x + r + 9) : (x + w - r - 8);
-        int cy = y + r + 9;
-        fillCircle(cx, cy + 2, r, {0, 0, 0, Uint8((165 * int(alpha)) / 255)});
+        int r = 18;
+        int cx = badgeTopLeft ? (x + r + 10) : (x + w - r - 9);
+        int cy = y + r + 10;
+        fillCircle(cx, cy + 2, r + 1, {0, 0, 0, Uint8((180 * int(alpha)) / 255)});
+        fillCircle(cx, cy, r + 1, {255, 255, 255, Uint8((160 * int(alpha)) / 255)});
         fillCircle(cx, cy, r, bd);
-        drawSpriteTinted(ico, cx - 11, cy - 11, 22, 22,
-                         hex(UiTheme::HEX_ID_FUNDO_ESCURO, alpha), alpha);
+        Color icoFg = (st == CardState::Rejected || st == CardState::Sabotage)
+                          ? hex(0xFFFFFF, alpha)
+                          : hex(UiTheme::HEX_ID_FUNDO_ESCURO, alpha);
+        drawSpriteTinted(ico, cx - 11, cy - 11, 22, 22, icoFg, alpha);
         if (extraLeaderCrown) {
-            int cx2 = badgeTopLeft ? (cx + r * 2 + 6) : (cx - r * 2 - 6);
+            int cx2 = badgeTopLeft ? (cx + r * 2 + 7) : (cx - r * 2 - 7);
             Color gold = hex(UiTheme::HEX_ID_DOURADO, alpha);
-            fillCircle(cx2, cy + 2, r, {0, 0, 0, Uint8((165 * int(alpha)) / 255)});
+            fillCircle(cx2, cy + 2, r + 1, {0, 0, 0, Uint8((180 * int(alpha)) / 255)});
+            fillCircle(cx2, cy, r + 1, {255, 255, 255, Uint8((160 * int(alpha)) / 255)});
             fillCircle(cx2, cy, r, gold);
             drawSpriteTinted("v16_crown", cx2 - 11, cy - 11, 22, 22,
                              hex(UiTheme::HEX_ID_FUNDO_ESCURO, alpha), alpha);

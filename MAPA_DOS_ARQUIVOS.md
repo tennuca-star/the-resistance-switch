@@ -1,6 +1,6 @@
-# Mapa dos arquivos — The Resistance · v0.13.0
+# Mapa dos arquivos — The Resistance · v0.18.0
 
-Visual e regras: `docs/DESIGN.md`. Controles: `docs/CONTROLES.md`. **Textos/cores/tempos sem recompilar: `conteudo/conteudo.json` + `docs/CONTEUDO.md`** (parser em `native/src/content.h`).
+Visual e regras: `docs/DESIGN.md`, `docs/IDENTIDADE_VISUAL.md`, `docs/FIGMA_ORGANIZADO.md`. Controles: `docs/CONTROLES.md`. **Textos/cores/tempos sem recompilar: `conteudo/conteudo.json` + `docs/CONTEUDO.md`** (parser em `native/src/content.h`).
 
 Este arquivo mostra **onde fica cada parte do jogo**, para editar uma tela por
 vez — ou mudar uma cor/componente **uma vez só** e valer no jogo inteiro
@@ -20,84 +20,41 @@ você (e quem você convidar) pode **alterar**.
 
 | Quero mudar... | Arquivo único |
 |---|---|
-| Qualquer **cor** (fundo, azul, vermelho, verde, selos, degradês) | `native/src/ui_theme.h` — todos os tokens `HEX_*`. Nenhuma tela tem cor solta no código. |
+| Qualquer **cor** (fundo, azul, vermelho, verde, selos, degradês) | `native/src/ui_theme.h` — todos os tokens `HEX_*` e `HEX_ID_*`. |
 | **Banner** de título/impacto e seus tons | `native/src/ui_banner.h` |
-| **Placar/HUD** (RESISTÊNCIA × ESPIÕES, pílulas R1–R5, rejeições) | `native/src/ui_scoreboard.h` (peças) + `ui_scoreboard_screen.h` (montagem com os dados da partida) |
-| **Banner do jogador** (casca + foto + degradê + nome gigante) | `native/src/ui_card.h` — `drawPlayerBanner` |
+| **Placar/HUD** (RESISTÊNCIA × ESPIÕES estilo transmissão, pílulas R1–R5 com 2×, rejeições) | `native/src/ui_scoreboard.h` (peças) + `ui_scoreboard_screen.h` (montagem com os dados da partida) |
+| **Banner do jogador** (casca escura, foto limpa sem banho de cor, borda de estado, nome gigante) | `native/src/ui_card.h` — `drawPlayerBanner` |
 | **Selos/chips** (NA BATALHA, VOTOU, APROVOU, LÍDER, ROBÔ, contador...) | `native/src/ui_seal.h` — tons em `sealTone()` |
 | **Grade/layout** dos cards (colunas, larguras, posições 5–10 jogadores) | `native/src/ui_layout.h` |
-| **Rodapé**, glifos dos botões e **cartões de escolha (Y)/(A)** | `native/src/ui_footer.h` |
-| **Modo tabuleiro** (mesa, placar central, metades tocáveis) | `native/src/ui_board.h` + guia em `docs/MODO_TABULEIRO.md` |
-| **Identidade visual** (paleta/raio do Figma) | `docs/IDENTIDADE_VISUAL.md` + tokens `HEX_ID_*` em `ui_theme.h`; referências em `assets/figma/` |
-| **Animações** (transições, intersticiais, anel de segurar, foco, partículas) | `native/src/ui_anim.h` |
+| **Rodapé colorido por posição**, ícones vetoriais Switch e **cartões de escolha (Y)/(A)** | `native/src/ui_footer.h` |
+| **Modo tabuleiro** (mesa 5–10 jogadores, placar central físico, metades tocáveis) | `native/src/ui_board.h` + guia em `docs/MODO_TABULEIRO.md` |
+| **Identidade visual** (paleta/raio do Figma) | `docs/IDENTIDADE_VISUAL.md` + `docs/FIGMA_ORGANIZADO.md` + referências em `assets/figma/` |
+| **Animações e seleção Figma** (`#F6D588`, transições, intersticiais, score pop, partículas) | `native/src/ui_anim.h` |
 | **Fundo** sala de guerra, casca de painel, fade | `native/src/ui_backdrop.h` |
-| Tamanhos de fonte, margens, raios | `native/src/ui_theme.h` (tokens) |
-| Motor de desenho (fontes, formas, sprites) | `native/src/ui_gfx.h` (inclui os componentes na ordem certa) |
-| **Resolução** portátil 720p × TV 1080p (escala, fonte nítida) | `native/src/ui_scale.h` + guia em `docs/RESOLUCAO.md` — desenhe em 1280×720, a nitidez vem de graça |
-
-## Catálogo de agrupamentos e variações
-
-Cada agrupamento é **um objeto só**, com variações nomeadas (igual variação
-de objeto no Illustrator). A tela escolhe a variação; o desenho mora no
-componente. **Nunca redesenhar o mesmo objeto dentro de uma tela.**
-
-| Agrupamento | Arquivo | Variações que existem | Telas que usam |
-|---|---|---|---|
-| **Placar/HUD** | `ui_scoreboard.h` + `ui_scoreboard_screen.h` | lado Resistência/Espiões (`ScoreSide`); pílula R1–R5 em 5 estados (futura, sucesso, sabotagem, atual, atual fora) cheia ou compacta; faixa de pílulas do card; rejeições (normal/perigo) | todas da partida; faixa em Convocação e Votação |
-| **Banner do jogador** | `ui_card.h` (`drawPlayerBanner` + `PlayerBannerSpec`) | `Horizontal` (foto à esquerda), `Vertical` (foto cheia + degradê + nome na base), `Compact` (horizontal menor, 9–10 jogadores); foco/sombra, plaquinha P1–P10, nome sempre em uma linha; **estado por cor** (`CardState`: Battle/Leader/YourTurn/Voted/Waiting/Approved/Rejected…) em `drawCardStateEffect` | Convocação, Votação, Setup, Fim de Jogo, Execução, Tiro Final |
-| **Banner de impacto** | `ui_banner.h` (`drawImpactBanner`) | tons `Neutral`, `Info`, `Success`, `Fail`, `Resistance`; com ou sem subtítulo | Votação, Execução, Revelação, Tiro Final, Fim de Jogo, Resumo |
-| **Rodapé + botões** | `ui_footer.h` | rodapé com lista de itens (glifo + texto); glifos A/B/X/Y/+/-/D-Pad/L/R/ZL+ZR/Segurar A; botão cruz, ombro e D-Pad (Regras/Atualização) | todas as telas |
-| **Cartão de escolha (Y)/(A)** | `ui_footer.h` (`drawChoiceCard`) | `Compact` (votação: aprovar/rejeitar equipe) e `Large` (execução: sucesso/sabotar). Os dois lados saem da mesma função = anti-entrega visual | Votação secreta, Execução |
-| **Selos/chips/pílulas** | `ui_seal.h` (`sealTone` + `drawSealFit`/`drawSealBox`) | tons: `Success`, `Battle`, `SuccessDeep`, `Fail`, `SolidFail`, `NeutralWhite` (VOTOU), `Amber`, `AmberSolid`, `Leader`, `NextLeader`, `Muted`, `Dimmed`, `Accent`, `FactionRes/Spy`, `CounterOk/Wait`, `Timer/TimerLow`, `SaveChip`; largura abraçando o texto ou fixa, texto à esquerda ou centrado | Convocação, Votação, Setup, Dossiê, Fim de Jogo, Execução, Tiro Final, Papel, Home |
-| **Layouts/grades** | `ui_layout.h` | grade horizontal 2 fileiras (3/4/5 colunas), grade vertical do tiro final (1 ou 2 fileiras), fileira única centrada (na tela ou dentro de um card) | Convocação, Votação, Setup, Fim de Jogo, Tiro Final, Execução, Revelação, Papel |
-| **Animações/foco** | `ui_anim.h` | transição de tela (véu+faixa), intersticiais EQUIPE/VOTAÇÃO/MISSÃO/REVELAÇÃO/TIRO FINAL, anel de segurar, foco com cantoneiras, sombra, partículas (`FxEngine`) | Papel, Tiro Final e foco em todas as telas |
-| **Fundo/painel** | `ui_backdrop.h` | fundo sala de guerra ou alerta vermelho, casca de painel com título/relógio/versão, fade de troca de tela | todas; painel em Regras, Rede e Teste de controles |
-| **Interruptor** | `ui_banner.h` (`drawToggleSwitch`) | ligado, desligado, apagado (travado pelo modo clássico) | Setup (aba Regras) |
-
-### Como adicionar uma variação nova
-
-1. **Selo novo:** adicione um nome em `SealTone` e uma linha de cores no
-   `sealTone()` em `ui_seal.h`. Na tela: `sealTone(SealTone::Novo, "TEXTO", "v16_icone")`
-   e ajuste só altura/fonte se precisar.
-2. **Tom de banner novo:** nome em `BannerTone` + uma linha no `bannerAccent()`.
-3. **Banner do jogador diferente:** não copie o desenho. Passe outra
-   `PlayerBannerSpec` (tipo, tamanhos, cores da casca) para `drawPlayerBanner`;
-   selos e pílulas entram na área que a função devolve (`infoX`/`infoW`).
-4. **Grade diferente:** parâmetro novo em `horizontalPlayerGrid`/
-   `verticalPlayerGrid` em `ui_layout.h`, com padrão igual ao comportamento atual.
-5. Depois de mexer: rode os testes do host e gere o preview (seção Testes).
-
-### O que continua desenhado na própria tela (de propósito)
-
-- **Cabeçalhos** da Home, do Setup e do placar: cada um tem estrutura própria
-  (logo, abas, placar) — não são o mesmo objeto.
-- **Abas** do Setup, do Dossiê e das Regras: parecidas, mas com conteúdo e
-  cores diferentes por tela.
-- **Cards especiais:** troféus do Fim de Jogo, resumo da sala (cor por
-  jogador), aliados conhecidos do Papel e cartas da Revelação têm estrutura
-  própria; usam foto/sombra/selo compartilhados onde o objeto é o mesmo.
-- `drawFooter`: o parâmetro de item principal existe nas chamadas, mas hoje
-  **não muda nada visualmente** — destacar o botão principal é decisão visual
-  pendente, não ligar sem aprovação.
-- `native/tests/render_preview.cpp` ainda copia parte do desenho das telas
-  para gerar as imagens; se um componente mudar, confira o preview.
+| Motor de desenho (fontes Saira Condensed/Barlow, formas, sprites, relógio) | `native/src/ui_gfx.h` |
+| **Resolução** portátil 720p × TV 1080p (escala, fonte nítida) | `native/src/ui_scale.h` + guia em `docs/RESOLUCAO.md` |
 
 ## Onde editar cada tela (todas desfragmentadas ✅)
 
 | Tela | Arquivo |
 |---|---|
-| **Home** | `ui_home.h` — Home inteligente v0.14.3: card principal grande + secundários, foco, comandos (incl. ZL+ZR atualizar) |
-| **Setup** (Como Jogar / Regras / Jogadores) | `ui_setup.h` (desenho) + pontes em `ui_wrappers.h` |
+| **Home Nova (Figma)** | `ui_home.h` — cabeçalho `#060B11`, 5 cards verticais (`opcoes_home.png`), relógio, versão, `ZL+ZR` atualizar |
+| **Fluxo de Início — Passo 1 (TV vs. Tabuleiro) e Passo 2 (5–10 Jogadores)** | `ui_setup_flow.h` |
+| **Central de Controles (Passo 3, Home e Pausa ao vivo)** | `ui_pad_center.h` — diagramas de pegada + 8 assentos com teste de ação traduzida |
+| **Central de Agentes Fixos (Passo 4 e Home — 18 agentes oficiais)** | `ui_agents_center.h` — grade 6×3 + spotlight vertical (nome e foto fixos) |
+| **Regras & Papéis da Partida (Passo 5)** | `ui_setup.h` + pontes em `ui_wrappers.h` |
+| **Confira a Mesa (Resumo antes do 1º papel)** | `ui_prematch.h` (cards Figma) |
 | **Papel** (olhos fechados → cortina → revelado) | `ui_role.h` + `ui_role_screen.h` |
-| **Resumo da sala / Narração da noite** | `ui_prematch.h` / `ui_night.h` |
+| **Narração da noite** | `ui_night.h` |
 | **Convocação** | `ui_convoke.h` + `ui_convoke_screen.h` |
-| **Votação + Execução** (juntas: segredo e anti-entrega) | `ui_vote_execution.h` |
+| **Votação + Execução** (segredo, anti-entrega e modos de controle) | `ui_vote_execution.h` |
 | **Revelação** (embaralhar e virar cartas) | `ui_reveal.h` |
 | **Tiro Final** | `ui_sniper.h` |
 | **Fim de Jogo** | `ui_gameover.h` |
-| **Pausa** e overlays | `ui_pause.h` |
+| **Pausa** (6 opções incl. Controles ao vivo) e overlays | `ui_pause.h` |
 | **Dossiê** | `ui_dossier.h` + ponte em `ui_wrappers.h` |
 | **Regras / Papéis / Controles / Configurações** | `ui_rules.h` |
+| **Atualizador Wi-Fi (fechamento limpo)** | `ui_update.h` + `update_check.cpp` |
 | **Intro / Tutorial / Teste de controles** | `ui_intro.h` |
 | **Rede / Atualização** (telas e modais) | `ui_net.h` + `ui_update.h` (lógica em `update_check.cpp`; guia em `docs/ATUALIZADOR.md`) |
 

@@ -66,9 +66,9 @@ static void drawInstalling(double t) {
 static void drawDownloadModal(double t) {
     drawModalShell(C_FOCUS);
     if (g_updateDone) {
-        drawText(g_fontDisplay, "Atualização instalada!", 34, C_GREEN, W / 2, 300, 1);
-        drawText(g_fontBody, "O jogo reabre sozinho já na versão nova.", 19, C_TEXT, W / 2, 348, 1);
-        drawModalButton(500, 412, 280, "(A) REABRIR AGORA", true);
+        drawText(g_fontDisplay, "Atualização instalada!", 34, C_GREEN, W / 2, 290, 1);
+        drawWrapped(g_fontBody, "O jogo vai fechar — abra novamente pela Home do Switch para jogar a nova versão.", 19, C_TEXT, W / 2, 338, 620, 26, 1);
+        drawModalButton(490, 416, 300, "(A) FECHAR JOGO", true);
         return;
     }
     const char* phase = g_dlStatus.state == DownloadState::Verifying ? "Conferindo o arquivo..."
@@ -104,7 +104,7 @@ static void drawPendingModal() {
         drawModalButton(500, 412, 280, "(A) IR AO MENU", true);
         return;
     }
-    drawText(g_fontDisplay, "Atualizado para v" + g_pendingVersion + "!", 34, C_GREEN, W / 2, 300, 1);
-    drawText(g_fontBody, "O jogo reabre sozinho já na versão nova.", 19, C_TEXT, W / 2, 348, 1);
-    drawModalButton(500, 412, 280, "(A) REABRIR AGORA", true);
+    drawText(g_fontDisplay, "Atualizado para v" + g_pendingVersion + "!", 34, C_GREEN, W / 2, 290, 1);
+    drawWrapped(g_fontBody, "O jogo vai fechar — abra novamente pela Home do Switch para jogar a nova versão.", 19, C_TEXT, W / 2, 338, 620, 26, 1);
+    drawModalButton(490, 416, 300, "(A) FECHAR JOGO", true);
 }

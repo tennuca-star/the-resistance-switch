@@ -2,6 +2,7 @@
 #pragma once
 #include "game_core.h"
 #include "ui_gfx.h"
+#include "ui_setup_flow.h"
 #include <string>
 #include <vector>
 
@@ -167,18 +168,20 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         return;
     }
 
-    // ==================== ABA 1: 2 · REGRAS (SEM tabela redundante, fontes maiores!) ====================
+    // ==================== ABA 1 (PASSO 5 DO FLUXO): REGRAS & PAPÉIS ====================
     if (d.tab == 1) {
         using namespace UiTheme;
-        int lx = MARGIN_X, ly = 94, lw = 588, lh = 544;
-        int rx = lx + lw + 24, ry = 94, rw = W - 2 * MARGIN_X - lw - 24, rh = 544;
+        drawWizardHeader("REGRAS E PAPÉIS", 4, onHit);
 
-        roundedRect(lx, ly, lw, lh, 18, hex(HEX_PANEL_DARK, 248), C_BORDER, 1);
-        roundedRect(rx, ry, rw, rh, 18, hex(HEX_PANEL_DARK, 248), C_BORDER, 1);
+        int lx = 42, ly = 98, lw = 592, lh = 538;
+        int rx = lx + lw + 20, ry = 98, rw = W - 84 - lw - 20, rh = 538;
 
-        // Resumo limpo da mesa
-        roundedRect(lx + 24, ly + 22, lw - 48, 56, 12, hex(HEX_SUB_BG), C_BORDER, 1);
-        std::string sP = std::to_string(d.playerCount) + " JOGADORES   ·   ";
+        roundedRectGrad(lx, ly, lw, lh, 22, hex(HEX_ID_FUNDO), hex(HEX_ID_FUNDO_ESCURO), hex(0x313842), 2);
+        roundedRectGrad(rx, ry, rw, rh, 22, hex(HEX_ID_FUNDO), hex(HEX_ID_FUNDO_ESCURO), hex(0x313842), 2);
+
+        // Resumo limpo da mesa no topo esquerdo
+        roundedRect(lx + 22, ly + 18, lw - 44, 52, 14, hex(0x060B11), hex(0x313842), 1);
+        std::string sP = std::to_string(d.playerCount) + " AGENTES   ·   ";
         std::string sR = std::to_string(row.resistance) + " RESISTÊNCIA";
         std::string sDot = "   ·   ";
         std::string sS = std::to_string(row.spies) + " ESPIÕES";
@@ -187,50 +190,55 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
         int wd = textWidth(g_fontDisp800, sDot, 26);
         int ws = textWidth(g_fontDisp800, sS, 26);
         int sx0 = lx + (lw - (wp + wr + wd + ws)) / 2;
-        drawText(g_fontDisp800, sP, 26, C_TEXT, sx0, ly + 50, 0);
-        drawText(g_fontDisp800, sR, 26, C_CMD, sx0 + wp, ly + 50, 0);
-        drawText(g_fontDisp800, sDot, 26, C_MUTED, sx0 + wp + wr, ly + 50, 0);
-        drawText(g_fontDisp800, sS, 26, hex(HEX_SPY_TEXT), sx0 + wp + wr + wd, ly + 50, 0);
+        drawText(g_fontDisp800, sP, 26, hex(0xFFFFFF), sx0, ly + 45, 0);
+        drawText(g_fontDisp800, sR, 26, hex(HEX_ID_VOTOU), sx0 + wp, ly + 45, 0);
+        drawText(g_fontDisp800, sDot, 26, C_MUTED, sx0 + wp + wr, ly + 45, 0);
+        drawText(g_fontDisp800, sS, 26, hex(HEX_ID_ALVO), sx0 + wp + wr + wd, ly + 45, 0);
 
-        // MODO DE JOGO (cards grandes e bem espaçados)
-        drawText(g_fontDisp800, "MODO DE JOGO", 24, C_ACCENT, lx + 24, ly + 108, 0);
-        int mw = (lw - 48 - 16) / 2, mh = 112, my = ly + 132;
+        // MODO DE JOGO (Clássico vs Completo)
+        drawText(g_fontDisp800, "MODO DE JOGO", 24, hex(HEX_ID_DOURADO), lx + 22, ly + 94, 0);
+        int mw = (lw - 44 - 16) / 2, mh = 104, my = ly + 114;
         bool fMode = (d.focus == 0);
-        if (fMode) focusGlow(lx + 24 + (d.classicMode ? 0 : mw + 16), my, mw, mh, 14, C_FOCUS, t);
+        if (fMode) focusGlow(lx + 22 + (d.classicMode ? 0 : mw + 16), my, mw, mh, 16, hex(HEX_ID_SELECIONANDO), t);
 
-        roundedRect(lx + 24, my, mw, mh, 14, d.classicMode ? C_RES_DEEP : hex(HEX_BTN_IDLE),
-                    d.classicMode ? C_ACCENT : C_BORDER, d.classicMode ? 2 : 1);
-        drawText(g_fontDisp800, "CLÁSSICO", 34, d.classicMode ? C_TEXT : C_TEXT2, lx + 24 + mw / 2, my + 42, 1);
-        drawText(g_fontUi600, "Blefe puro, sem papéis", 18, C_TEXT2, lx + 24 + mw / 2, my + 78, 1);
+        roundedRectGrad(lx + 22, my, mw, mh, 16,
+                        d.classicMode ? hex(0x0B345C) : hex(0x0A111C),
+                        d.classicMode ? hex(0x07203A) : hex(0x060B11),
+                        d.classicMode ? hex(HEX_ID_VOTOU) : hex(0x313842), d.classicMode ? 3 : 2);
+        drawText(g_fontDisp800, "CLÁSSICO", 36, d.classicMode ? hex(0xFFFFFF) : C_TEXT2, lx + 22 + mw / 2, my + 38, 1);
+        drawText(g_fontDisp600, "Blefe puro, sem papéis", 20, C_TEXT2, lx + 22 + mw / 2, my + 74, 1);
 
-        roundedRect(lx + 24 + mw + 16, my, mw, mh, 14, !d.classicMode ? C_RES_DEEP : hex(HEX_BTN_IDLE),
-                    !d.classicMode ? C_ACCENT : C_BORDER, !d.classicMode ? 2 : 1);
-        drawText(g_fontDisp800, "COMPLETO", 34, !d.classicMode ? C_TEXT : C_TEXT2, lx + 24 + mw + 16 + mw / 2, my + 42, 1);
-        drawText(g_fontUi600, "Até 6 papéis especiais", 18, C_TEXT2, lx + 24 + mw + 16 + mw / 2, my + 78, 1);
-        onHit(lx + 24, my, lw - 48, mh, 600);
+        roundedRectGrad(lx + 22 + mw + 16, my, mw, mh, 16,
+                        !d.classicMode ? hex(0x0B345C) : hex(0x0A111C),
+                        !d.classicMode ? hex(0x07203A) : hex(0x060B11),
+                        !d.classicMode ? hex(HEX_ID_VOTOU) : hex(0x313842), !d.classicMode ? 3 : 2);
+        drawText(g_fontDisp800, "COMPLETO", 36, !d.classicMode ? hex(0xFFFFFF) : C_TEXT2, lx + 22 + mw + 16 + mw / 2, my + 38, 1);
+        drawText(g_fontDisp600, "Até 6 papéis especiais", 20, C_TEXT2, lx + 22 + mw + 16 + mw / 2, my + 74, 1);
+        onHit(lx + 22, my, lw - 44, mh, 600);
 
-        // TEMPO E VISUAL — 3 linhas altas e super legíveis a 3m!
-        drawText(g_fontDisp800, "TEMPO E VISUAL", 24, C_ACCENT, lx + 24, ly + 278, 0);
+        // OPÇÕES DA MESA (Voto da equipe + Cronômetro + Modo mediador)
+        drawText(g_fontDisp800, "AJUSTES DA PARTIDA", 24, hex(HEX_ID_DOURADO), lx + 22, ly + 244, 0);
         const char* tNames[4] = {"Desligado", "2 minutos", "3 minutos", "5 minutos"};
         std::pair<std::string, std::string> opts[3] = {
+            {"Voto da equipe", d.secretVote ? "Secreto na mesa" : "Aberto na sala"},
             {"Cronômetro de debate", tNames[std::max(0, std::min(3, d.timerOption))]},
-            {"Modo mediador", d.mediatorMode ? "Ligado" : "Desligado"},
-            {"Avatar dos jogadores", g_avatarStyle == 1 ? "Caracterizado" : "Neutro"}
+            {"Modo mediador (guia)", d.mediatorMode ? "Ligado" : "Desligado"}
         };
         for (int i = 0; i < 3; i++) {
-            int oy = ly + 304 + i * 74;
+            int oy = ly + 266 + i * 82;
             bool f = (d.focus == 1 + i);
-            if (f) focusGlow(lx + 24, oy, lw - 48, 60, 12, C_FOCUS, t);
-            roundedRect(lx + 24, oy, lw - 48, 60, 12, f ? hex(HEX_CARD_TOP) : hex(HEX_ROW_BG), f ? C_FOCUS : C_BORDER, f ? 2 : 1);
-            drawText(g_fontUi700, opts[i].first, 20, C_TEXT, lx + 42, oy + 31, 0);
-            int vw = textWidth(g_fontUi800, opts[i].second + " ›", 18) + 28;
-            roundedRect(lx + lw - 40 - vw, oy + 12, vw, 36, 9, hex(HEX_RES_CHIP_BG), C_RES, 1);
-            drawText(g_fontUi800, opts[i].second + " ›", 18, C_CMD, lx + lw - 40 - vw / 2, oy + 31, 1);
-            onHit(lx + 24, oy, lw - 48, 60, 601 + i);
+            if (f) focusGlow(lx + 22, oy, lw - 44, 68, 16, hex(HEX_ID_SELECIONANDO), t);
+            roundedRect(lx + 22, oy, lw - 44, 68, 16, f ? hex(0x132238) : hex(0x0A111C),
+                        f ? hex(HEX_ID_SELECIONANDO) : hex(0x313842), f ? 3 : 2);
+            drawText(g_fontDisp800, opts[i].first, 26, hex(0xFFFFFF), lx + 42, oy + 35, 0);
+            int vw = textWidth(g_fontDisp800, opts[i].second + " ›", 22) + 32;
+            roundedRect(lx + lw - 38 - vw, oy + 14, vw, 40, 12, hex(0x0B345C), hex(HEX_ID_VOTOU), 2);
+            drawText(g_fontDisp800, opts[i].second + " ›", 22, hex(0xFFFFFF), lx + lw - 38 - vw / 2, oy + 35, 1);
+            onHit(lx + 22, oy, lw - 44, 68, 601 + i);
         }
 
         // Coluna direita: PAPÉIS ESPECIAIS (6 switches espaçosos)
-        drawText(g_fontDisp800, "PAPÉIS ESPECIAIS", 24, C_ACCENT, rx + 24, ry + 30, 0);
+        drawText(g_fontDisp800, "PAPÉIS ESPECIAIS", 24, hex(HEX_ID_DOURADO), rx + 22, ry + 26, 0);
         struct RSpec { const char* ico; const char* name; const char* desc; bool blue; };
         RSpec rspecs[6] = {
             {"v16_shield", "COMANDANTE", "Vê os Espiões (exceto Infiltrado)", true},
@@ -241,31 +249,32 @@ static inline void renderSetupV16(const SetupViewData& d, double t, HitFn onHit)
             {"v16_eye_off", "ESPIÃO CEGO", "Não conhece os outros Espiões", false},
         };
         for (int i = 0; i < 6; i++) {
-            int iy = ry + 56 + i * 79;
+            int iy = ry + 50 + i * 79;
             bool f = (!d.classicMode && d.focus == 4 + i);
             Uint8 a = d.classicMode ? 80 : 255;
-            if (f) focusGlow(rx + 24, iy, rw - 48, 68, 12, C_FOCUS, t);
-            roundedRect(rx + 24, iy, rw - 48, 68, 12, hex(HEX_ROW_BG, a), f ? C_FOCUS : hex(HEX_BORDER, a), f ? 2 : 1);
+            if (f) focusGlow(rx + 22, iy, rw - 44, 68, 16, hex(HEX_ID_SELECIONANDO), t);
+            roundedRect(rx + 22, iy, rw - 44, 68, 16, hex(0x0A111C, a),
+                        f ? hex(HEX_ID_SELECIONANDO) : hex(0x313842, a), f ? 3 : 1);
 
-            Color iBg = rspecs[i].blue ? hex(UiTheme::HEX_AZUL_ESCURO_132B45, a) : hex(UiTheme::HEX_ROSA_FUNDO_361822, a);
-            Color iBd = rspecs[i].blue ? hex(HEX_RES, a) : hex(HEX_SPY, a);
-            Color iCol = rspecs[i].blue ? hex(HEX_ACCENT, a) : hex(HEX_SPY_TEXT, a);
-            roundedRect(rx + 38, iy + 12, 44, 44, 10, iBg, iBd, 1);
-            drawSpriteTinted(rspecs[i].ico, rx + 47, iy + 21, 26, 26, iCol, a);
+            Color iBg = rspecs[i].blue ? hex(0x0B345C, a) : hex(0x4A121B, a);
+            Color iBd = rspecs[i].blue ? hex(HEX_ID_VOTOU, a) : hex(HEX_ID_ALVO, a);
+            Color iCol = rspecs[i].blue ? hex(0x7DD3FC, a) : hex(0xFCA5A5, a);
+            roundedRect(rx + 36, iy + 12, 44, 44, 12, iBg, iBd, 2);
+            drawSpriteTinted(rspecs[i].ico, rx + 45, iy + 21, 26, 26, iCol, a);
 
-            drawText(g_fontDisp800, rspecs[i].name, 25, hex(HEX_TEXT, a), rx + 96, iy + 24, 0);
-            drawTextFit(g_fontUi600, rspecs[i].desc, FONT_SETUP_ROLE_DESC, hex(HEX_TEXT2, a), rx + 96, iy + 49, rw - 96 - 128, 0, 15);
-            drawToggleSwitch(rx + rw - 38, iy + 34, d.rolesOn[i] && !d.classicMode, d.classicMode);
-            onHit(rx + 24, iy, rw - 48, 68, 604 + i);
+            drawText(g_fontDisp800, rspecs[i].name, 26, hex(0xFFFFFF, a), rx + 94, iy + 23, 0);
+            drawTextFit(g_fontDisp600, rspecs[i].desc, 19, hex(HEX_TEXT2, a), rx + 94, iy + 49, rw - 94 - 126, 0, 15);
+            drawToggleSwitch(rx + rw - 36, iy + 34, d.rolesOn[i] && !d.classicMode, d.classicMode);
+            onHit(rx + 22, iy, rw - 44, 68, 604 + i);
         }
         if (d.classicMode) {
-            roundedRect(rx + 64, ry + 266, rw - 128, 48, 24, {8, 13, 21, 245}, C_AMBER, 2);
-            drawTextFit(g_fontUi800, "Modo Clássico: papéis especiais desativados", 18,
-                        hex(HEX_AMBER_TEXT), rx + rw / 2, ry + 291, rw - 148, 1, 14);
+            roundedRect(rx + 56, ry + 266, rw - 112, 52, 26, {6, 11, 17, 248}, hex(HEX_ID_DOURADO), 2);
+            drawTextFit(g_fontDisp800, "Modo Clássico: papéis especiais desativados", 23,
+                        hex(HEX_ID_SELECIONANDO), rx + rw / 2, ry + 293, rw - 132, 1, 17);
         }
 
-        drawFooter({{"D-Pad", "Navegar"}, {"A", "Alternar"}, {"L/R", "Trocar aba"},
-                    {"B", "Voltar"}, {"+", "Revisar e Iniciar"}}, -1, t);
+        drawFooter({{"D-Pad", "Navegar"}, {"A", "Alternar"}, {"+", "Revisar e Começar"},
+                    {"B", "Voltar aos Agentes"}}, 2, t);
         return;
     }
 
