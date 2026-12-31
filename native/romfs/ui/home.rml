@@ -1,0 +1,103 @@
+<rml>
+<head>
+    <title>A Resistência — Home</title>
+    <link type="text/rcss" href="common.rcss"/>
+    <link type="text/rcss" href="home.rcss"/>
+</head>
+<body>
+    <!-- CABECALHO (assets/figma/cabecalho.png) -->
+    <div class="app-header">
+        <div class="header-left">
+            <span id="hdr-clock" class="header-clock">00:00</span>
+        </div>
+        <div class="header-center">
+            <span class="header-title">A RESISTÊNCIA</span>
+        </div>
+        <div class="header-right">
+            <span id="hdr-version" class="version-pill">v0.19.0</span>
+        </div>
+    </div>
+
+    <!-- PALCO CENTRAL: OPCOES DA HOME (assets/figma/opcoes_home.png) -->
+    <div class="home-stage">
+        <div id="home-row" class="home-row cards-4">
+            <div id="card-continue" class="card-wrap focused" data-action="continue">
+                <div class="home-card">
+                    <div class="card-art tone-gold">
+                        <span id="save-badge" class="save-badge">PARTIDA SALVA</span>
+                        <img class="card-emblem" src="icons/home_continue.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div id="title-continue" class="card-title">CONTINUAR</div>
+                        <div id="desc-continue" class="card-desc">RETOMAR PARTIDA SALVA</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="card-new" class="card-wrap" data-action="new">
+                <div class="home-card">
+                    <div class="card-art tone-blue">
+                        <img class="card-emblem" src="icons/home_new_game.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div id="title-new" class="card-title">NOVA PARTIDA</div>
+                        <div id="desc-new" class="card-desc">ESCOLHA TV OU TABULEIRO · 5 A 10 AGENTES</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="card-board" class="card-wrap" data-action="board">
+                <div class="home-card">
+                    <div class="card-art tone-green">
+                        <img class="card-emblem" src="icons/home_board.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div id="title-board" class="card-title">MODO TABULEIRO</div>
+                        <div id="desc-board" class="card-desc">SWITCH NA MESA SEM TV · TOQUE E CARTAS</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="card-rules" class="card-wrap" data-action="rules">
+                <div class="home-card">
+                    <div class="card-art tone-charcoal">
+                        <img class="card-emblem" src="icons/home_rules.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div id="title-rules" class="card-title">REGRAS E AJUSTES</div>
+                        <div id="desc-rules" class="card-desc">COMO JOGAR, CONTROLES, SOM E WI-FI</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RODAPE COLORIDO POR POSICAO (assets/figma/rodape.png + icone_botoes.png) -->
+    <div class="app-footer">
+        <div class="footer-item">
+            <img class="footer-icon" src="icons/btn_dpad.png"/>
+            <span id="lbl-choose" class="footer-label">Escolher</span>
+        </div>
+
+        <div id="btn-open" class="footer-item" data-action="open">
+            <img class="footer-icon" src="icons/btn_a.png"/>
+            <div class="footer-label-wrap">
+                <span id="lbl-open" class="footer-label-primary">Abrir</span>
+                <div class="footer-primary-bar"></div>
+            </div>
+        </div>
+
+        <div id="btn-quit" class="footer-item" data-action="quit">
+            <img class="footer-icon" src="icons/btn_b.png"/>
+            <span id="lbl-quit" class="footer-label">Sair</span>
+        </div>
+
+        <div id="btn-update" class="footer-item" data-action="update">
+            <img id="ico-upd-l" class="footer-shoulder" src="icons/btn_zl.png"/>
+            <span class="footer-plus">+</span>
+            <img id="ico-upd-r" class="footer-shoulder" src="icons/btn_zr.png"/>
+            <span id="lbl-update" class="footer-label footer-label-pad">Atualizar</span>
+        </div>
+    </div>
+</body>
+</rml>

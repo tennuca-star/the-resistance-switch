@@ -291,6 +291,14 @@ jobs:
             echo "no_icon_flag=$NO_ICON_FLAG"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Cache da RmlUi 6.1 (Switch)
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/third_party/rmlui-src
+            native/third_party/rmlui-switch
+          key: rmlui-6.1-switch-${{ hashFiles('tools/build_rmlui.sh') }}
+
       - name: Compilar no container devkitPro
         shell: bash
         env:
@@ -307,12 +315,8 @@ jobs:
               export DEVKITPRO=/opt/devkitpro
               export DEVKITA64=/opt/devkitpro/devkitA64
               export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$DEVKITPRO/portlibs/switch/bin:$PATH"
-              # Portlibs que o native/Makefile linka:
-              #   -lSDL2 -> switch-sdl2 | -lcurl -> switch-curl
-              #   -lmbedtls/-lmbedx509/-lmbedcrypto -> switch-mbedtls
-              #   -lEGL/-lglapi/-ldrm_nouveau -> switch-mesa (+ deps)
-              #   -lz -> switch-zlib | -lnx/-lpthread/-lm vem do libnx/toolchain
-              PORTLIBS="switch-sdl2 switch-curl switch-mbedtls switch-mesa switch-zlib"
+              # Portlibs que o native/Makefile linka (+ FreeType/HarfBuzz/PNG/BZip2 da RmlUi):
+              PORTLIBS="switch-sdl2 switch-curl switch-mbedtls switch-mesa switch-zlib switch-freetype switch-harfbuzz switch-libpng switch-bzip2"
               if dkp-pacman -Q $PORTLIBS >/dev/null 2>&1; then
                 echo "Portlibs ja pre-instalados na imagem devkitpro/devkita64; pulando dkp-pacman -Syu."
               elif ! dkp-pacman -Syu --noconfirm --needed $PORTLIBS; then
@@ -320,6 +324,7 @@ jobs:
                 dkp-pacman -Ss "^switch-" || true
                 exit 1
               fi
+              bash tools/build_rmlui.sh --switch
               cd native
               make clean
               # shellcheck disable=SC2086

@@ -1,3 +1,11 @@
+## v0.19.0 — Prova de Conceito HTML/CSS Nativo (RmlUi 6.1 + Home Nova do Figma)
+
+- **Motor HTML/CSS nativo integrado (`rml_backend.h`, `tools/build_rmlui.sh`):** RmlUi 6.1 compilada estaticamente para Nintendo Switch (`devkitA64`, `-fno-rtti -fno-exceptions`, `RMLUI_CUSTOM_RTTI=ON`, FreeType 2.13.3) renderizando diretamente sobre `SDL_RenderGeometry` no mesmo `SDL_Renderer` do motor — zero quebra nas demais telas, `0,073 ms/frame` de custo de CPU (`ctx->Update()`), nitidez nativa em **1280×720 (`dp=1.0`)** no portátil e **1920×1080 (`dp=1.5`)** no Dock.
+- **Tela de prova — Home Nova em RML/RCSS (`native/romfs/ui/home.rml`, `common.rcss`, `home.rcss`, `rml_home.h`):** construída fielmente sobre `assets/figma/cabecalho.png`, `opcoes_home.png`, `rodape.png`, `icone_botoes.png` e `texto_icone_botoes.png`, com fonte única **Saira Condensed Bold (FreeType)**, cards verticais (`Continuar` só com partida salva, `Nova Partida`, `Modo Tabuleiro`, `Regras e Ajustes`), halo dourado `#F6D588` de seleção, rodapé colorido por posição (`A` verde `#2FBF71`, `B` vermelho `#FF2E31`, `X` azul `#2E9BFF`, `Y` dourado `#E8B33C`), adaptação automática para Joy-Con deitado (`SL+SR`), controle + toque direto nos eventos DOM da RmlUi e versão no canto superior direito.
+- **Referência HTML para navegador (`docs/ui/home.html`):** espelho 1280×720 idêntico ao RML/RCSS para comparação visual direta e edição colaborativa com o Muse.
+- **Ícones e painéis 4× supersampled (`tools/gen_ui_icons.py`, `native/romfs/ui/icons/`):** botões Switch por posição, emblemas da Home e painéis arredondados com degradês amostrados pixel a pixel de `opcoes_home.png`.
+- **CI com cache da RmlUi (`.github/workflows/build-release.yml`):** build automático da `librmlui.a` no container `devkitpro/devkita64` com `actions/cache@v4`.
+
 ## v0.18.0 — Redesign Definitivo Nível Nintendo (Figma 100% + Centrais + Standby 3 Dias)
 
 - **Home Nova fiel ao Figma** (`ui_home.h`): cabeçalho sólido `#060B11` + linha `#313842`, relógio do sistema e versão no topo, 5 cards verticais (`opcoes_home.png`: Continuar, Nova Partida, Controles, Agentes, Regras e Ajustes) + `ZL+ZR` Atualizar.

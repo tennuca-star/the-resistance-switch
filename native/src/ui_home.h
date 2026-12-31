@@ -30,21 +30,19 @@ static inline std::vector<HomeCardSpec> buildHomeCards(bool hasSave, const std::
                                                         const std::string& novaDesc = "") {
     using namespace UiTheme;
     std::vector<HomeCardSpec> cards;
-    const std::string novaD = novaDesc.empty() ? "Escolha TV ou Tabuleiro, 5 a 10 agentes" : novaDesc;
+    const std::string novaD = novaDesc.empty() ? "Escolha TV ou Tabuleiro · 5 a 10 agentes" : novaDesc;
     if (hasSave) {
         cards.push_back({"v16_history", g_content.homeContinuarTitulo,
                          saveDesc.empty() ? g_content.homeContinuarDesc : saveDesc,
                          g_content.homeContinuarTag,
-                         hex(0x302816), hex(0x241D0F), hex(HEX_ID_DOURADO), 5});
+                         hex(0x362D18), hex(0x241D0F), hex(HEX_ID_DOURADO), 5});
     }
     cards.push_back({"v16_shield", g_content.homeNovaTitulo, novaD, "",
-                     hex(0x0B345C), hex(0x07223D), hex(HEX_ID_VOTOU), 0});
-    cards.push_back({"v16_gamepads", "CONTROLES", "1 controle, Joy-Con deitado ou até 8", "",
-                     hex(0x16312D), hex(0x0F2320), hex(HEX_ID_APROVADO), 7});
-    cards.push_back({"v16_users", "AGENTES", "Os 18 agentes fixos da mesa", "",
-                     hex(0x301515), hex(0x220E0E), hex(0xFF5A63), 8});
-    cards.push_back({"v16_book", "REGRAS E AJUSTES", "Como jogar, papéis, som e Wi-Fi", "",
-                     hex(0x232323), hex(0x191919), hex(0xCBD5E1), 1});
+                     hex(0x0B335A), hex(0x07223D), hex(HEX_ID_VOTOU), 0});
+    cards.push_back({"v16_gamepads", "MODO TABULEIRO", "Switch na mesa sem TV · toque e cartas", "",
+                     hex(0x15302C), hex(0x0E221F), hex(HEX_ID_APROVADO), 6});
+    cards.push_back({"v16_book", "REGRAS E AJUSTES", "Como jogar, controles, som e Wi-Fi", "",
+                     hex(0x24262A), hex(0x191B1E), hex(0xCBD5E1), 1});
     return cards;
 }
 

@@ -1,0 +1,172 @@
+/* home.rcss — Tela 1: HOME NOVA fiel a assets/figma/opcoes_home.png
+ *
+ * Cantos 100% concentricos e suaves em 720p e 1080p:
+ *   - Fundo do card e caixas coloridas usam paineis PNG pre-arredondados com degrade fiel
+ *     + bordas arredondadas nativas da RmlUi (zero vazamento de canto, zero shader).
+ *   - Titulos em 1 linha unica alinhada (igual OPCAO em opcoes_home.png).
+ *   - Selecao #F6D588 fiel ao estado selecionando do Figma.
+ */
+
+.home-stage {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 0dp 28dp;
+}
+
+.home-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Halo externo de selecao (#F6D588) */
+.card-wrap {
+    width: 278dp;
+    height: 496dp;
+    margin: 0dp 8dp;
+    padding: 5dp;
+    border-radius: 27dp;
+    border: 2dp #00000000;
+    background-color: #00000000;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: margin-top 0.14s cubic-out, margin-bottom 0.14s cubic-out, border-color 0.14s;
+}
+
+.home-row.cards-3 .card-wrap {
+    width: 318dp;
+    margin: 0dp 14dp;
+}
+
+.card-wrap.hidden {
+    display: none;
+}
+
+.card-wrap.focused {
+    margin-top: -12dp;
+    margin-bottom: 12dp;
+    background-color: #F6D58833;
+    border: 2dp #F6D58890;
+}
+
+.home-card {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    padding: 12dp 12dp 14dp 12dp;
+    border-radius: 22dp;
+    border: 3dp #737373;
+    background-color: #0D1420;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+.card-wrap.focused .home-card {
+    border: 4dp #F6D588;
+    border-radius: 22dp;
+}
+
+/* Caixa interna colorida no topo (~63% da altura do card) */
+.card-art {
+    width: 100%;
+    height: 306dp;
+    border-radius: 15dp;
+    border: 1dp #737373;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12dp;
+    flex-shrink: 0;
+}
+
+.card-wrap.focused .card-art {
+    border: 1dp #F6D588C4;
+}
+
+.tone-gold {
+    decorator: image(icons/panel_gold.png fill);
+}
+
+.tone-blue {
+    decorator: image(icons/panel_blue.png fill);
+}
+
+.tone-green {
+    decorator: image(icons/panel_green.png fill);
+}
+
+.tone-charcoal {
+    decorator: image(icons/panel_charcoal.png fill);
+}
+
+.save-badge {
+    background-color: #050910E2;
+    border: 1dp #E8B33C;
+    border-radius: 14dp;
+    padding: 4dp 16dp;
+    margin-bottom: 18dp;
+    font-size: 16dp;
+    font-weight: 700;
+    color: #F6D588;
+    letter-spacing: 1dp;
+    white-space: nowrap;
+}
+
+.card-emblem {
+    width: 148dp;
+    height: 148dp;
+    flex-shrink: 0;
+}
+
+/* Zona de titulo + informacoes da opcao (todos os titulos na mesma linha de base) */
+.card-copy {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 24dp 10dp 4dp 10dp;
+}
+
+.card-title {
+    font-size: 31dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    text-align: center;
+    letter-spacing: 0.4dp;
+    line-height: 1.05;
+    white-space: nowrap;
+    font-effect: shadow(0dp 2dp #02050A);
+}
+
+.home-row.cards-3 .card-title {
+    font-size: 36dp;
+}
+
+.card-wrap.focused .card-title {
+    color: #FFF9E8;
+}
+
+.card-desc {
+    font-size: 18dp;
+    font-weight: 600;
+    color: #A6B3C4;
+    text-align: center;
+    line-height: 1.24;
+    margin-top: 8dp;
+    letter-spacing: 0.3dp;
+}
+
+.card-wrap.focused .card-desc {
+    color: #DCE4EE;
+}

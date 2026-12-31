@@ -30,6 +30,8 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "sound_fx.h"
 #include "ui_gfx.h"
 #include "ui_home.h"
+#include "rml_backend.h"
+#include "rml_home.h"
 #include "ui_setup_flow.h"
 #include "ui_pad_center.h"
 #include "ui_agents_center.h"
@@ -487,7 +489,18 @@ static const std::vector<HomeCardSpec>& homeItems() {
 
 
 
+static rml_bridge::Runtime g_rml;
+static rml_home::Screen g_rmlHome;
+
 static void drawTitle(double t) {
+    if (g_rml.ok && g_rmlHome.loaded) {
+        std::string verPill = std::string("v") + kVersion + " · Conteúdo v" + std::to_string(g_content.versao);
+        g_rmlHome.setVisible(true);
+        g_rmlHome.sync(g_hasSave, g_titleFocus, homeSaveDesc(),
+                       currentClockHHMM(), verPill, g_footerPadSideways, g_content);
+        g_rml.render(g_ren);
+        return;
+    }
     std::string novaDesc = std::to_string(selectedCount()) + " jogadores · 5 a 10 na TV";
     renderHomeV16(t, g_titleFocus, g_hasSave, homeSaveDesc(), kVersion,
                   [](int bx, int by, int cw, int ch, int i) { addHit(bx, by, cw, ch, HIT_TITLE_ITEM, i); },
@@ -662,6 +675,15 @@ int main(int argc, char* argv[]) {
     }
     drawBackdrop(); SDL_RenderPresent(g_ren);
     loadAllFonts();
+    {
+        bool rmlInitOk = g_rml.init(g_ren, g_romfsPrefix, elapsedSec, logLine);
+        bool rmlHomeOk = rmlInitOk && g_rmlHome.load(g_rml);
+        snprintf(buf, sizeof(buf), "rmlui: init=%d home=%d premul=%d dp=%.2f",
+                 int(rmlInitOk), int(rmlHomeOk),
+                 (g_rml.renIf && g_rml.renIf->usesPremultipliedBlend()) ? 1 : 0,
+                 double(g_rml.dpRatio));
+        logLine(buf);
+    }
     { int outW = 0, outH = 0; SDL_GetRendererOutputSize(g_ren, &outW, &outH);
       snprintf(buf, sizeof(buf), "saida real=%dx%d escala=%.2f", outW, outH, double(g_renderScale));
       logLine(buf); }
@@ -711,25 +733,40 @@ int main(int argc, char* argv[]) {
                     ? UiScale::scaleForOutput(outW, outH)
                     : (isDocked ? 1.5f : 1.0f);
             }
+            g_rml.syncOutputSize(g_ren);
             clearTextCache();
             snprintf(buf, sizeof(buf), "troca modo=%s (%dx%d) escala=%.2f", isDocked ? "DOCK" : "PORTATIL", winW, winH, double(g_renderScale));
             logLine(buf);
             g_diag.modeChanged(isDocked);
         }
+        const bool rmlHomeActive = (g_rml.ok && g_rmlHome.loaded && !g_introActive &&
+            g_screen == SCR_TITLE && !g_confirmOpen && !g_tutorialOpen && !g_installing &&
+            !g_pendingModal && !g_updateFailed && !g_downloading && !g_checkingModal &&
+            !g_upToDateModal && !g_checkFailedModal && !g_updateModal && !g_interstitial.active());
         u64 touchDown = 0;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
             else if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                 SDL_RenderSetLogicalSize(g_ren, W, H);
+                g_rml.syncOutputSize(g_ren);
             }
-            else if (ev.type == SDL_FINGERUP) { g_touchHeld = false; }
+            else if (ev.type == SDL_FINGERUP) {
+                g_touchHeld = false;
+                if (rmlHomeActive) g_rml.processTouchUp(int(ev.tfinger.x * W), int(ev.tfinger.y * H));
+            }
             else if (ev.type == SDL_FINGERMOTION) {
                 g_touchX = int(ev.tfinger.x * W); g_touchY = int(ev.tfinger.y * H);
+                if (rmlHomeActive) g_rml.processTouchMove(g_touchX, g_touchY);
             }
             else if (ev.type == SDL_FINGERDOWN) {
                 int tx = int(ev.tfinger.x * W);
                 int ty = int(ev.tfinger.y * H);
+                if (rmlHomeActive) {
+                    g_rml.processTouchDown(tx, ty);
+                    g_diag.button(diag::BTN_TOQUE);
+                    continue;
+                }
                 for (int i = int(g_hits.size()) - 1; i >= 0; i--) {
                     const auto& hb = g_hits[i];
                     if (tx >= hb.x && tx <= hb.x + hb.w && ty >= hb.y && ty <= hb.y + hb.h) {
@@ -1106,6 +1143,33 @@ int main(int argc, char* argv[]) {
             hin.minus = (mainKind == PadKind::Full) && (down & HidNpadButton_Minus);
             hin.b = ma.back;
             hin.a = mainConfirm;
+            if (g_rml.ok && g_rmlHome.loaded) {
+                switch (g_rmlHome.takeClick()) {
+                    case rml_home::ClickEvent::CardContinue:
+                        if (g_hasSave) { g_titleFocus = 0; hin.a = true; }
+                        break;
+                    case rml_home::ClickEvent::CardNew:
+                        g_titleFocus = g_hasSave ? 1 : 0; hin.a = true;
+                        break;
+                    case rml_home::ClickEvent::CardBoard:
+                        g_titleFocus = g_hasSave ? 2 : 1; hin.a = true;
+                        break;
+                    case rml_home::ClickEvent::CardRules:
+                        g_titleFocus = g_hasSave ? 3 : 2; hin.a = true;
+                        break;
+                    case rml_home::ClickEvent::OpenFocused:
+                        hin.a = true;
+                        break;
+                    case rml_home::ClickEvent::Quit:
+                        hin.b = true;
+                        break;
+                    case rml_home::ClickEvent::Update:
+                        hin.zlZr = true;
+                        break;
+                    case rml_home::ClickEvent::None:
+                        break;
+                }
+            }
             HomeDecision hd = homeHandleInput(g_titleFocus, homeItems(), hin);
             g_titleFocus = hd.focus;
             for (int i = 0; i < hd.navClicks; i++) clickFeedback();
@@ -1785,6 +1849,8 @@ int main(int argc, char* argv[]) {
     g_sfx.shutdown();
     updateNetShutdown();
     if (g_log) fclose(g_log);
+    g_rmlHome.unload();
+    g_rml.shutdown();
     uiShutdown();
     SDL_DestroyRenderer(g_ren); SDL_DestroyWindow(win); SDL_Quit(); romfsExit();
     appletUnhook(&appletHookCookie);

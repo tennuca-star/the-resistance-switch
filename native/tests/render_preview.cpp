@@ -18,6 +18,8 @@
 #include "game_core.h"
 #include "ui_gfx.h"
 #include "ui_home.h"
+#include "rml_backend.h"
+#include "rml_home.h"
 #include "ui_setup_flow.h"
 #include "ui_pad_center.h"
 #include "ui_agents_center.h"
@@ -27,6 +29,8 @@
 #include "ui_grid.h"
 #include "ui_dossier.h"
 #include "version.h"
+static rml_bridge::Runtime g_rml;
+static rml_home::Screen g_rmlHome;
 static game::GameState g_game;
 static int g_customColor[18] = {0};
 static Color playerAccentColor(const game::Player& p){ int fi=p.familyId; if(fi>=0&&fi<18) return C_AVATAR[g_customColor[fi]%10]; return C_AVATAR[p.id%10]; }
@@ -265,8 +269,19 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
     drawBackdrop(0.0, redMood ? 2 : 0, false);
 
     if (id == "home_com_save" || id == "home_sem_save") {
+        if (g_rml.ok && g_rmlHome.loaded) {
+            bool hasSave = (id == "home_com_save");
+            std::string verPill = std::string("v") + APP_VERSION_STR + " · Conteúdo v" + std::to_string(g_content.versao);
+            g_rmlHome.setVisible(true);
+            g_rmlHome.sync(hasSave, 0, "8 jogadores · Rodada 2 · 1 × 0",
+                           "20:45", verPill, false, g_content);
+            // Duas atualizacoes para assentar transicoes instantaneas no screenshot
+            g_rml.ctx->Update();
+            g_rml.render(g_ren);
+            return;
+        }
         renderHomeV16(0.0, 0, id == "home_com_save", "8 jogadores · Rodada 2 · 1 × 0", APP_VERSION_STR,
-                      [](int, int, int, int, int) {}, true, "Escolha TV ou Tabuleiro, 5 a 10 agentes");
+                      [](int, int, int, int, int) {}, true, "Escolha TV ou Tabuleiro · 5 a 10 agentes");
         return;
     }
 
@@ -696,6 +711,62 @@ int main(int argc, char** argv) {
 
     g_romfsPrefix = "native/romfs/";
     loadAllFonts();
+    bool rmlOk = g_rml.init(g_ren, g_romfsPrefix, nullptr, nullptr) && g_rmlHome.load(g_rml);
+    if (!rmlOk) fprintf(stderr, "[AVISO] RmlUi nao inicializou no preview; usando fallback SDL2\n");
+
+    if (argc >= 2 && std::string(argv[1]) == "--bench-rmlui") {
+        if (!rmlOk) { fprintf(stderr, "[ERRO] RmlUi falhou ao iniciar!\n"); return 2; }
+        std::string verPill = std::string("v") + APP_VERSION_STR + " · Conteúdo v" + std::to_string(g_content.versao);
+        g_rmlHome.sync(true, 0, "8 jogadores · Rodada 2 · 1 × 0", "20:45", verPill, false, g_content);
+        g_rml.render(g_ren);
+
+        // Teste real de toque/clique no card MODO TABULEIRO (3o de 4 cards: x~780, y~360)
+        g_rml.processTouchDown(780, 360);
+        g_rml.processTouchUp(780, 360);
+        auto evBoard = g_rmlHome.takeClick();
+
+        // Teste real de toque/clique no botao Atualizar do rodape (x~940, y~680)
+        g_rml.processTouchDown(940, 680);
+        g_rml.processTouchUp(940, 680);
+        auto evUpd = g_rmlHome.takeClick();
+
+        // Benchmark separado: (A) custo de CPU da RmlUi (DOM+CSS+Flexbox Update)
+        // que e o que roda na CPU do Switch antes da GPU acelerar SDL_RenderGeometry.
+        Uint64 freq = SDL_GetPerformanceFrequency();
+        const int N = 120;
+        Uint64 u0 = SDL_GetPerformanceCounter();
+        for (int i = 0; i < N; i++) {
+            g_rmlHome.sync(true, (i / 15) % 4, "8 jogadores · Rodada 2 · 1 × 0", "20:45", verPill, false, g_content);
+            g_rml.ctx->Update();
+        }
+        Uint64 u1 = SDL_GetPerformanceCounter();
+        double updMs = double(u1 - u0) * 1000.0 / double(freq) / double(N);
+        double updFps = 1000.0 / std::max(0.001, updMs);
+
+        // (B) Render completo em SDL_RENDERER_SOFTWARE (CPU pixel fill headless)
+        Uint64 t0 = SDL_GetPerformanceCounter();
+        for (int i = 0; i < 30; i++) {
+            g_rmlHome.sync(true, (i / 8) % 4, "8 jogadores · Rodada 2 · 1 × 0", "20:45", verPill, false, g_content);
+            g_rml.render(g_ren);
+        }
+        Uint64 t1 = SDL_GetPerformanceCounter();
+        double swMs = double(t1 - t0) * 1000.0 / double(freq) / 30.0;
+        printf("[RmlUi Bench] %dx%d dp=%.2f premul=%d | CPU Update: %.3f ms/frame (%.0f FPS equiv.) | Host Software Fill: %.1f ms/frame\n",
+               outW, outH, double(g_rml.dpRatio),
+               (g_rml.renIf && g_rml.renIf->usesPremultipliedBlend()) ? 1 : 0,
+               updMs, updFps, swMs);
+        printf("[RmlUi Touch] click card-board=%s click btn-update=%s\n",
+               evBoard == rml_home::ClickEvent::CardBoard ? "OK" : "FAIL",
+               evUpd == rml_home::ClickEvent::Update ? "OK" : "FAIL");
+        g_rmlHome.unload();
+        g_rml.shutdown();
+        uiShutdown();
+        SDL_DestroyRenderer(g_ren);
+        SDL_FreeSurface(surf);
+        IMG_Quit();
+        SDL_Quit();
+        return (evBoard == rml_home::ClickEvent::CardBoard) ? 0 : 3;
+    }
 
     if (argc >= 2 && std::string(argv[1]) == "--all") {
         std::string dir = (argc >= 3) ? argv[2] : "preview_real";
@@ -763,6 +834,8 @@ int main(int argc, char** argv) {
         printf("Saved %s (%dx%d)\n", outPath.c_str(), outW, outH);
     }
 
+    g_rmlHome.unload();
+    g_rml.shutdown();
     uiShutdown();
     SDL_DestroyRenderer(g_ren);
     SDL_FreeSurface(surf);

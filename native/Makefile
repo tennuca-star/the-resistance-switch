@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET		:=	the-resistance-nativo
 APP_TITLE	:=	The Resistance
 APP_AUTHOR	:=	Resistance Party
-APP_VERSION	:=	0.18.0 # manter igual a APP_VERSION_STR em native/src/version.h
+APP_VERSION	:=	0.19.0 # manter igual a APP_VERSION_STR em native/src/version.h
 BUILD		:=	build
 SOURCES		:=	src
 DATA		:=	data
@@ -52,17 +52,19 @@ ROMFS		:=	romfs
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
-			$(ARCH) $(DEFINES) -I$(PORTLIBS)/include/SDL2
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections -fdata-sections \
+			$(ARCH) $(DEFINES) -I$(PORTLIBS)/include/SDL2 \
+			-I$(TOPDIR)/third_party/rmlui-src/Include
 
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 
-CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
+CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -DRMLUI_STATIC_LIB -DRMLUI_CUSTOM_RTTI
 
 ASFLAGS	:=	-g $(ARCH)
-LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,--gc-sections -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lSDL2 -lEGL -lglapi -ldrm_nouveau -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lpthread -lnx -lm
+LIBS	:= -L$(TOPDIR)/third_party/rmlui-switch -lrmlui -lfreetype -lharfbuzz -lpng16 -lbz2 \
+			-lSDL2 -lEGL -lglapi -ldrm_nouveau -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lpthread -lnx -lm
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing

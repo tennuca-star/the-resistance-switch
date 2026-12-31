@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<title>A Resistência — Home (Referência HTML ↔ RmlUi 1280×720)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&display=swap" rel="stylesheet"/>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+    width: 1280px;
+    height: 720px;
+    overflow: hidden;
+    font-family: "Saira Condensed", sans-serif;
+    font-weight: 700;
+    color: #FFFFFF;
+    background: linear-gradient(180deg, #111926 0%, #050910 100%);
+    display: flex;
+    flex-direction: column;
+}
+
+/* ==================== CABECALHO (cabecalho.png) ==================== */
+.app-header {
+    width: 100%;
+    height: 84px;
+    background-color: #060B11;
+    border-bottom: 2px solid #313842;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 36px;
+    flex-shrink: 0;
+}
+.header-left { width: 260px; display: flex; align-items: center; flex-shrink: 0; }
+.header-clock { font-size: 26px; font-weight: 700; color: #94A3B8; letter-spacing: 1px; }
+.header-center { flex: 1; display: flex; justify-content: center; }
+.header-title {
+    font-size: 48px;
+    font-weight: 800;
+    color: #FFFFFF;
+    letter-spacing: 2px;
+    text-shadow: 0 2px 0 #02050A;
+}
+.header-right { width: 260px; display: flex; justify-content: flex-end; flex-shrink: 0; }
+.version-pill {
+    background-color: #111926;
+    border: 1px solid #313842;
+    border-radius: 17px;
+    padding: 5px 16px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #CBD5E1;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+/* ==================== PALCO CENTRAL (opcoes_home.png) ==================== */
+.home-stage {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 28px;
+}
+.home-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.card-wrap {
+    width: 278px;
+    height: 496px;
+    margin: 0 8px;
+    padding: 5px;
+    border-radius: 27px;
+    border: 2px solid transparent;
+    background-color: transparent;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: margin 0.14s ease-out, border-color 0.14s;
+}
+.home-row.cards-3 .card-wrap { width: 318px; margin: 0 14px; }
+.card-wrap.hidden { display: none; }
+.card-wrap.focused {
+    margin-top: -12px;
+    margin-bottom: 12px;
+    background-color: rgba(246, 213, 136, 0.20);
+    border: 2px solid rgba(246, 213, 136, 0.56);
+}
+.home-card {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    padding: 12px 12px 14px 12px;
+    border-radius: 22px;
+    border: 3px solid #737373;
+    background-color: #0D1420;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.card-wrap.focused .home-card {
+    border: 4px solid #F6D588;
+    border-radius: 22px;
+}
+.card-art {
+    width: 100%;
+    height: 306px;
+    border-radius: 15px;
+    border: 1px solid #737373;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    flex-shrink: 0;
+}
+.card-wrap.focused .card-art { border-color: rgba(246, 213, 136, 0.77); }
+.tone-gold { background: linear-gradient(180deg, #362D18 0%, #241D0F 100%); }
+.tone-blue { background: linear-gradient(180deg, #0B335A 0%, #07223D 100%); }
+.tone-green { background: linear-gradient(180deg, #15302C 0%, #0E221F 100%); }
+.tone-charcoal { background: linear-gradient(180deg, #24262A 0%, #191B1E 100%); }
+
+.save-badge {
+    background-color: rgba(5, 9, 16, 0.89);
+    border: 1px solid #E8B33C;
+    border-radius: 14px;
+    padding: 4px 16px;
+    margin-bottom: 18px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #F6D588;
+    letter-spacing: 1px;
+    white-space: nowrap;
+}
+.card-emblem { width: 148px; height: 148px; flex-shrink: 0; }
+
+.card-copy {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 24px 10px 4px 10px;
+}
+.card-title {
+    font-size: 31px;
+    font-weight: 800;
+    color: #FFFFFF;
+    text-align: center;
+    letter-spacing: 0.4px;
+    line-height: 1.05;
+    white-space: nowrap;
+    text-shadow: 0 2px 0 #02050A;
+}
+.home-row.cards-3 .card-title { font-size: 36px; }
+.card-wrap.focused .card-title { color: #FFF9E8; }
+.card-desc {
+    font-size: 18px;
+    font-weight: 600;
+    color: #A6B3C4;
+    text-align: center;
+    line-height: 1.24;
+    margin-top: 8px;
+    letter-spacing: 0.3px;
+}
+.card-wrap.focused .card-desc { color: #DCE4EE; }
+
+/* ==================== RODAPE (rodape.png + icone_botoes.png) ==================== */
+.app-footer {
+    width: 100%;
+    height: 84px;
+    background-color: #060B11;
+    border-top: 2px solid #313842;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 36px;
+    flex-shrink: 0;
+}
+.footer-item { display: flex; align-items: center; justify-content: center; margin: 0 30px; padding: 6px 8px; flex-shrink: 0; }
+.footer-icon { width: 44px; height: 44px; margin-right: 12px; flex-shrink: 0; }
+.footer-shoulder { width: 48px; height: 29px; flex-shrink: 0; }
+.footer-plus { font-size: 20px; font-weight: 700; color: #94A3B8; margin: 0 6px; flex-shrink: 0; }
+.footer-label { font-size: 28px; font-weight: 700; color: #F0F6FC; letter-spacing: 0.5px; white-space: nowrap; }
+.footer-label-wrap { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+.footer-label-primary { font-size: 28px; font-weight: 700; color: #E8B33C; letter-spacing: 0.5px; white-space: nowrap; }
+.footer-primary-bar { width: 56px; height: 3px; background-color: #E8B33C; border-radius: 2px; margin-top: 2px; }
+.footer-label-pad { margin-left: 12px; }
+</style>
+</head>
+<body>
+    <div class="app-header">
+        <div class="header-left"><span class="header-clock">20:45</span></div>
+        <div class="header-center"><span class="header-title">A RESISTÊNCIA</span></div>
+        <div class="header-right"><span class="version-pill">v0.19.0 · Conteúdo v1</span></div>
+    </div>
+
+    <div class="home-stage">
+        <div id="home-row" class="home-row cards-4">
+            <div id="card-continue" class="card-wrap focused">
+                <div class="home-card">
+                    <div class="card-art tone-gold">
+                        <span class="save-badge">PARTIDA SALVA</span>
+                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_continue.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div class="card-title">CONTINUAR</div>
+                        <div class="card-desc">8 JOGADORES · RODADA 2 · 1 × 0</div>
+                    </div>
+                </div>
+            </div>
+            <div id="card-new" class="card-wrap">
+                <div class="home-card">
+                    <div class="card-art tone-blue">
+                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_new_game.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div class="card-title">NOVA PARTIDA</div>
+                        <div class="card-desc">ESCOLHA TV OU TABULEIRO · 5 A 10 AGENTES</div>
+                    </div>
+                </div>
+            </div>
+            <div id="card-board" class="card-wrap">
+                <div class="home-card">
+                    <div class="card-art tone-green">
+                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_board.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div class="card-title">MODO TABULEIRO</div>
+                        <div class="card-desc">SWITCH NA MESA SEM TV · TOQUE E CARTAS</div>
+                    </div>
+                </div>
+            </div>
+            <div id="card-rules" class="card-wrap">
+                <div class="home-card">
+                    <div class="card-art tone-charcoal">
+                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_rules.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div class="card-title">REGRAS E AJUSTES</div>
+                        <div class="card-desc">COMO JOGAR, CONTROLES, SOM E WI-FI</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-footer">
+        <div class="footer-item">
+            <img class="footer-icon" src="../../native/romfs/ui/icons/btn_dpad.png"/>
+            <span class="footer-label">Escolher</span>
+        </div>
+        <div class="footer-item">
+            <img class="footer-icon" src="../../native/romfs/ui/icons/btn_a.png"/>
+            <div class="footer-label-wrap">
+                <span class="footer-label-primary">Abrir</span>
+                <div class="footer-primary-bar"></div>
+            </div>
+        </div>
+        <div class="footer-item">
+            <img class="footer-icon" src="../../native/romfs/ui/icons/btn_b.png"/>
+            <span class="footer-label">Sair</span>
+        </div>
+        <div class="footer-item">
+            <img class="footer-shoulder" src="../../native/romfs/ui/icons/btn_zl.png"/>
+            <span class="footer-plus">+</span>
+            <img class="footer-shoulder" src="../../native/romfs/ui/icons/btn_zr.png"/>
+            <span class="footer-label footer-label-pad">Atualizar</span>
+        </div>
+    </div>
+<script>
+if (location.search.includes("nosave=1")) {
+    document.getElementById("card-continue").classList.add("hidden");
+    const row = document.getElementById("home-row");
+    row.classList.remove("cards-4");
+    row.classList.add("cards-3");
+    document.getElementById("card-new").classList.add("focused");
+}
+</script>
+</body>
+</html>

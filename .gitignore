@@ -14,3 +14,5 @@ native/*.nro
 # dia sumirem do repo, o CI extrai da release anterior e commita de
 # volta uma vez.
 native/log-topic.local.txt
+native/third_party/
+
