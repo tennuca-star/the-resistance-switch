@@ -1,0 +1,1452 @@
+/* part1.rcss — Telas da Parte 1 (JOGO_COMPLETO_PARA_ANTIGRAVITY.md — Master 1920x1080)
+ * Onde jogar, Quantos jogadores, Central de Controles, Testar controles,
+ * Regras da partida, Continuar, Regras (5 passos), Ajustes (4 abas + Agentes), Atualizar.
+ */
+
+.p1-screen {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 100%;
+    height: 100%;
+    display: none;
+    flex-direction: column;
+}
+
+.p1-screen.active {
+    display: flex;
+}
+
+/* Cabecalho padronizado (128dp) */
+.p1-title-img {
+    height: 106dp;
+    margin-top: 4dp;
+}
+
+/* Trilha de etapas no topo (sem numeros) */
+.steps-bar {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 66dp;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding-top: 10dp;
+}
+
+.step-pill {
+    font-family: "Barlow";
+    font-size: 24dp;
+    font-weight: 600;
+    color: #8A99AD;
+    padding: 8dp 24dp;
+    margin: 0dp 8dp;
+    border-radius: 22dp;
+    background-color: #0D1623;
+    border: 2dp #2B3748;
+    white-space: nowrap;
+}
+
+.step-pill.done {
+    color: #E8B33C;
+    border: 2dp #7A5F24;
+    background-color: #161C24;
+}
+
+.step-pill.on {
+    color: #171106;
+    font-weight: 700;
+    background-color: transparent;
+    border: 0dp transparent;
+    border-radius: 0dp;
+    decorator: image(icons/pill_gold.png fill);
+}
+
+/* Corpo central */
+.p1-body {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16dp 120dp 16dp 120dp;
+}
+
+.p1-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.p1-eyebrow {
+    font-family: "Saira Condensed";
+    font-size: 24dp;
+    font-weight: 800;
+    letter-spacing: 3dp;
+    color: #E8B33C;
+    line-height: 1.0;
+    margin-bottom: 10dp;
+    white-space: nowrap;
+}
+
+.p1-big {
+    font-family: "Saira Condensed";
+    font-size: 70dp;
+    font-weight: 800;
+    letter-spacing: 1dp;
+    line-height: 0.96;
+    color: #FFFFFF;
+    white-space: nowrap;
+}
+
+.p1-mid {
+    font-family: "Saira Condensed";
+    font-size: 40dp;
+    font-weight: 800;
+    letter-spacing: 0.8dp;
+    line-height: 1.05;
+    color: #FFFFFF;
+    white-space: nowrap;
+}
+
+.p1-guide-q {
+    font-family: "Saira Condensed";
+    font-size: 46dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    text-align: center;
+    margin-bottom: 12dp;
+}
+
+.p1-desc {
+    font-family: "Barlow";
+    font-size: 26dp;
+    font-weight: 500;
+    line-height: 1.32;
+    color: #C7D2E0;
+}
+
+.p1-gold { color: #F6D588; font-weight: 600; }
+.p1-blue { color: #5DB9FF; font-weight: 600; }
+.p1-red  { color: #FF6E72; font-weight: 600; }
+
+/* Botoes pill reutilizaveis */
+.cta-pill {
+    height: 76dp;
+    min-width: 260dp;
+    padding: 0dp 40dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    font-family: "Barlow";
+    font-size: 30dp;
+    font-weight: 700;
+    color: #F0F6FC;
+    white-space: nowrap;
+    margin: 0dp 10dp;
+    decorator: image(icons/pill_dark.png fill);
+}
+
+.cta-pill.sel {
+    decorator: image(icons/pill_dark_sel.png fill);
+    color: #FFFFFF;
+}
+
+.cta-pill.gold {
+    color: #171106;
+    decorator: image(icons/pill_gold.png fill);
+}
+
+.cta-pill.gold.sel {
+    decorator: image(icons/pill_gold_sel.png fill);
+}
+
+.cta-pill.disabled {
+    opacity: 0.42;
+}
+
+/* ==================== 3.2 ONDE JOGAR (scr-modo) ==================== */
+.mode-card {
+    position: relative;
+    width: 827dp;
+    height: 560dp;
+    margin: 0dp 13dp;
+    padding: 46dp 48dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    decorator: image(icons/p1_card_big.png fill);
+}
+
+.mode-card.sel {
+    decorator: image(icons/p1_card_big_sel.png fill);
+}
+
+.mode-card.soon {
+    opacity: 0.56;
+}
+
+.mode-card.soon.sel {
+    opacity: 0.85;
+}
+
+.mode-copy {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.mode-emblem {
+    width: 310dp;
+    height: 234dp;
+    flex-shrink: 0;
+    margin-left: 16dp;
+}
+
+.mode-topics {
+    display: flex;
+    flex-direction: column;
+    margin-top: 24dp;
+}
+
+.mode-topic {
+    font-family: "Barlow";
+    font-size: 27dp;
+    font-weight: 500;
+    color: #C7D2E0;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+
+.soon-badge {
+    display: inline-block;
+    margin-top: 16dp;
+    padding: 10dp 34dp;
+    border-radius: 26dp;
+    border: 2dp #7A6E56;
+    background-color: #161C24;
+    font-family: "Saira Condensed";
+    font-size: 26dp;
+    font-weight: 800;
+    letter-spacing: 3dp;
+    color: #C8B794;
+}
+
+/* ==================== 3.3 QUANTIDADE (scr-quantidade) ==================== */
+.qty-wrap {
+    width: 1680dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.qty-counter {
+    width: 460dp;
+    height: 620dp;
+    padding: 36dp;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    decorator: image(icons/p1_card_med.png fill);
+}
+
+.qty-arrow {
+    width: 68dp;
+    height: 44dp;
+    border-radius: 22dp;
+    border: 2dp #5A6A80;
+    background-color: #121D2D;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20dp;
+    color: #F6D588;
+    margin: 10dp 0dp;
+}
+
+.qty-num {
+    font-family: "Saira Condensed";
+    font-size: 196dp;
+    font-weight: 800;
+    line-height: 0.90;
+    color: #E8B33C;
+    margin: 12dp 0dp 6dp 0dp;
+}
+
+.qty-label {
+    font-family: "Saira Condensed";
+    font-size: 40dp;
+    font-weight: 800;
+    letter-spacing: 4dp;
+    color: #F6D588;
+    margin-bottom: 14dp;
+}
+
+.qty-range {
+    font-family: "Barlow";
+    font-size: 26dp;
+    font-weight: 600;
+    color: #C7D2E0;
+    margin-top: 16dp;
+}
+
+.qty-side {
+    width: 1160dp;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.qty-teams {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin: 16dp 0dp 26dp 0dp;
+}
+
+.qty-team {
+    width: 564dp;
+    height: 280dp;
+    padding: 36dp 42dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.qty-team.blue {
+    decorator: image(icons/panel_team_blue.png fill);
+}
+
+.qty-team.red {
+    decorator: image(icons/panel_team_red.png fill);
+}
+
+.qty-team-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.qty-team-num {
+    font-family: "Saira Condensed";
+    font-size: 98dp;
+    font-weight: 800;
+    line-height: 0.90;
+}
+
+.qty-team.blue .qty-team-num { color: #2E9BFF; }
+.qty-team.red  .qty-team-num { color: #FF2E31; }
+
+.qty-team-name {
+    font-family: "Saira Condensed";
+    font-size: 42dp;
+    font-weight: 800;
+    letter-spacing: 1dp;
+    color: #FFFFFF;
+    margin: 6dp 0dp 8dp 0dp;
+}
+
+.qty-team-sub {
+    font-family: "Barlow";
+    font-size: 24dp;
+    font-weight: 500;
+    line-height: 1.28;
+    color: #DCE6F2;
+}
+
+.qty-team-ico {
+    width: 132dp;
+    height: 132dp;
+    flex-shrink: 0;
+}
+
+.qty-next-wrap {
+    margin-top: 26dp;
+}
+
+/* ==================== 3.4 CENTRAL DE CONTROLES (scr-controles) ==================== */
+.scen-grid {
+    width: 1680dp;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+    margin-bottom: 18dp;
+}
+
+.scen-card {
+    position: relative;
+    width: 544dp;
+    height: 468dp;
+    padding: 28dp 32dp;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+    decorator: image(icons/p1_card_med.png fill);
+}
+
+.scen-card.chosen {
+    decorator: image(icons/p1_card_med_chosen.png fill);
+}
+
+.scen-card.sel {
+    decorator: image(icons/p1_card_med_sel.png fill);
+}
+
+.chosen-badge {
+    position: absolute;
+    right: 22dp;
+    top: 22dp;
+    width: 44dp;
+    height: 44dp;
+    display: none;
+}
+
+.scen-card.chosen .chosen-badge,
+.rp-mode-card.chosen .chosen-badge {
+    display: block;
+}
+
+.scen-draw {
+    height: 126dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.scen-draw-col {
+    height: 132dp;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.scen-ctrl-img {
+    width: 210dp;
+    height: 115dp;
+}
+
+.scen-jc-img {
+    width: 146dp;
+    height: 62dp;
+    margin: 2dp 0dp;
+}
+
+.scen-arrow {
+    font-family: "Barlow";
+    font-size: 36dp;
+    font-weight: 700;
+    color: #E8B33C;
+    margin: 0dp 10dp;
+}
+
+.scen-person {
+    width: 44dp;
+    height: 64dp;
+    margin: 0dp 3dp;
+}
+
+.scen-title {
+    font-family: "Saira Condensed";
+    font-size: 38dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    white-space: nowrap;
+}
+
+.scen-desc {
+    font-family: "Barlow";
+    font-size: 24dp;
+    font-weight: 500;
+    line-height: 1.32;
+    color: #C7D2E0;
+    text-align: center;
+}
+
+.scen-how {
+    font-family: "Barlow";
+    font-size: 22dp;
+    font-weight: 600;
+    color: #E8B33C;
+    padding: 10dp 24dp;
+    border-radius: 22dp;
+    border: 2dp #6E5828;
+    background-color: #161C24;
+    white-space: nowrap;
+}
+
+.ctrl-msg {
+    font-family: "Barlow";
+    font-size: 26dp;
+    font-weight: 500;
+    color: #DCE6F2;
+    margin-bottom: 18dp;
+    text-align: center;
+}
+
+.ctrl-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ==================== TESTAR CONTROLES (scr-testar) ==================== */
+.test-wrap {
+    width: 1620dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12dp 0dp;
+}
+
+.test-pad {
+    position: relative;
+    width: 780dp;
+    height: 510dp;
+    decorator: image(icons/p1_card_big.png fill);
+}
+
+.tbtn {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Saira Condensed";
+    font-size: 28dp;
+    font-weight: 800;
+    color: #C7D2E0;
+    background-color: #122033;
+    border: 3dp #5A6B80;
+    border-radius: 20dp;
+}
+
+.tbtn.lit {
+    background-color: transparent;
+    border: 0dp transparent;
+    border-radius: 0dp;
+    decorator: image(icons/btn_gold_rect_sel.png fill);
+    color: #171106;
+}
+
+.tb-sl    { left: 70dp;  top: 34dp;  width: 140dp; height: 54dp; }
+.tb-sr    { right: 70dp; top: 34dp;  width: 140dp; height: 54dp; }
+.tb-minus { left: 260dp; top: 112dp; width: 92dp;  height: 60dp; }
+.tb-plus  { right: 260dp; top: 112dp; width: 92dp;  height: 60dp; }
+.tb-stick { left: 86dp;  top: 210dp; width: 220dp; height: 220dp; border-radius: 110dp; text-align: center; font-size: 26dp; }
+.tb-up    { right: 170dp; top: 196dp; width: 108dp; height: 74dp; }
+.tb-down  { right: 170dp; top: 376dp; width: 108dp; height: 74dp; }
+.tb-left  { right: 288dp; top: 286dp; width: 108dp; height: 74dp; }
+.tb-right { right: 52dp;  top: 286dp; width: 108dp; height: 74dp; }
+
+.check-panel {
+    width: 780dp;
+    height: 510dp;
+    padding: 28dp 36dp;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    decorator: image(icons/p1_card_big.png fill);
+}
+
+.check-title {
+    font-family: "Saira Condensed";
+    font-size: 38dp;
+    font-weight: 800;
+    color: #F6D588;
+    margin-bottom: 6dp;
+}
+
+.check-item {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    font-family: "Barlow";
+    font-size: 24dp;
+    font-weight: 500;
+    color: #9FB0C4;
+    margin: 2dp 0dp;
+}
+
+.check-item.ok {
+    color: #A9F0C8;
+    font-weight: 600;
+}
+
+.check-box {
+    width: 30dp;
+    height: 30dp;
+    margin-right: 14dp;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    decorator: image(icons/dot_off.png fill);
+}
+
+.check-box img {
+    display: none;
+}
+
+.check-item.ok .check-box {
+    decorator: image(icons/dot_green_on.png fill);
+}
+
+.check-item.ok .check-box img {
+    display: block;
+}
+
+.test-verdict {
+    font-family: "Saira Condensed";
+    font-size: 32dp;
+    font-weight: 800;
+    color: #F6D588;
+    margin-top: 6dp;
+}
+
+/* ==================== 3.5 REGRAS DA PARTIDA (scr-regras-partida) ==================== */
+.rp-top {
+    width: 1680dp;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+    margin-bottom: 14dp;
+}
+
+.rp-mode-card {
+    position: relative;
+    width: 544dp;
+    height: 312dp;
+    padding: 28dp 34dp;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    decorator: image(icons/p1_card_med.png fill);
+}
+
+.rp-mode-card.chosen {
+    decorator: image(icons/p1_card_med_chosen.png fill);
+}
+
+.rp-mode-card.sel {
+    decorator: image(icons/p1_card_med_sel.png fill);
+}
+
+.rp-mode-big {
+    font-family: "Saira Condensed";
+    font-size: 62dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    line-height: 0.96;
+    margin-bottom: 14dp;
+}
+
+.rp-mode-line {
+    font-family: "Barlow";
+    font-size: 24dp;
+    font-weight: 500;
+    color: #C7D2E0;
+    line-height: 1.40;
+}
+
+.rp-vote-panel {
+    width: 544dp;
+    height: 312dp;
+    padding: 24dp 30dp;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    decorator: image(icons/p1_card_med.png fill);
+}
+
+.rp-vote-opt {
+    height: 82dp;
+    padding: 0dp 24dp;
+    margin-top: 10dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    decorator: image(icons/p1_opt.png fill);
+}
+
+.rp-vote-opt.chosen,
+.rp-vote-opt.sel {
+    decorator: image(icons/p1_opt_sel.png fill);
+}
+
+.rp-roles-wrap {
+    width: 1680dp;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.rp-roles-wrap.locked {
+    opacity: 0.42;
+}
+
+.rp-roles-row {
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    margin-bottom: 10dp;
+}
+
+.rp-role-opt {
+    width: 544dp;
+    height: 82dp;
+    padding: 0dp 24dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    decorator: image(icons/p1_opt.png fill);
+}
+
+.rp-role-opt.sel {
+    decorator: image(icons/p1_opt_sel.png fill);
+}
+
+.opt-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.opt-t {
+    font-family: "Saira Condensed";
+    font-size: 33dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    line-height: 1.0;
+    white-space: nowrap;
+}
+
+.opt-d {
+    font-family: "Barlow";
+    font-size: 20dp;
+    font-weight: 500;
+    color: #A6B3C4;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.opt-val {
+    font-family: "Barlow";
+    font-size: 22dp;
+    font-weight: 700;
+    color: #E8B33C;
+    white-space: nowrap;
+}
+
+.toggle-img {
+    width: 84dp;
+    height: 46dp;
+    flex-shrink: 0;
+}
+
+.vote-note {
+    width: 1680dp;
+    padding: 14dp 28dp;
+    margin: 6dp 0dp 14dp 0dp;
+    border-radius: 22dp;
+    border: 2dp #4F452E;
+    background-color: #111822;
+    font-family: "Barlow";
+    font-size: 23dp;
+    font-weight: 500;
+    line-height: 1.38;
+    color: #C7D2E0;
+    text-align: center;
+}
+
+/* ==================== 3.13 CONTINUAR (scr-continuar) ==================== */
+.cont-wrap {
+    width: 1680dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.cont-summary {
+    width: 950dp;
+    height: 640dp;
+    padding: 42dp 48dp;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    decorator: image(icons/p1_card_big.png fill);
+}
+
+.cont-top {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.cont-badges {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.cont-badge {
+    width: 268dp;
+    height: 98dp;
+    padding: 0dp 24dp;
+    margin-bottom: 12dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.cont-badge.blue { decorator: image(icons/panel_team_blue.png fill); }
+.cont-badge.red  { decorator: image(icons/panel_team_red.png fill); }
+
+.cont-badge-ico {
+    width: 48dp;
+    height: 48dp;
+    margin-right: 16dp;
+    flex-shrink: 0;
+}
+
+.cont-badge-num {
+    font-family: "Saira Condensed";
+    font-size: 46dp;
+    font-weight: 800;
+    line-height: 0.9;
+}
+
+.cont-badge.blue .cont-badge-num { color: #2E9BFF; }
+.cont-badge.red  .cont-badge-num { color: #FF2E31; }
+
+.cont-badge-lbl {
+    font-family: "Barlow";
+    font-size: 22dp;
+    font-weight: 600;
+    color: #DCE6F2;
+}
+
+.cont-missions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin: 12dp 0dp;
+}
+
+.cont-m-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-right: 22dp;
+}
+
+.cont-m-ball {
+    width: 84dp;
+    height: 84dp;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Saira Condensed";
+    font-size: 38dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    decorator: image(icons/ball_empty.png fill);
+}
+
+.cont-m-ball.win  { decorator: image(icons/ball_win.png fill); }
+.cont-m-ball.lose { decorator: image(icons/ball_lose.png fill); }
+.cont-m-ball.now  { decorator: image(icons/ball_now.png fill); color: #F6D588; }
+
+.cont-m-lbl {
+    font-family: "Barlow";
+    font-size: 20dp;
+    font-weight: 600;
+    color: #C7D2E0;
+    margin-top: 6dp;
+}
+
+.cont-actions {
+    width: 680dp;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.cont-action-btn {
+    width: 680dp;
+    height: 158dp;
+    padding: 0dp 42dp;
+    margin: 14dp 0dp;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    decorator: image(icons/p1_opt.png fill);
+}
+
+.cont-action-btn.sel {
+    decorator: image(icons/p1_opt_sel.png fill);
+}
+
+.cont-action-btn.danger {
+    decorator: image(icons/p1_opt_danger.png fill);
+}
+
+.cont-action-btn.danger.sel {
+    decorator: image(icons/p1_opt_danger_sel.png fill);
+}
+
+.cont-action-title {
+    font-family: "Saira Condensed";
+    font-size: 46dp;
+    font-weight: 800;
+    color: #FFFFFF;
+}
+
+.cont-action-btn.danger .cont-action-title {
+    color: #FF9A9C;
+}
+
+.cont-action-sub {
+    font-family: "Barlow";
+    font-size: 24dp;
+    font-weight: 500;
+    color: #A6B3C4;
+    margin-top: 4dp;
+}
+
+/* ==================== 3.13 REGRAS 5 PASSOS (scr-regras) ==================== */
+.rule-box {
+    width: 1500dp;
+    height: 274dp;
+    padding: 36dp 56dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    decorator: image(icons/p1_card_big.png fill);
+}
+
+.rule-ico {
+    width: 164dp;
+    height: 164dp;
+    margin-right: 48dp;
+    flex-shrink: 0;
+}
+
+.rule-copy {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.rule-h3 {
+    font-family: "Saira Condensed";
+    font-size: 62dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    line-height: 1.0;
+    margin-bottom: 12dp;
+}
+
+.rule-p {
+    font-family: "Barlow";
+    font-size: 30dp;
+    font-weight: 500;
+    line-height: 1.35;
+    color: #D2DCE8;
+}
+
+.rule-nav {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin: 22dp 0dp;
+}
+
+.rule-dots {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin: 0dp 26dp;
+}
+
+.rule-dot {
+    width: 20dp;
+    height: 20dp;
+    margin: 0dp 10dp;
+    decorator: image(icons/dot_gold_off.png fill);
+}
+
+.rule-dot.on {
+    decorator: image(icons/dot_gold_on.png fill);
+}
+
+.factions-row {
+    width: 1500dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.faction-card {
+    width: 734dp;
+    height: 214dp;
+    padding: 28dp 42dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.faction-card.blue { decorator: image(icons/panel_team_blue.png fill); }
+.faction-card.red  { decorator: image(icons/panel_team_red.png fill); }
+
+.faction-ico {
+    width: 112dp;
+    height: 112dp;
+    margin-right: 32dp;
+    flex-shrink: 0;
+}
+
+.faction-h3 {
+    font-family: "Saira Condensed";
+    font-size: 46dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    margin-bottom: 6dp;
+}
+
+.faction-p {
+    font-family: "Barlow";
+    font-size: 25dp;
+    font-weight: 500;
+    line-height: 1.32;
+    color: #DCE6F2;
+}
+
+/* ==================== 3.13 AJUSTES (scr-ajustes) ==================== */
+.settings-tabs {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 28dp;
+}
+
+.settings-tab {
+    width: 248dp;
+    height: 70dp;
+    margin: 0dp 12dp;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Barlow";
+    font-size: 30dp;
+    font-weight: 700;
+    color: #BFE3FF;
+    decorator: image(icons/pill_blue_off.png fill);
+}
+
+.settings-tab.sel {
+    color: #04121F;
+    decorator: image(icons/pill_blue_sel.png fill);
+}
+
+.settings-panel {
+    width: 1680dp;
+    display: none;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.settings-panel.active {
+    display: flex;
+}
+
+.settings-col {
+    width: 816dp;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-trio {
+    width: 816dp;
+    padding: 26dp 28dp;
+    display: flex;
+    flex-direction: column;
+    decorator: image(icons/p1_card_big.png fill);
+}
+
+.trio-hdr {
+    font-family: "Saira Condensed";
+    font-size: 28dp;
+    font-weight: 800;
+    letter-spacing: 1.5dp;
+    color: #5DB9FF;
+    margin-bottom: 16dp;
+}
+
+.set-opt {
+    width: 100%;
+    height: 132dp;
+    padding: 0dp 32dp;
+    margin-bottom: 18dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    decorator: image(icons/p1_opt.png fill);
+}
+
+.set-opt.chosen {
+    decorator: image(icons/p1_opt_blue.png fill);
+}
+
+.set-opt.sel {
+    decorator: image(icons/p1_opt_sel.png fill);
+}
+
+.set-opt .opt-t { font-size: 38dp; }
+.set-opt .opt-d { font-size: 24dp; margin-top: 4dp; }
+
+/* Aba Agentes (1 de 18) */
+.agents-panel {
+    width: 1320dp;
+    display: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10dp;
+}
+
+.agents-panel.active {
+    display: flex;
+}
+
+.agent-arrow {
+    width: 88dp;
+    height: 124dp;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Saira Condensed";
+    font-size: 56dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    decorator: image(icons/pill_blue_off.png fill);
+}
+
+.agent-arrow.sel {
+    decorator: image(icons/pill_dark_sel.png fill);
+}
+
+.agent-photo-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.agent-photo-box {
+    position: relative;
+    width: 420dp;
+    height: 420dp;
+    overflow: hidden;
+}
+
+.agent-photo-img {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 420dp;
+    height: 420dp;
+}
+
+.agent-photo-ov {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 420dp;
+    height: 420dp;
+    z-index: 2;
+}
+
+.agent-counter {
+    font-family: "Barlow";
+    font-size: 28dp;
+    font-weight: 700;
+    color: #E8EEF6;
+    margin-top: 14dp;
+}
+
+.agent-edit-col {
+    width: 520dp;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.agent-name-box {
+    width: 480dp;
+    height: 82dp;
+    padding: 0dp 26dp;
+    margin: 14dp 0dp 20dp 0dp;
+    display: flex;
+    align-items: center;
+    font-family: "Saira Condensed";
+    font-size: 44dp;
+    font-weight: 800;
+    letter-spacing: 1dp;
+    color: #FFFFFF;
+    decorator: image(icons/p1_opt_blue.png fill);
+}
+
+.agent-name-box.sel {
+    decorator: image(icons/p1_opt_sel.png fill);
+}
+
+/* ==================== 3.13 ATUALIZAR (scr-atualizar) ==================== */
+.upd-hero {
+    width: 1680dp;
+    height: 364dp;
+    padding: 40dp 54dp;
+    margin-bottom: 28dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    decorator: image(icons/p1_update_hero.png fill);
+}
+
+.upd-ico {
+    width: 112dp;
+    height: 112dp;
+    margin-right: 40dp;
+    flex-shrink: 0;
+}
+
+.upd-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-right: 40dp;
+}
+
+.upd-ver {
+    font-family: "Saira Condensed";
+    font-size: 80dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    line-height: 0.95;
+    margin-bottom: 12dp;
+}
+
+.upd-prog-hdr {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    margin: 18dp 0dp 8dp 0dp;
+    font-family: "Barlow";
+    font-size: 23dp;
+    color: #C7D2E0;
+}
+
+.upd-bar-track {
+    width: 100%;
+    height: 24dp;
+    border-radius: 12dp;
+    background-color: #162234;
+    border: 2dp #3C4D63;
+    overflow: hidden;
+}
+
+.upd-bar-fill {
+    width: 0%;
+    height: 100%;
+    background-color: #E8B33C;
+}
+
+.upd-side {
+    width: 390dp;
+    padding-left: 38dp;
+    border-left: 2dp #4D452E;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.upd-status-pill {
+    padding: 10dp 26dp;
+    border-radius: 22dp;
+    border: 2dp #2FBF71;
+    background-color: #112A24;
+    font-family: "Barlow";
+    font-size: 24dp;
+    font-weight: 700;
+    color: #A9F0C8;
+    margin-bottom: 16dp;
+    white-space: nowrap;
+}
+
+.upd-cards {
+    width: 1680dp;
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.upd-card {
+    width: 544dp;
+    height: 246dp;
+    padding: 32dp 38dp;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    decorator: image(icons/p1_card_med.png fill);
+}
+
+.upd-card.sel {
+    decorator: image(icons/p1_card_med_sel.png fill);
+}
+
+.upd-card-title {
+    font-family: "Saira Condensed";
+    font-size: 46dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    margin: 6dp 0dp 8dp 0dp;
+}
+
+/* Rodape Part 1 — sem sublinhado (Secao 2) */
+.p1-footer-lr {
+    width: 92dp;
+    height: 62dp;
+    margin-right: 12dp;
+    flex-shrink: 0;
+}
+
+/* Popup compartilhado Parte 1 */
+.p1-popup-bg {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 100%;
+    height: 100%;
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background-color: #03070CAD;
+}
+
+.p1-popup-bg.show {
+    display: flex;
+}
+
+.p1-popup-shell {
+    width: 872dp;
+    height: 502dp;
+    padding: 56dp;
+    decorator: image(icons/popup_update_bg.png fill);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.p1-popup-inner {
+    width: 760dp;
+    padding: 40dp 54dp;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.p1-popup-title {
+    font-family: "Saira Condensed";
+    font-size: 56dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    text-align: center;
+}
+
+.p1-popup-text {
+    font-family: "Barlow";
+    font-size: 29dp;
+    font-weight: 500;
+    line-height: 1.32;
+    color: #DCE4EE;
+    text-align: center;
+    margin: 20dp 0dp 34dp 0dp;
+}
+
+.p1-popup-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.p1-pbtn {
+    width: 240dp;
+    height: 74dp;
+    margin: 0dp 12dp;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Saira Condensed";
+    font-size: 30dp;
+    font-weight: 800;
+    color: #F0F6FC;
+    decorator: image(icons/btn_popup_cancel.png fill);
+}
+
+.p1-pbtn.sel {
+    decorator: image(icons/btn_popup_cancel_focus.png fill);
+}
+
+.p1-pbtn.gold {
+    color: #171106;
+    decorator: image(icons/btn_popup_confirm.png fill);
+}
+
+.p1-pbtn.gold.sel {
+    decorator: image(icons/btn_popup_confirm_focus.png fill);
+}
+
+.p1-pbtn.hidden {
+    display: none;
+}

@@ -3,7 +3,14 @@
 // native/tests/render_preview.cpp leem daqui. Ao bumpar, atualize também
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
-#define APP_VERSION_STR "0.19.1"
+#define APP_VERSION_STR "0.19.2"
+
+// v0.19.2 — Jogo completo 100% em RmlUi (JOGO_COMPLETO_PARA_ANTIGRAVITY.md):
+// Home aprovada + Parte 1 (Onde jogar, Quantidade, Central de Controles + Testar,
+// Regras da partida, Continuar, Regras 5 passos, Ajustes 4 abas + Agentes 1/18,
+// Atualizar) + Parte 2 (Quem vai jogar, Pre-jogo, Cortina, Papel, Debate/Start,
+// Placar de Futebol rotativo, Equipe, Votacao, Resultado, Missao, Revelacao 4.2s,
+// Historico/Dossie, Tiro Final, Fim de Jogo, Pausa) + 18 agentes 500x500.
 
 // v0.18.0 — Redesign definitivo nivel Nintendo fiel ao Figma:
 // Home Nova (cabecalho + opcoes_home), rodape colorido por posicao com icones

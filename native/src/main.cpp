@@ -32,6 +32,7 @@ extern "C" { size_t __nx_heap_size = 256 * 1024 * 1024; }
 #include "ui_home.h"
 #include "rml_backend.h"
 #include "rml_home.h"
+#include "rml_app.h"
 #include "ui_setup_flow.h"
 #include "ui_pad_center.h"
 #include "ui_agents_center.h"
@@ -494,10 +495,89 @@ static const std::vector<HomeCardSpec>& homeItems() {
 
 
 static rml_bridge::Runtime g_rml;
-static rml_home::Screen g_rmlHome;
+static rml_app::App g_rmlApp;
+static bool g_rmlQuitRequested = false;
+
+static bool rmlPeekSaveFull(game::GameState& out) {
+    std::string s;
+    return (readFileCapped(kSavePath, s) && game::deserialize(s, out)) ||
+           (readFileCapped((std::string(kSavePath) + ".bak").c_str(), s) && game::deserialize(s, out));
+}
+
+static bool rmlRenameAgentSwkbd(int agentIdx, std::string& inOutName) {
+    SwkbdConfig kbd;
+    if (R_FAILED(swkbdCreate(&kbd, 0))) return false;
+    swkbdConfigMakePresetDefault(&kbd);
+    swkbdConfigSetHeaderText(&kbd, "Nome do agente");
+    swkbdConfigSetSubText(&kbd, "Escolha como este agente vai aparecer na mesa");
+    swkbdConfigSetInitialText(&kbd, inOutName.c_str());
+    swkbdConfigSetStringLenMax(&kbd, 20);
+    char outBuf[64] = {0};
+    Result rc = swkbdShow(&kbd, outBuf, sizeof(outBuf));
+    swkbdClose(&kbd);
+    if (R_FAILED(rc)) return false;
+    std::string res = game::sanitizePlayerName(outBuf);
+    if (!game::validPlayerName(res)) res = game::kFamilyRoster[agentIdx % 18];
+    inOutName = res;
+    return true;
+}
+
+static rml_app::InputFrame buildRmlInputFrame(PadState pads[8], u64 down, u64 held,
+                                              PadKind mainKind, const PadActions& ma,
+                                              const PadActions& maHeld) {
+    rml_app::InputFrame in;
+    in.up    = (down & HidNpadButton_StickLUp)    || (mainKind == PadKind::Full && (down & HidNpadButton_Up));
+    in.down  = (down & HidNpadButton_StickLDown)  || (mainKind == PadKind::Full && (down & HidNpadButton_Down));
+    in.left  = (down & HidNpadButton_StickLLeft)  || (mainKind == PadKind::Full && (down & HidNpadButton_Left));
+    in.right = (down & HidNpadButton_StickLRight) || (mainKind == PadKind::Full && (down & HidNpadButton_Right));
+
+    in.posRight = ma.rejectConfirm;
+    in.posDown  = ma.back;
+    in.posLeft  = ma.approve;
+    in.posUp    = ma.dossier;
+    in.btnL     = ma.pagePrev;
+    in.btnR     = ma.pageNext;
+    in.btnSL    = (down & (HidNpadButton_LeftSL | HidNpadButton_RightSL | HidNpadButton_L)) != 0;
+    in.btnSR    = (down & (HidNpadButton_LeftSR | HidNpadButton_RightSR | HidNpadButton_R)) != 0;
+    in.plus     = (down & HidNpadButton_Plus) != 0;
+    in.minus    = (down & HidNpadButton_Minus) != 0;
+
+    HidAnalogStickState st = padGetStickPos(&pads[0], 0);
+    in.heldStick  = (std::abs(st.x) > 8000 || std::abs(st.y) > 8000);
+    in.stickMoved = in.heldStick || ((down & (HidNpadButton_StickLUp | HidNpadButton_StickLDown |
+                                              HidNpadButton_StickLLeft | HidNpadButton_StickLRight)) != 0);
+    in.heldSL    = (held & (HidNpadButton_LeftSL | HidNpadButton_RightSL | HidNpadButton_L)) != 0;
+    in.heldSR    = (held & (HidNpadButton_LeftSR | HidNpadButton_RightSR | HidNpadButton_R)) != 0;
+    in.heldMinus = (held & HidNpadButton_Minus) != 0;
+    in.heldPlus  = (held & HidNpadButton_Plus) != 0;
+    in.heldUp    = maHeld.dossier;
+    in.heldDown  = maHeld.back;
+    in.heldLeft  = maHeld.approve;
+    in.heldRight = maHeld.rejectConfirm;
+
+    int cnt = 0;
+    std::string summary;
+    for (int i = 0; i < 8; i++) {
+        PadKind k = padKindForSlot(i);
+        if (k != PadKind::None) {
+            cnt++;
+            if (!summary.empty()) summary += " · ";
+            summary += "C" + std::to_string(i + 1) + ": " + padKindName(k);
+        }
+        u64 sd = padGetButtonsDown(&pads[i]);
+        if (sd) {
+            PadActions pa = translatePad(k, sd);
+            in.slotApprove[i] = pa.approve;
+            in.slotReject[i]  = pa.rejectConfirm;
+        }
+    }
+    in.connectedCount = std::max(1, cnt);
+    in.connectedSummary = summary;
+    return in;
+}
 
 static void drawTitle(double t) {
-    if (g_rml.ok && g_rmlHome.loaded) {
+    if (g_rml.ok && g_rmlApp.home.loaded) {
         std::string verPill = std::string("v") + kVersion;
         int nPlayers = (g_hasGame && !g_game.players.empty())
             ? int(g_game.players.size())
@@ -507,9 +587,9 @@ static void drawTitle(double t) {
             : std::max(1, std::min(5, g_saveRoundNum));
         std::string savePlayersStr = std::to_string(nPlayers) + " jogadores";
         std::string saveRoundStr = "Rodada " + std::to_string(roundNum) + " de 5";
-        g_rmlHome.setVisible(true);
-        g_rmlHome.sync(g_hasSave, g_titleFocus, savePlayersStr, saveRoundStr,
-                       verPill, g_homeUpdatePopup, g_homeUpdatePopupFocus);
+        g_rmlApp.home.setVisible(true);
+        g_rmlApp.home.sync(g_hasSave, g_titleFocus, savePlayersStr, saveRoundStr,
+                           verPill, g_homeUpdatePopup, g_homeUpdatePopupFocus);
         g_rml.render(g_ren);
         return;
     }
@@ -689,9 +769,64 @@ int main(int argc, char* argv[]) {
     loadAllFonts();
     {
         bool rmlInitOk = g_rml.init(g_ren, g_romfsPrefix, elapsedSec, logLine);
-        bool rmlHomeOk = rmlInitOk && g_rmlHome.load(g_rml);
-        snprintf(buf, sizeof(buf), "rmlui: init=%d home=%d premul=%d dp=%.2f",
-                 int(rmlInitOk), int(rmlHomeOk),
+        bool rmlAppOk = rmlInitOk && g_rmlApp.init(g_rml);
+        if (rmlAppOk) {
+            g_rmlApp.gameState      = &g_game;
+            g_rmlApp.rng            = &g_rng;
+            g_rmlApp.customNames    = g_customNames;
+            g_rmlApp.controlModePtr = &g_controlMode;
+            g_rmlApp.rumblePtr      = &g_rumble;
+            g_rmlApp.volumePtr      = &g_volumeLevel;
+            g_rmlApp.timerPtr       = &g_timerOption;
+            g_rmlApp.voteStylePtr   = &g_voteStyle;
+            g_rmlApp.cb.playClick       = []() { clickFeedback(Sfx::Move); };
+            g_rmlApp.cb.playConfirm     = []() { clickFeedback(Sfx::Confirm); };
+            g_rmlApp.cb.playBack        = []() { clickFeedback(Sfx::Back); };
+            g_rmlApp.cb.playWin         = []() { g_sfx.play(Sfx::Success); };
+            g_rmlApp.cb.playLose        = []() { g_sfx.play(Sfx::Sabotage); };
+            g_rmlApp.cb.pulseAllNeutral = []() { g_vib.pulseAll(VibPattern::Neutral); };
+            g_rmlApp.cb.saveMatch       = []() { g_hasGame = true; autoSave(); };
+            g_rmlApp.cb.loadMatch       = []() -> bool { return loadSave(); };
+            g_rmlApp.cb.deleteMatch     = []() { clearSave(); g_hasGame = false; };
+            g_rmlApp.cb.saveSettings    = []() {
+                g_vib.onToggleChanged(g_rumble);
+                g_sfx.setVolumeLevel(g_volumeLevel);
+                saveConfig();
+            };
+            g_rmlApp.cb.saveAgentNames  = []() { saveProfiles(); };
+            g_rmlApp.cb.renameAgentSwkbd = rmlRenameAgentSwkbd;
+            g_rmlApp.cb.peekSaveFull    = rmlPeekSaveFull;
+            g_rmlApp.cb.triggerUpdateCheck = []() {
+                g_updateAnswered = false;
+                g_checkingModal = true;
+                g_rmlApp.p1.updBadge = "Conferindo...";
+                g_rmlApp.p1.updProgress = 18;
+                g_rmlApp.p1.updProgText = "Procurando versão nova...";
+                g_rmlApp.p1.updStatusDesc = "Conectando ao GitHub para conferir se existe uma versão mais recente.";
+                updateCheckForce();
+            };
+            g_rmlApp.cb.triggerUpdateDownload = []() {
+                if (updateDownloadStart(g_updateInfo, g_argv0)) {
+                    g_downloading = true;
+                    g_updateDone = false;
+                    g_rmlApp.p1.updBadge = "Baixando...";
+                    g_rmlApp.p1.updProgress = 5;
+                    g_rmlApp.p1.updProgText = "Iniciando download...";
+                    g_rmlApp.p1.updStatusDesc = "Baixando a atualização. Não feche o jogo até concluir.";
+                } else {
+                    g_rmlApp.p1.updBadge = "Falha";
+                    g_rmlApp.p1.updProgress = 0;
+                    g_rmlApp.p1.updProgText = "Não foi possível iniciar";
+                    g_rmlApp.p1.updStatusDesc = "Não consegui começar o download agora. O jogo segue funcionando normalmente.";
+                }
+            };
+            g_rmlApp.cb.quitToSwitchHome = []() { g_rmlQuitRequested = true; };
+            g_rmlApp.syncFromEngineSettings();
+            g_rmlApp.refreshSaveInfo();
+            g_introActive = false; // Abre direto na Home aprovada
+        }
+        snprintf(buf, sizeof(buf), "rmlui: init=%d app=%d premul=%d dp=%.2f",
+                 int(rmlInitOk), int(rmlAppOk),
                  (g_rml.renIf && g_rml.renIf->usesPremultipliedBlend()) ? 1 : 0,
                  double(g_rml.dpRatio));
         logLine(buf);
@@ -758,10 +893,7 @@ int main(int argc, char* argv[]) {
             logLine(buf);
             g_diag.modeChanged(isDocked);
         }
-        const bool rmlHomeActive = (g_rml.ok && g_rmlHome.loaded && !g_introActive &&
-            g_screen == SCR_TITLE && !g_confirmOpen && !g_tutorialOpen && !g_installing &&
-            !g_pendingModal && !g_updateFailed && !g_downloading && !g_checkingModal &&
-            !g_upToDateModal && !g_checkFailedModal && !g_updateModal && !g_interstitial.active());
+        const bool rmlAppActive = (g_rml.ok && g_rmlApp.loaded && !g_installing && !g_pendingModal);
         u64 touchDown = 0;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -772,16 +904,16 @@ int main(int argc, char* argv[]) {
             }
             else if (ev.type == SDL_FINGERUP) {
                 g_touchHeld = false;
-                if (rmlHomeActive) g_rml.processTouchUp(int(ev.tfinger.x * W), int(ev.tfinger.y * H));
+                if (rmlAppActive) g_rml.processTouchUp(int(ev.tfinger.x * W), int(ev.tfinger.y * H));
             }
             else if (ev.type == SDL_FINGERMOTION) {
                 g_touchX = int(ev.tfinger.x * W); g_touchY = int(ev.tfinger.y * H);
-                if (rmlHomeActive) g_rml.processTouchMove(g_touchX, g_touchY);
+                if (rmlAppActive) g_rml.processTouchMove(g_touchX, g_touchY);
             }
             else if (ev.type == SDL_FINGERDOWN) {
                 int tx = int(ev.tfinger.x * W);
                 int ty = int(ev.tfinger.y * H);
-                if (rmlHomeActive) {
+                if (rmlAppActive) {
                     g_rml.processTouchDown(tx, ty);
                     g_diag.button(diag::BTN_TOQUE);
                     continue;
@@ -865,6 +997,7 @@ int main(int argc, char* argv[]) {
                 lastHeartbeat += gap;
                 g_scorePopAt += gap;
                 for (int i = 0; i < 8; i++) if (g_padTestFlash[i] > 0.0) g_padTestFlash[i] += gap;
+                g_rmlApp.shiftTimers(gap);
             }
             g_revealHold = 0.0; g_sniperHold = 0.0; g_exitHold = 0.0; g_touchHeld = false;
             g_vib.stopAll();
@@ -952,7 +1085,7 @@ int main(int argc, char* argv[]) {
         // Sair a qualquer hora: segurar (+)+(−) por 1,2s (só onde os dois
         // existem: completo/par/portátil) abre a confirmação de saída.
         // Com segredo na tela, primeiro feche o segredo.
-        if ((held & HidNpadButton_Plus) && (held & HidNpadButton_Minus) &&
+        if (!rmlAppActive && (held & HidNpadButton_Plus) && (held & HidNpadButton_Minus) &&
             !g_installing && !g_downloading && !g_confirmOpen && !secretShowing) {
             g_exitHold += dt;
             if (g_exitHold >= 1.2) {
@@ -968,13 +1101,22 @@ int main(int argc, char* argv[]) {
         if (!bootOkMarked && !g_installing && frames > 30) { updateBootOk(); bootOkMarked = true; }
         if (g_installing) {
             // sem entrada durante a instalacao
-        } else if (g_introActive) {
-            if (mainConfirm || ma.back || ma.pause) g_introActive = false;
         } else if (g_pendingModal) {
             if (mainConfirm) {
                 if (g_installTimedOut && !g_installDone) { g_pendingModal = false; g_installTimedOut = false; }
                 else { diagWrite("atualizacao instalada — fechando limpo"); running = false; }
             }
+        } else if (rmlAppActive) {
+            rml_app::InputFrame rin = buildRmlInputFrame(pads, down, held, mainKind, ma, maHeld);
+            g_rmlApp.update(rin, nowSec);
+            g_hasGame = (g_rmlApp.layer == rml_app::Layer::Part2 && !g_game.players.empty() &&
+                         g_game.phase != game::Phase::GameOver);
+            if (g_rmlQuitRequested) {
+                if (g_hasGame) autoSave();
+                running = false;
+            }
+        } else if (g_introActive) {
+            if (mainConfirm || ma.back || ma.pause) g_introActive = false;
         } else if (g_checkingModal) {
             if (ma.back) g_checkingModal = false;
         } else if (g_upToDateModal) {
@@ -1150,8 +1292,8 @@ int main(int argc, char* argv[]) {
                 setScreen(SCR_TITLE);
             }
         } else if (g_screen == SCR_TITLE) {
-            rml_home::ClickEvent rmlClick = (g_rml.ok && g_rmlHome.loaded)
-                ? g_rmlHome.takeClick() : rml_home::ClickEvent::None;
+            rml_home::ClickEvent rmlClick = (g_rml.ok && g_rmlApp.home.loaded)
+                ? g_rmlApp.home.takeClick() : rml_home::ClickEvent::None;
 
             if (g_homeUpdatePopup) {
                 if (navLeft || navUp)    { if (g_homeUpdatePopupFocus != 0) { g_homeUpdatePopupFocus = 0; clickFeedback(); } }
@@ -1219,7 +1361,7 @@ int main(int argc, char* argv[]) {
                     case HomeCommand::NoCommand: break;
                     case HomeCommand::OpenUpdatePopup:
                         clickFeedback(Sfx::Confirm);
-                        if (g_rml.ok && g_rmlHome.loaded) {
+                        if (g_rml.ok && g_rmlApp.home.loaded) {
                             g_homeUpdatePopup = true;
                             g_homeUpdatePopupFocus = 1; // foco inicial em "Atualizar"
                         } else {
@@ -1775,48 +1917,55 @@ int main(int argc, char* argv[]) {
 
         g_hits.clear();
         double t = elapsedSec();
-        int mood = 0;
-        if (g_screen == SCR_GAME && g_hasGame) {
-            if (g_game.phase == Phase::Assassination) mood = 3;
-            else if (g_game.phase == Phase::MissionExecution || g_game.phase == Phase::MissionReveal) mood = 1;
-            else if (g_game.phase == Phase::GameOver) mood = (g_game.winner == Faction::Resistance) ? 4 : 3;
-        }
-        drawBackdrop(t, mood, g_themeIdx != 0);
-        if (g_introActive) {
-            drawIntro(t);
+        if (rmlAppActive) {
+            SDL_SetRenderDrawColor(g_ren, 11, 18, 29, 255);
+            SDL_RenderClear(g_ren);
+            g_rml.render(g_ren);
+            SDL_RenderPresent(g_ren);
         } else {
-            if (g_screen == SCR_TITLE) drawTitle(t);
-            else if (g_screen == SCR_RULES) drawRules();
-            else if (g_screen == SCR_SETUP) drawSetup();
-            else if (g_screen == SCR_NET) drawNet();
-            else if (g_screen == SCR_PADTEST) drawPadCenterScreen(t);
-            else if (g_screen == SCR_AGENTS) drawAgentsCenterScreen(t);
-            else drawGame(t);
+            int mood = 0;
+            if (g_screen == SCR_GAME && g_hasGame) {
+                if (g_game.phase == Phase::Assassination) mood = 3;
+                else if (g_game.phase == Phase::MissionExecution || g_game.phase == Phase::MissionReveal) mood = 1;
+                else if (g_game.phase == Phase::GameOver) mood = (g_game.winner == Faction::Resistance) ? 4 : 3;
+            }
+            drawBackdrop(t, mood, g_themeIdx != 0);
+            if (g_introActive) {
+                drawIntro(t);
+            } else {
+                if (g_screen == SCR_TITLE) drawTitle(t);
+                else if (g_screen == SCR_RULES) drawRules();
+                else if (g_screen == SCR_SETUP) drawSetup();
+                else if (g_screen == SCR_NET) drawNet();
+                else if (g_screen == SCR_PADTEST) drawPadCenterScreen(t);
+                else if (g_screen == SCR_AGENTS) drawAgentsCenterScreen(t);
+                else drawGame(t);
+            }
+            g_fx.render();
+            if (g_screen == SCR_GAME && !g_paused && !g_historyOpen && g_peekStage == 0) drawRoundBannerOverlay(t);
+            if (g_historyOpen) drawHistoryOverlay();
+            if (g_paused && g_peekStage == 0) drawPause();
+            if (g_peekStage > 0) drawPeekOverlay(t);
+            if (g_tutorialOpen) drawTutorialOverlay();
+            if (g_confirmOpen) drawConfirmOverlay();
+            if (g_installing) drawInstalling(t);
+            else if (g_pendingModal) drawPendingModal();
+            else if (g_updateFailed) drawUpdateFailedModal();
+            else if (g_downloading) drawDownloadModal(t);
+            else if (g_checkingModal) drawCheckingModal(t);
+            else if (g_upToDateModal) drawUpToDateModal();
+            else if (g_checkFailedModal) drawCheckFailedModal();
+            else if (g_updateModal) drawUpdateModal();
+            drawScreenFade(t - g_screenChangeAt);
+            if (!g_paused && g_peekStage == 0 && !g_historyOpen) g_interstitial.render();
+            g_transition.render();
+            if (!g_toast.empty() && t < g_toastUntil) {
+                int tw = std::min(textWidth(g_fontDisp800, g_toast, 24) + 56, 1120);
+                roundedRect((W - tw) / 2, 586, tw, 44, 16, hex(0x16312D), hex(UiTheme::HEX_ID_APROVADO), 2);
+                drawText(g_fontDisp800, g_toast, 24, hex(0x86EFAC), W / 2, 609, 1);
+            }
+            SDL_RenderPresent(g_ren);
         }
-        g_fx.render();
-        if (g_screen == SCR_GAME && !g_paused && !g_historyOpen && g_peekStage == 0) drawRoundBannerOverlay(t);
-        if (g_historyOpen) drawHistoryOverlay();
-        if (g_paused && g_peekStage == 0) drawPause();
-        if (g_peekStage > 0) drawPeekOverlay(t);
-        if (g_tutorialOpen) drawTutorialOverlay();
-        if (g_confirmOpen) drawConfirmOverlay();
-        if (g_installing) drawInstalling(t);
-        else if (g_pendingModal) drawPendingModal();
-        else if (g_updateFailed) drawUpdateFailedModal();
-        else if (g_downloading) drawDownloadModal(t);
-        else if (g_checkingModal) drawCheckingModal(t);
-        else if (g_upToDateModal) drawUpToDateModal();
-        else if (g_checkFailedModal) drawCheckFailedModal();
-        else if (g_updateModal) drawUpdateModal();
-        drawScreenFade(t - g_screenChangeAt);
-        if (!g_paused && g_peekStage == 0 && !g_historyOpen) g_interstitial.render();
-        g_transition.render();
-        if (!g_toast.empty() && t < g_toastUntil) {
-            int tw = std::min(textWidth(g_fontDisp800, g_toast, 24) + 56, 1120);
-            roundedRect((W - tw) / 2, 586, tw, 44, 16, hex(0x16312D), hex(UiTheme::HEX_ID_APROVADO), 2);
-            drawText(g_fontDisp800, g_toast, 24, hex(0x86EFAC), W / 2, 609, 1);
-        }
-        SDL_RenderPresent(g_ren);
         if (!hasVsync) { // ritmo de 60fps mesmo sem vsync (ver criacao do renderer)
             Uint32 spent = SDL_GetTicks() - frameStartMs;
             if (spent < 16) SDL_Delay(16 - spent);
@@ -1836,7 +1985,7 @@ int main(int argc, char* argv[]) {
         }
         if (!updateStarted && frames >= 300) { updateStarted = true; updateCheckStart(); }
         // Conteúdo novo só entra na Home: nunca no meio da partida.
-        if (g_screen == SCR_TITLE) {
+        if (g_screen == SCR_TITLE || (g_rmlApp.loaded && g_rmlApp.layer == rml_app::Layer::Home)) {
             GameContent novoConteudo;
             if (contentTakePending(novoConteudo)) {
                 g_content = novoConteudo;
@@ -1851,7 +2000,15 @@ int main(int argc, char* argv[]) {
             if (g_checkingSince == 0.0) g_checkingSince = t;
             else if (t - g_checkingSince > 30.0) {
                 g_checkingModal = false; g_checkingSince = 0.0;
-                g_checkFailedModal = true;
+                if (g_rmlApp.loaded) {
+                    g_rmlApp.p1.updBadge = "Sem resposta";
+                    g_rmlApp.p1.updProgress = 0;
+                    g_rmlApp.p1.updProgText = "Tempo esgotado";
+                    g_rmlApp.p1.updStatusDesc = "Não recebi resposta do servidor. O jogo segue 100% normal offline.";
+                    if (g_rmlApp.layer == rml_app::Layer::Part1) g_rmlApp.part1.sync(g_rmlApp.p1);
+                } else {
+                    g_checkFailedModal = true;
+                }
             }
         } else g_checkingSince = 0.0;
         UpdateResult ur;
@@ -1859,29 +2016,87 @@ int main(int argc, char* argv[]) {
             g_diag.event(ur.manifestOk ? diag::EV_UPDATE_CHECK_OK : diag::EV_UPDATE_CHECK_FAIL);
             if (ur.hasUpdate) g_diag.event(diag::EV_UPDATE_OFFERED);
             logLine(std::string("atualizacao: resultado ") + (ur.hasUpdate ? "(OFERECER)" : "(sem oferta)"));
-            if (ur.hasUpdate && !g_updateAnswered && g_screen == SCR_TITLE) {
+            if (g_rmlApp.loaded) {
                 g_checkingModal = false;
-                g_remoteVersion = ur.remoteVersion; g_updateInfo = ur; g_updateModal = true;
-            } else if (g_checkingModal) {
-                g_checkingModal = false;
-                if (ur.manifestOk) g_upToDateModal = true;
-                else g_checkFailedModal = true;
+                if (ur.hasUpdate) {
+                    g_remoteVersion = ur.remoteVersion;
+                    g_updateInfo = ur;
+                    g_rmlApp.p1.updBadge = "Nova v" + ur.remoteVersion;
+                    g_rmlApp.p1.updProgress = 0;
+                    g_rmlApp.p1.updProgText = "Versão v" + ur.remoteVersion + " pronta para baixar";
+                    g_rmlApp.p1.updStatusDesc = "Encontrei uma versão nova do jogo. Aperte para baixar e instalar.";
+                    if (g_rmlApp.layer == rml_app::Layer::Part1 && g_rmlApp.p1.page == rml_part1::Page::Atualizar) {
+                        g_rmlApp.popupActionKind = 4;
+                        g_rmlApp.p1.popup = {true, "Atualização disponível",
+                                             "A versão v" + ur.remoteVersion + " já está disponível. Quer baixar e instalar agora?",
+                                             "Agora não", "Baixar agora", true, 1};
+                        g_rmlApp.part1.sync(g_rmlApp.p1);
+                    }
+                } else if (ur.manifestOk) {
+                    g_rmlApp.p1.updBadge = "Em dia";
+                    g_rmlApp.p1.updProgress = 0;
+                    g_rmlApp.p1.updProgText = "Nada baixando agora";
+                    g_rmlApp.p1.updStatusDesc = "Você já está na versão mais recente (v" + std::string(kVersion) + ").";
+                    if (g_rmlApp.layer == rml_app::Layer::Part1) g_rmlApp.part1.sync(g_rmlApp.p1);
+                } else {
+                    g_rmlApp.p1.updBadge = "Sem internet";
+                    g_rmlApp.p1.updProgress = 0;
+                    g_rmlApp.p1.updProgText = "Sem conexão no momento";
+                    g_rmlApp.p1.updStatusDesc = "Não consegui conectar agora. Sem problema — o jogo funciona 100% offline.";
+                    if (g_rmlApp.layer == rml_app::Layer::Part1) g_rmlApp.part1.sync(g_rmlApp.p1);
+                }
+            } else {
+                if (ur.hasUpdate && !g_updateAnswered && g_screen == SCR_TITLE) {
+                    g_checkingModal = false;
+                    g_remoteVersion = ur.remoteVersion; g_updateInfo = ur; g_updateModal = true;
+                } else if (g_checkingModal) {
+                    g_checkingModal = false;
+                    if (ur.manifestOk) g_upToDateModal = true;
+                    else g_checkFailedModal = true;
+                }
             }
         }
         if (g_downloading && !g_updateDone) {
             DownloadStatus ds = updateDownloadPoll();
             g_dlStatus = ds;
-            if (ds.state == DownloadState::Done) { g_diag.event(diag::EV_DOWNLOAD_OK); g_updateDone = true; g_updateDoneAt = elapsedSec(); }
-            else if (ds.state == DownloadState::Failed || ds.state == DownloadState::Cancelled) {
-                g_downloading = false;
-                if (ds.state == DownloadState::Cancelled) {
-                    g_diag.event(diag::EV_DOWNLOAD_CANCEL);
-                    toast("Download cancelado. O jogo segue na versão atual.", 6);
-                } else {
-                    g_diag.event(diag::EV_DOWNLOAD_FAIL);
-                    g_updateFailStep = ds.step; g_updateFailDetail = ds.detail;
-                    g_updateFailed = true;
+            if (g_rmlApp.loaded) {
+                int pct = (ds.total > 0)
+                    ? std::max(0, std::min(100, int((ds.downloaded * 100LL) / ds.total)))
+                    : std::max(g_rmlApp.p1.updProgress, 10);
+                g_rmlApp.p1.updProgress = pct;
+                g_rmlApp.p1.updBadge = "Baixando " + std::to_string(pct) + "%";
+                g_rmlApp.p1.updProgText = ds.step.empty() ? ("Baixando... " + std::to_string(pct) + "%") : ds.step;
+            }
+            if (ds.state == DownloadState::Done) {
+                g_diag.event(diag::EV_DOWNLOAD_OK);
+                g_updateDone = true;
+                g_updateDoneAt = elapsedSec();
+                if (g_rmlApp.loaded) {
+                    g_rmlApp.p1.updProgress = 100;
+                    g_rmlApp.p1.updBadge = "Instalada";
+                    g_rmlApp.p1.updProgText = "Atualização pronta! Fechando o jogo em instantes...";
+                    g_rmlApp.p1.updStatusDesc = "Atualização instalada com sucesso. Abra o jogo novamente pelo menu do Switch.";
                 }
+            } else if (ds.state == DownloadState::Failed || ds.state == DownloadState::Cancelled) {
+                g_downloading = false;
+                if (g_rmlApp.loaded) {
+                    g_rmlApp.p1.updProgress = 0;
+                    g_rmlApp.p1.updBadge = (ds.state == DownloadState::Cancelled) ? "Cancelado" : "Falha";
+                    g_rmlApp.p1.updProgText = (ds.state == DownloadState::Cancelled) ? "Download cancelado" : "Erro ao baixar";
+                    g_rmlApp.p1.updStatusDesc = "O jogo segue funcionando normalmente na versão atual (v" + std::string(kVersion) + ").";
+                } else {
+                    if (ds.state == DownloadState::Cancelled) {
+                        g_diag.event(diag::EV_DOWNLOAD_CANCEL);
+                        toast("Download cancelado. O jogo segue na versão atual.", 6);
+                    } else {
+                        g_diag.event(diag::EV_DOWNLOAD_FAIL);
+                        g_updateFailStep = ds.step; g_updateFailDetail = ds.detail;
+                        g_updateFailed = true;
+                    }
+                }
+            }
+            if (g_rmlApp.loaded && g_rmlApp.layer == rml_app::Layer::Part1) {
+                g_rmlApp.part1.sync(g_rmlApp.p1);
             }
         }
         if (g_downloading && g_updateDone && elapsedSec() - g_updateDoneAt >= 3.5) {
@@ -1894,8 +2109,8 @@ int main(int argc, char* argv[]) {
         }
         if (t - lastHeartbeat >= 5.0) {
             lastHeartbeat = t;
-            snprintf(buf, sizeof(buf), "heartbeat cliques=%ld mem=%.1fMiB fps=%.0f tela=%d fase=%d",
-                     g_clicks, memUsedMiB(), fps, int(g_screen), g_hasGame ? int(g_game.phase) : -1);
+            snprintf(buf, sizeof(buf), "heartbeat cliques=%ld mem=%.1fMiB fps=%.0f rml=%d layer=%d",
+                     g_clicks, memUsedMiB(), fps, int(g_rmlApp.loaded), int(g_rmlApp.layer));
             logLineSoft(buf);
         }
     }
@@ -1906,7 +2121,7 @@ int main(int argc, char* argv[]) {
     g_sfx.shutdown();
     updateNetShutdown();
     if (g_log) fclose(g_log);
-    g_rmlHome.unload();
+    g_rmlApp.shutdown();
     g_rml.shutdown();
     uiShutdown();
     SDL_DestroyRenderer(g_ren); SDL_DestroyWindow(win); SDL_Quit(); romfsExit();

@@ -1,0 +1,15 @@
+<rml>
+<head>
+    <title>A Resistência — Partida</title>
+    <link type="text/rcss" href="common.rcss"/>
+    <link type="text/rcss" href="part2.rcss"/>
+</head>
+<body>
+    <div id="p2-root" class="p2-root">
+        <img id="p2-mood-glow" class="p2-mood-glow" src="icons/glow_mood_gold.png"/>
+        <div id="p2-stage" style="position:relative;z-index:1;flex:1;width:100%;display:flex;flex-direction:column;"></div>
+        <div id="p2-auto-bar" class="auto-bar-track"><div id="p2-auto-fill" class="auto-bar-fill"></div></div>
+        <div id="p2-toast" class="p2-toast"></div>
+    </div>
+</body>
+</rml>

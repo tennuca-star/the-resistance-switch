@@ -1,3 +1,21 @@
+## v0.19.2 — Jogo Completo em RmlUi (`JOGO_COMPLETO_PARA_ANTIGRAVITY.md`)
+
+- **Jogo inteiro migrado para HTML/CSS nativo em RmlUi 6.1 (`part1.rml/.rcss`, `part2.rml/.rcss`, `rml_part1.h`, `rml_part2.h`, `rml_app.h`, `main.cpp`):** espelho 1:1 do arquivo aprovado `docs/ui/JOGO_COMPLETO_PARA_ANTIGRAVITY.md` sobre o palco mestre **1920×1080** com redução limpa para **1280×720** (`dp = outW / 1920.0f`), mantendo a Home `v0.19.1` intacta.
+- **Parte 1 completa (9 telas + popup compartilhado):**
+  - **Nova Partida (Onde jogar)** com Jogar na TV e Modo Tabuleiro marcado como **Em breve** (Parte 3).
+  - **Quantos jogadores (5–10)** com divisão ao vivo Resistência × Espiões.
+  - **Central de Controles** (1 controle para todos, 1 par Joy-Con separado com `SL+SR`, 3+ controles até 8) + **Testar controles** com mapa ao vivo de botões por posição e checklist de 8 itens.
+  - **Regras da partida** (Clássico vs. Completo, Votação Secreta vs. Aberta, 6 switches de papéis especiais).
+  - **Continuar** (resumo real da partida salva com placar, 5 bolinhas R1–R5 e confirmação para apagar), **Regras (5 passos)** com navegação `L/R`, **Ajustes (4 abas + Agentes 1 de 18 com renomear via teclado nativo `swkbd` salvo em `primos-perfis.txt`)** e **Atualizar** (integrado ao atualizador real com barra de progresso e fechamento limpo para a Home do Switch).
+- **Parte 2 completa (16 telas de partida):**
+  - **Quem vai jogar?** (grade 5–10 jogadores, trocar agente, alternar robô).
+  - **Pré-jogo (6s)**, **Cortina privada**, **Revelação de papel** (cartão 540×580 + parceiros/infiltrados), **Hora de debater** (só inicia ao apertar `+` Start), **Rodada Intro (6,5s)** e **Intersticiais (6s)** com barra dourada de progresso.
+  - **Placar de Futebol no topo (216px)** com painel central alternando automaticamente a cada **6,8s** entre instrução da vez e bolinhas `R1–R5` + trilha de rejeições.
+  - **Montar Equipe (5–10 cards)** com recorte nativo `rect` nos retratos `500×500` (zero vazamento), aba vertical dourada **Histórico da Partida**, **Dossiê de 5 colunas**, **Votação** (secreta ou aberta, sequencial ou simultânea multi-controle) + **Resultado (6,5s)**.
+  - **Missão Secreta** com botões gigantes **SUCESSO / SABOTAR** idênticos dos dois lados e correção silenciosa (Resistência apertando Sabotar grava Sucesso sem diferença visual, sonora ou de vibração), **Revelação** com animação 60 FPS (4,2s embaralhando + 0,8s por carta + 6s resultado), **Tiro Final do Assassino**, **Fim de Jogo** (papéis revelados com Resistência em azul e Infiltrados em vermelho) e **Pausa**.
+- **Assets 2× gerados a partir dos SVGs e fotos oficiais (`tools/gen_full_game_assets.py`):** 18 retratos `500×500` (`native/romfs/ui/agents/agente_01..18.jpg` + círculos `96×96`), 57 ícones SVG rasterizados em 2×, 14 títulos metálicos/dourados, molduras arredondadas e pílulas/bolinhas sem emendas.
+- **Regras preservadas:** botões genéricos por posição (sem letras e sem `ZL+ZR`), `Voltar` em todas as telas, vibração neutra igual para todos, bots completos (líder, votação, missão e tiro final), auto-save em standby com ressincronização de timers (`shiftTimers`) e atualizador com fechamento limpo.
+
 ## v0.19.1 — Home Aprovada 1:1 em RmlUi (`HOME_APROVADA.md`)
 
 - **Espelho fiel 1:1 da Home aprovada (`docs/ui/HOME_APROVADA.md`, `native/romfs/ui/home.rml`, `home.rcss`, `common.rcss`, `rml_home.h`):** construída sobre o palco mestre Full HD **1920×1080** com redução limpa para **1280×720** (`dp = outW / 1920.0f`), fontes **Saira Condensed (600/700/800)** e **Barlow (500/600/700)** carregadas via FreeType, título metálico `A RESISTÊNCIA` + filete dourado `190×4px` + cápsula discreta `v0.19.1` (sem relógio/data no cabeçalho).

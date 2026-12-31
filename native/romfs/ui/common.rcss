@@ -17,6 +17,39 @@
     padding: 0dp;
 }
 
+div {
+    display: block;
+}
+
+.micro-ic {
+    width: 24dp;
+    height: 24dp;
+    margin-right: 8dp;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.micro-ic-sm {
+    width: 18dp;
+    height: 18dp;
+    margin-right: 6dp;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.star-ic {
+    width: 20dp;
+    height: 20dp;
+    margin-left: 4dp;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+.qty-arrow-ic {
+    width: 30dp;
+    height: 30dp;
+}
+
 body {
     width: 100%;
     height: 100%;

@@ -20,6 +20,7 @@
 #include "ui_home.h"
 #include "rml_backend.h"
 #include "rml_home.h"
+#include "rml_app.h"
 #include "ui_setup_flow.h"
 #include "ui_pad_center.h"
 #include "ui_agents_center.h"
@@ -30,7 +31,7 @@
 #include "ui_dossier.h"
 #include "version.h"
 static rml_bridge::Runtime g_rml;
-static rml_home::Screen g_rmlHome;
+static rml_app::App g_rmlApp;
 static game::GameState g_game;
 static int g_customColor[18] = {0};
 static Color playerAccentColor(const game::Player& p){ int fi=p.familyId; if(fi>=0&&fi<18) return C_AVATAR[g_customColor[fi]%10]; return C_AVATAR[p.id%10]; }
@@ -269,14 +270,13 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
     drawBackdrop(0.0, redMood ? 2 : 0, false);
 
     if (id == "home_com_save" || id == "home_sem_save" || id == "home_popup_update") {
-        if (g_rml.ok && g_rmlHome.loaded) {
+        if (g_rml.ok && g_rmlApp.home.loaded) {
             bool hasSave = (id != "home_sem_save");
             bool popupOpen = (id == "home_popup_update");
             std::string verPill = std::string("v") + APP_VERSION_STR;
-            g_rmlHome.setVisible(true);
-            g_rmlHome.sync(hasSave, popupOpen ? 4 : 0, "8 jogadores", "Rodada 2 de 5",
-                           verPill, popupOpen, 1);
-            // Duas atualizacoes para assentar transicoes instantaneas no screenshot
+            g_rmlApp.setLayer(rml_app::Layer::Home);
+            g_rmlApp.home.sync(hasSave, popupOpen ? 4 : 0, "8 jogadores", "Rodada 2 de 5",
+                               verPill, popupOpen, 1);
             g_rml.ctx->Update();
             g_rml.render(g_ren);
             return;
@@ -712,39 +712,36 @@ int main(int argc, char** argv) {
 
     g_romfsPrefix = "native/romfs/";
     loadAllFonts();
-    bool rmlOk = g_rml.init(g_ren, g_romfsPrefix, nullptr, nullptr) && g_rmlHome.load(g_rml);
+    bool rmlOk = g_rml.init(g_ren, g_romfsPrefix, nullptr, nullptr) && g_rmlApp.init(g_rml);
     if (!rmlOk) fprintf(stderr, "[AVISO] RmlUi nao inicializou no preview; usando fallback SDL2\n");
 
     if (argc >= 2 && std::string(argv[1]) == "--bench-rmlui") {
         if (!rmlOk) { fprintf(stderr, "[ERRO] RmlUi falhou ao iniciar!\n"); return 2; }
         std::string verPill = std::string("v") + APP_VERSION_STR;
-        g_rmlHome.sync(true, 0, "8 jogadores", "Rodada 2 de 5", verPill, false, 1);
+        g_rmlApp.setLayer(rml_app::Layer::Home);
+        g_rmlApp.home.sync(true, 0, "8 jogadores", "Rodada 2 de 5", verPill, false, 1);
         g_rml.render(g_ren);
 
-        // Teste real de toque/clique no card ATUALIZAR (x~1020, y~548 em 1280x720)
         g_rml.processTouchDown(1020, 548);
         g_rml.processTouchUp(1020, 548);
-        auto evUpdCard = g_rmlHome.takeClick();
+        auto evUpdCard = g_rmlApp.home.takeClick();
 
-        // Teste real de toque/clique no card CONTINUAR (x~920, y~280 em 1280x720)
         g_rml.processTouchDown(920, 280);
         g_rml.processTouchUp(920, 280);
-        auto evCont = g_rmlHome.takeClick();
+        auto evCont = g_rmlApp.home.takeClick();
 
-        // Teste do popup "Atualizar o jogo?": abre e clica em "Atualizar" (x~720, y~435 em 1280x720)
-        g_rmlHome.sync(true, 4, "8 jogadores", "Rodada 2 de 5", verPill, true, 1);
+        g_rmlApp.home.sync(true, 4, "8 jogadores", "Rodada 2 de 5", verPill, true, 1);
         g_rml.render(g_ren);
         g_rml.processTouchDown(720, 435);
         g_rml.processTouchUp(720, 435);
-        auto evPopConfirm = g_rmlHome.takeClick();
-        g_rmlHome.sync(true, 0, "8 jogadores", "Rodada 2 de 5", verPill, false, 1);
+        auto evPopConfirm = g_rmlApp.home.takeClick();
+        g_rmlApp.home.sync(true, 0, "8 jogadores", "Rodada 2 de 5", verPill, false, 1);
 
-        // Benchmark separado: (A) custo de CPU da RmlUi (DOM+CSS+Flexbox Update)
         Uint64 freq = SDL_GetPerformanceFrequency();
         const int N = 120;
         Uint64 u0 = SDL_GetPerformanceCounter();
         for (int i = 0; i < N; i++) {
-            g_rmlHome.sync(true, (i / 15) % 5, "8 jogadores", "Rodada 2 de 5", verPill, false, 1);
+            g_rmlApp.home.sync(true, (i / 15) % 5, "8 jogadores", "Rodada 2 de 5", verPill, false, 1);
             g_rml.ctx->Update();
         }
         Uint64 u1 = SDL_GetPerformanceCounter();
@@ -759,7 +756,7 @@ int main(int argc, char** argv) {
                evUpdCard == rml_home::ClickEvent::CardUpdate ? "OK" : "FAIL",
                evCont == rml_home::ClickEvent::CardContinue ? "OK" : "FAIL",
                evPopConfirm == rml_home::ClickEvent::PopupConfirm ? "OK" : "FAIL");
-        g_rmlHome.unload();
+        g_rmlApp.shutdown();
         g_rml.shutdown();
         uiShutdown();
         SDL_DestroyRenderer(g_ren);
@@ -771,7 +768,161 @@ int main(int argc, char** argv) {
                 evPopConfirm == rml_home::ClickEvent::PopupConfirm) ? 0 : 3;
     }
 
-    if (argc >= 2 && std::string(argv[1]) == "--all") {
+    if (argc >= 2 && std::string(argv[1]) == "--v0192") {
+        if (!rmlOk) { fprintf(stderr, "[ERRO] RmlUi falhou ao iniciar!\n"); return 2; }
+        std::string dir = (argc >= 3 && std::string(argv[2]) != "1080") ? argv[2] : "preview_real";
+        mkdir(dir.c_str(), 0755);
+
+        std::mt19937 rng(42);
+        g_game = makeDemoState(8, 1, 0, 1, 1);
+        g_rmlApp.gameState = &g_game;
+        g_rmlApp.rng = &rng;
+        g_rmlApp.p1.versionStr = std::string("v") + APP_VERSION_STR;
+        g_rmlApp.p1.savePlayers = 8;
+        g_rmlApp.p1.saveRound = 2;
+        g_rmlApp.p1.saveResScore = 1;
+        g_rmlApp.p1.saveSpyScore = 0;
+        g_rmlApp.p1.saveMissionState[0] = 1;
+
+        auto renderShot = [&](const std::string& filename) {
+            SDL_SetRenderDrawColor(g_ren, 11, 18, 29, 255);
+            SDL_RenderClear(g_ren);
+            g_rml.ctx->Update();
+            g_rml.render(g_ren);
+            SDL_RenderPresent(g_ren);
+            std::string path = dir + "/" + filename;
+            if (saveSurfacePng(surf, path)) printf("[OK] %s\n", path.c_str());
+            else fprintf(stderr, "[ERRO] %s: %s\n", path.c_str(), IMG_GetError());
+        };
+
+        // 01 Home
+        g_rmlApp.setLayer(rml_app::Layer::Home);
+        g_rmlApp.home.sync(true, 0, "8 jogadores", "Rodada 2 de 5", g_rmlApp.p1.versionStr, false, 1);
+        renderShot("01_home.png");
+
+        // Parte 1
+        g_rmlApp.setLayer(rml_app::Layer::Part1);
+        g_rmlApp.p1.popup.open = false;
+
+        g_rmlApp.p1.page = rml_part1::Page::Modo; g_rmlApp.p1.modoFocus = 0;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("02_modo.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::Quantidade; g_rmlApp.p1.playerCount = 8;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("03_quantidade.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::Controles; g_rmlApp.p1.controlMode = 0; g_rmlApp.p1.ctrlFocus = 0;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("04_controles.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::Testar;
+        g_rmlApp.p1.testChecked[0] = true; g_rmlApp.p1.testChecked[3] = true; g_rmlApp.p1.testLit[8] = true;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("05_testar.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::RegrasPartida; g_rmlApp.p1.completeMode = true; g_rmlApp.p1.rpFocus = 1;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("06_regras_partida.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::Continuar; g_rmlApp.p1.contFocus = 0;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("07_continuar.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::Regras; g_rmlApp.p1.ruleStep = 0; g_rmlApp.p1.ruleFocus = 1;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("08_regras.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::Ajustes; g_rmlApp.p1.settingsTab = 0; g_rmlApp.p1.settingsFocus = 0;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("09_ajustes.png");
+
+        g_rmlApp.p1.settingsTab = 3; g_rmlApp.p1.agentIdx = 0; g_rmlApp.p1.agentName = "Thiago";
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("09b_ajustes_agentes.png");
+
+        g_rmlApp.p1.page = rml_part1::Page::Atualizar; g_rmlApp.p1.updFocus = 0;
+        g_rmlApp.part1.sync(g_rmlApp.p1); renderShot("10_atualizar.png");
+
+        // Parte 2
+        g_rmlApp.setLayer(rml_app::Layer::Part2);
+        g_rmlApp.initSeatsForCount(8);
+        g_rmlApp.p2.cursor = 0;
+        g_rmlApp.p2.phase = rml_part2::Phase::Quem;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("11_quem_8p.png");
+
+        g_rmlApp.syncP2FromGameState();
+        g_rmlApp.p2.phase = rml_part2::Phase::PreJogo; g_rmlApp.p2.autoProgressPct = 40;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("12_prejogo.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Cortina; g_rmlApp.p2.rolePersonIdx = 0; g_rmlApp.p2.autoProgressPct = -1;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("13_papel_cortina.png");
+
+        g_rmlApp.fillRoleScreen(0);
+        g_rmlApp.p2.phase = rml_part2::Phase::Papel;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("14_papel_resistencia.png");
+
+        g_rmlApp.fillRoleScreen(2);
+        g_rmlApp.p2.phase = rml_part2::Phase::Papel;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("15_papel_infiltrado.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Debate;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("16_debate_start.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::RodadaIntro; g_rmlApp.p2.introEyebrow = "Rodada 2"; g_rmlApp.p2.autoProgressPct = 35;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("16b_rodada_intro.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Equipe; g_rmlApp.p2.scorePanel = 0; g_rmlApp.p2.cursor = 1; g_rmlApp.p2.autoProgressPct = -1;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("17_equipe_8p.png");
+
+        g_rmlApp.p2.scorePanel = 1;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("17b_equipe_placar_rodadas.png");
+
+        // Equipe 5p & 10p checks
+        g_game = makeDemoState(5, 1, 0, 1, 0);
+        g_rmlApp.syncP2FromGameState();
+        g_rmlApp.p2.phase = rml_part2::Phase::Equipe; g_rmlApp.p2.scorePanel = 0; g_rmlApp.p2.cursor = 0;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("17c_equipe_5p.png");
+
+        g_game = makeDemoState(10, 1, 1, 2, 1);
+        g_rmlApp.syncP2FromGameState();
+        g_rmlApp.p2.phase = rml_part2::Phase::Equipe; g_rmlApp.p2.scorePanel = 0; g_rmlApp.p2.cursor = 2;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("17d_equipe_10p.png");
+
+        // Volta p/ 8p para restante
+        g_game = makeDemoState(8, 1, 0, 1, 1);
+        g_rmlApp.syncP2FromGameState();
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Dossie;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("18_dossie.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Votacao;
+        g_rmlApp.p2.votes = {1, 0, 1, -1, -1, -1, -1, -1};
+        g_rmlApp.p2.voterIdx = 3; g_rmlApp.p2.simultaneous = false; g_rmlApp.p2.openVote = false;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("19b_votacao_ativa.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::VotacaoResultado;
+        g_rmlApp.p2.votes = {1, 0, 1, 1, 1, 0, 1, 1};
+        g_rmlApp.p2.voteApproved = true; g_rmlApp.p2.voteYesCount = 6; g_rmlApp.p2.voteNoCount = 2; g_rmlApp.p2.autoProgressPct = 45;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("19_votacao_resultado.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Missao;
+        g_rmlApp.p2.missionTeam = {0, 2, 4, 5};
+        g_rmlApp.p2.missionDone = {1, 1, 0, 0};
+        g_rmlApp.p2.missionQueueIdx = 2; g_rmlApp.p2.autoProgressPct = -1;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("20b_missao_ativa.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Revelacao;
+        g_rmlApp.p2.revealCards = {1, 0, 1, 1};
+        g_rmlApp.p2.revealShuffling = true; g_rmlApp.p2.revealFlippedCount = 0; g_rmlApp.p2.revealElapsed = 1.6;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("21_revelacao_embaralha.png");
+
+        g_rmlApp.p2.revealShuffling = false; g_rmlApp.p2.revealFlippedCount = 4; g_rmlApp.p2.revealResWon = false;
+        g_rmlApp.p2.revealElapsed = 8.0; g_rmlApp.p2.autoProgressPct = 60;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("21b_revelacao_cartas.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::TiroFinal; g_rmlApp.p2.cursor = 0; g_rmlApp.p2.autoProgressPct = -1;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("22_tiro_final.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Fim; g_rmlApp.p2.resWonGame = true; g_rmlApp.p2.resScore = 3; g_rmlApp.p2.spyScore = 1; g_rmlApp.p2.fimFocus = 0;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("23_fim_de_jogo.png");
+
+        g_rmlApp.p2.phase = rml_part2::Phase::Pausa; g_rmlApp.p2.pauseFocus = 0;
+        g_rmlApp.part2.sync(g_rmlApp.p2); renderShot("24_pausa.png");
+
+        printf("\nExportadas todas as telas v0.19.2 (%dx%d) em %s/\n", outW, outH, dir.c_str());
+    } else if (argc >= 2 && std::string(argv[1]) == "--all") {
         std::string dir = (argc >= 3) ? argv[2] : "preview_real";
         if (argc >= 4) g_avatarStyle = atoi(argv[3]);
         mkdir(dir.c_str(), 0755);
@@ -837,7 +988,7 @@ int main(int argc, char** argv) {
         printf("Saved %s (%dx%d)\n", outPath.c_str(), outW, outH);
     }
 
-    g_rmlHome.unload();
+    g_rmlApp.shutdown();
     g_rml.shutdown();
     uiShutdown();
     SDL_DestroyRenderer(g_ren);

@@ -1,0 +1,613 @@
+<rml>
+<head>
+    <title>A Resistência — Parte 1</title>
+    <link type="text/rcss" href="common.rcss"/>
+    <link type="text/rcss" href="part1.rcss"/>
+</head>
+<body>
+    <!-- ==================== 3.2 ONDE JOGAR ==================== -->
+    <div id="scr-modo" class="p1-screen active">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:465dp;" src="icons/title_nova_partida.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="steps-bar">
+            <span class="step-pill on">Onde jogar</span>
+            <span class="step-pill">Jogadores</span>
+            <span class="step-pill">Controles</span>
+            <span class="step-pill">Regras da partida</span>
+            <span class="step-pill">Quem vai jogar</span>
+        </div>
+        <div class="p1-body">
+            <div class="p1-row">
+                <div id="modo-tv" class="mode-card sel" data-act="modo-tv">
+                    <div class="mode-copy">
+                        <div class="p1-eyebrow">NA TELA GRANDE</div>
+                        <div class="p1-big">JOGAR NA TV</div>
+                        <div class="mode-topics">
+                            <span class="mode-topic">• Todo mundo na TV</span>
+                            <span class="mode-topic">• Controles na mão</span>
+                            <span class="mode-topic">• Nome gigante de longe</span>
+                        </div>
+                    </div>
+                    <img class="mode-emblem" src="icons/ico_tv_gold.png"/>
+                </div>
+                <div id="modo-board" class="mode-card soon" data-act="modo-board">
+                    <div class="mode-copy">
+                        <div class="p1-eyebrow">EM BREVE</div>
+                        <div class="p1-big">MODO TABULEIRO</div>
+                        <span class="soon-badge">EM BREVE</span>
+                        <div class="mode-topics">
+                            <span class="mode-topic">• O Switch vira o tabuleiro</span>
+                            <span class="mode-topic">• Ainda não dá pra entrar</span>
+                            <span class="mode-topic">• Por enquanto, jogue na TV</span>
+                        </div>
+                    </div>
+                    <img class="mode-emblem" src="icons/ico_board_gold.png"/>
+                </div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_stick.png"/><span class="footer-label">Escolher</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Continuar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== 3.3 QUANTIDADE DE JOGADORES ==================== -->
+    <div id="scr-quantidade" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:687dp;" src="icons/title_quantos_jogadores.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="steps-bar">
+            <span class="step-pill done">Onde jogar</span>
+            <span class="step-pill on">Jogadores</span>
+            <span class="step-pill">Controles</span>
+            <span class="step-pill">Regras da partida</span>
+            <span class="step-pill">Quem vai jogar</span>
+        </div>
+        <div class="p1-body">
+            <div class="qty-wrap">
+                <div class="qty-counter">
+                    <div class="qty-arrow" data-act="qty-up"><img class="qty-arrow-ic" src="icons/ic_arrow_up.png"/></div>
+                    <div id="qty-num" class="qty-num">8</div>
+                    <div class="qty-label">JOGADORES</div>
+                    <div class="qty-arrow" data-act="qty-dn"><img class="qty-arrow-ic" src="icons/ic_arrow_dn.png"/></div>
+                    <div class="qty-range">de 5 a 10 pessoas</div>
+                </div>
+                <div class="qty-side">
+                    <div id="qty-hdr" class="p1-eyebrow">COM 8 JOGADORES, FICA ASSIM:</div>
+                    <div class="qty-teams">
+                        <div class="qty-team blue">
+                            <div class="qty-team-copy">
+                                <span id="qty-res" class="qty-team-num">5</span>
+                                <span class="qty-team-name">RESISTÊNCIA</span>
+                                <span class="qty-team-sub">Vencem com 3 missões<br/>de sucesso</span>
+                            </div>
+                            <img class="qty-team-ico" src="icons/ico_res_blue.png"/>
+                        </div>
+                        <div class="qty-team red">
+                            <div class="qty-team-copy">
+                                <span id="qty-spy" class="qty-team-num">3</span>
+                                <span class="qty-team-name">ESPIÕES</span>
+                                <span class="qty-team-sub">Vencem sabotando<br/>3 missões</span>
+                            </div>
+                            <img class="qty-team-ico" src="icons/ico_spy_red.png"/>
+                        </div>
+                    </div>
+                    <div class="p1-desc">Use <span class="p1-gold">cima e baixo</span> pra alterar. O jogo separa os times sozinho.</div>
+                    <div class="qty-next-wrap">
+                        <div id="qty-next" class="cta-pill gold sel" data-act="qty-next"><span>Ir para os controles</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_ud.png"/><span class="footer-label">Alterar</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Continuar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== 3.4 CENTRAL DE CONTROLES ==================== -->
+    <div id="scr-controles" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:724dp;" src="icons/title_central_de_controles.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="steps-bar">
+            <span class="step-pill done">Onde jogar</span>
+            <span class="step-pill done">Jogadores</span>
+            <span class="step-pill on">Controles</span>
+            <span class="step-pill">Regras da partida</span>
+            <span class="step-pill">Quem vai jogar</span>
+        </div>
+        <div class="p1-body">
+            <div class="p1-guide-q">Como vocês vão jogar?</div>
+            <div class="scen-grid">
+                <div id="scen-0" class="scen-card chosen sel" data-act="scen-0">
+                    <img class="chosen-badge" src="icons/ico_chosen_check.png"/>
+                    <div class="p1-eyebrow">SÓ TEM 1 CONTROLE</div>
+                    <div class="scen-draw">
+                        <img class="scen-ctrl-img" src="icons/ctrl_one.png"/>
+                        <span class="scen-arrow">→</span>
+                        <img class="scen-person" src="icons/ico_person_gold.png"/>
+                        <img class="scen-person" src="icons/ico_person_blue.png"/>
+                        <img class="scen-person" src="icons/ico_person_blue.png"/>
+                    </div>
+                    <div class="scen-title">UM CONTROLE PARA TODOS</div>
+                    <div class="scen-desc">Passa de mão em mão.<br/>A tela chama o nome, a pessoa<br/>vota em segredo e passa adiante.</div>
+                    <div class="scen-how">Segure normal, com as duas mãos</div>
+                </div>
+                <div id="scen-1" class="scen-card" data-act="scen-1">
+                    <img class="chosen-badge" src="icons/ico_chosen_check.png"/>
+                    <div class="p1-eyebrow">JOY-CON SEPARADO</div>
+                    <div class="scen-draw-col">
+                        <img class="scen-jc-img" src="icons/ctrl_joycon.png"/>
+                        <img class="scen-jc-img" src="icons/ctrl_joycon.png"/>
+                    </div>
+                    <div class="scen-title">UM PAR PARA DUAS PESSOAS</div>
+                    <div class="scen-desc">Deite cada metade: vira um<br/>controle pra cada pessoa.<br/>Aperte <span class="p1-gold">SL + SR</span> pra registrar.</div>
+                    <div class="scen-how">Deitado, com a parte dourada pra cima</div>
+                </div>
+                <div id="scen-2" class="scen-card" data-act="scen-2">
+                    <img class="chosen-badge" src="icons/ico_chosen_check.png"/>
+                    <div class="p1-eyebrow">CADA UM COM O SEU</div>
+                    <div class="scen-draw">
+                        <img class="scen-ctrl-img" src="icons/ctrl_one.png"/>
+                        <img class="scen-person" src="icons/ico_person_gold.png"/>
+                        <img class="scen-person" src="icons/ico_person_blue.png"/>
+                        <img class="scen-person" src="icons/ico_person_blue.png"/>
+                        <img class="scen-person" src="icons/ico_person_blue.png"/>
+                    </div>
+                    <div class="scen-title">TRÊS OU MAIS CONTROLES</div>
+                    <div class="scen-desc">Todo mundo vota junto, em segredo.<br/>Máximo <span class="p1-gold">8 controles</span>: com 9–10,<br/>quem ficar sem vota na vez.</div>
+                    <div class="scen-how">Um controle inteiro pra cada pessoa</div>
+                </div>
+            </div>
+            <div id="ctrl-msg" class="ctrl-msg">Escolha um cenário e aperte <span class="p1-gold">Registrar controles</span>.</div>
+            <div class="ctrl-actions">
+                <div id="ctrl-act-0" class="cta-pill" data-act="ctrl-reg"><span>1 · Registrar controles</span></div>
+                <div id="ctrl-act-1" class="cta-pill" data-act="ctrl-test"><span>2 · Testar botões</span></div>
+                <div id="ctrl-act-2" class="cta-pill" data-act="ctrl-disc"><span>Se um controle desligar</span></div>
+                <div id="ctrl-act-3" class="cta-pill gold" data-act="ctrl-next"><span>Ir para as regras</span></div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_stick.png"/><span class="footer-label">Escolher</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Continuar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== TESTAR CONTROLES ==================== -->
+    <div id="scr-testar" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:598dp;" src="icons/title_testar_controles.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="p1-body">
+            <div class="p1-guide-q">Aperte cada botão no seu controle</div>
+            <div class="test-wrap">
+                <div class="test-pad">
+                    <div id="tb-sl" class="tbtn tb-sl"><span>SL</span></div>
+                    <div id="tb-sr" class="tbtn tb-sr"><span>SR</span></div>
+                    <div id="tb-minus" class="tbtn tb-minus"><span>−</span></div>
+                    <div id="tb-plus" class="tbtn tb-plus"><span>+</span></div>
+                    <div id="tb-stick" class="tbtn tb-stick"><span>MANCHINHA</span></div>
+                    <div id="tb-up" class="tbtn tb-up"><span>CIMA</span></div>
+                    <div id="tb-down" class="tbtn tb-down"><span>BAIXO</span></div>
+                    <div id="tb-left" class="tbtn tb-left"><span>ESQ.</span></div>
+                    <div id="tb-right" class="tbtn tb-right"><span>DIR.</span></div>
+                </div>
+                <div class="check-panel">
+                    <div class="check-title">Conferindo um por um</div>
+                    <div id="chk-right" class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>Posição da direita — confirmar</span></div>
+                    <div id="chk-down"  class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>Posição de baixo — voltar</span></div>
+                    <div id="chk-up"    class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>Posição de cima</span></div>
+                    <div id="chk-left"  class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>Posição da esquerda</span></div>
+                    <div id="chk-stick" class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>Manchinha — mover a escolha</span></div>
+                    <div id="chk-plus"  class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>Botão + — confirmar</span></div>
+                    <div id="chk-minus" class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>Botão − — pausa</span></div>
+                    <div id="chk-slsr"  class="check-item"><span class="check-box"><img class="micro-ic-sm" style="margin:0dp;" src="icons/ic_check_dark.png"/></span><span>SL + SR — só no Joy-Con deitado</span></div>
+                    <div id="test-verdict" class="test-verdict">Faltam 8 pra conferir…</div>
+                    <div class="ctrl-actions">
+                        <div id="test-reset" class="cta-pill" data-act="test-reset"><span>Testar de novo</span></div>
+                        <div id="test-back" class="cta-pill gold sel" data-act="back"><span>Pronto, voltar</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_stick.png"/><span class="footer-label">Escolher</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Confirmar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== 3.5 REGRAS DA PARTIDA ==================== -->
+    <div id="scr-regras-partida" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:630dp;" src="icons/title_regras_da_partida.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="steps-bar">
+            <span class="step-pill done">Onde jogar</span>
+            <span class="step-pill done">Jogadores</span>
+            <span class="step-pill done">Controles</span>
+            <span class="step-pill on">Regras da partida</span>
+            <span class="step-pill">Quem vai jogar</span>
+        </div>
+        <div class="p1-body">
+            <div class="rp-top">
+                <div id="rp-classic" class="rp-mode-card chosen sel" data-act="rp-classic">
+                    <img class="chosen-badge" src="icons/ico_chosen_check.png"/>
+                    <div class="p1-eyebrow">PRA COMEÇAR</div>
+                    <div class="rp-mode-big">CLÁSSICO</div>
+                    <div class="rp-mode-line"><img class="micro-ic-sm" src="icons/ic_check_green.png"/><span>Resistência e Espiões</span></div>
+                    <div class="rp-mode-line"><img class="micro-ic-sm" src="icons/ic_check_green.png"/><span>Fácil de aprender</span></div>
+                    <div class="rp-mode-line"><img class="micro-ic-sm" src="icons/ic_cross_red.png"/><span>Sem papéis especiais</span></div>
+                </div>
+                <div id="rp-complete" class="rp-mode-card" data-act="rp-complete">
+                    <img class="chosen-badge" src="icons/ico_chosen_check.png"/>
+                    <div class="p1-eyebrow">COM PAPÉIS ESPECIAIS</div>
+                    <div class="rp-mode-big">COMPLETO</div>
+                    <div class="rp-mode-line"><img class="micro-ic-sm" src="icons/ic_check_green.png"/><span>Papéis especiais</span></div>
+                    <div class="rp-mode-line"><img class="micro-ic-sm" src="icons/ic_check_green.png"/><span>Você liga e desliga cada um</span></div>
+                    <div class="rp-mode-line"><img class="micro-ic-sm" src="icons/ic_cross_red.png"/><span>Mais difícil de aprender</span></div>
+                </div>
+                <div class="rp-vote-panel">
+                    <div class="p1-eyebrow">VOTAÇÃO</div>
+                    <div class="p1-mid">COMO VOTAR</div>
+                    <div id="rp-vote-secret" class="rp-vote-opt chosen" data-act="rp-vote-secret">
+                        <div class="opt-copy"><span class="opt-t">Secreta</span><span class="opt-d">Ninguém vê o voto</span></div>
+                        <span class="opt-val">Recomendado</span>
+                    </div>
+                    <div id="rp-vote-open" class="rp-vote-opt" data-act="rp-vote-open">
+                        <div class="opt-copy"><span class="opt-t">Aberta</span><span class="opt-d">Todo mundo vê na hora</span></div>
+                    </div>
+                </div>
+            </div>
+            <div id="rp-roles-wrap" class="rp-roles-wrap locked">
+                <div class="p1-eyebrow">PAPÉIS DO COMPLETO — LIGUE SÓ OS QUE QUER</div>
+                <div class="rp-roles-row">
+                    <div id="rp-role-0" class="rp-role-opt" data-act="rp-role-0">
+                        <div class="opt-copy"><span class="opt-t">Comandante</span><span class="opt-d">Sabe quem são os infiltrados</span></div>
+                        <img id="rp-tog-0" class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                    <div id="rp-role-1" class="rp-role-opt" data-act="rp-role-1">
+                        <div class="opt-copy"><span class="opt-t">Guarda-Costas</span><span class="opt-d">Descobre quem é o Comandante</span></div>
+                        <img id="rp-tog-1" class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                    <div id="rp-role-2" class="rp-role-opt" data-act="rp-role-2">
+                        <div class="opt-copy"><span class="opt-t">Assassino</span><span class="opt-d">Tenta acertar o Comandante no fim</span></div>
+                        <img id="rp-tog-2" class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                </div>
+                <div class="rp-roles-row">
+                    <div id="rp-role-3" class="rp-role-opt" data-act="rp-role-3">
+                        <div class="opt-copy"><span class="opt-t">Falso Comandante</span><span class="opt-d">Aparece como Comandante</span></div>
+                        <img id="rp-tog-3" class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                    <div id="rp-role-4" class="rp-role-opt" data-act="rp-role-4">
+                        <div class="opt-copy"><span class="opt-t">Infiltrado</span><span class="opt-d">Espião que o Comandante não vê</span></div>
+                        <img id="rp-tog-4" class="toggle-img" src="icons/toggle_off.png"/>
+                    </div>
+                    <div id="rp-role-5" class="rp-role-opt" data-act="rp-role-5">
+                        <div class="opt-copy"><span class="opt-t">Espião Cego</span><span class="opt-d">Não sabe quem são os outros espiões</span></div>
+                        <img id="rp-tog-5" class="toggle-img" src="icons/toggle_off.png"/>
+                    </div>
+                </div>
+            </div>
+            <div class="vote-note">
+                <span class="p1-gold">Aprovar a equipe:</span> secreta ou aberta, você escolhe acima.<br/>
+                <span class="p1-gold">Sucesso ou sabotagem na missão:</span> sempre secreto e oculto, sem opção.
+            </div>
+            <div id="rp-next" class="cta-pill gold" data-act="rp-next"><span>Quem vai jogar</span></div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_stick.png"/><span class="footer-label">Escolher</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Continuar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== 3.13 CONTINUAR ==================== -->
+    <div id="scr-continuar" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:365dp;" src="icons/title_continuar.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="p1-body">
+            <div class="cont-wrap">
+                <div class="cont-summary">
+                    <div class="cont-top">
+                        <div>
+                            <div class="p1-eyebrow">PARTIDA SALVA</div>
+                            <div id="cont-round" class="p1-big">RODADA 2 DE 5</div>
+                            <div style="margin-top:20dp;">
+                                <div id="cont-line-1" class="mode-topic">8 jogadores na mesa</div>
+                                <div id="cont-line-2" class="mode-topic">Placar: Resistência 1 × 0 Infiltrados</div>
+                                <div id="cont-line-3" class="mode-topic">Agora é a vez de montar a equipe</div>
+                            </div>
+                        </div>
+                        <div class="cont-badges">
+                            <div class="cont-badge blue">
+                                <img class="cont-badge-ico" src="icons/ico_res_blue.png"/>
+                                <div><div id="cont-res-n" class="cont-badge-num">5</div><div class="cont-badge-lbl">Resistência</div></div>
+                            </div>
+                            <div class="cont-badge red">
+                                <img class="cont-badge-ico" src="icons/ico_spy_red.png"/>
+                                <div><div id="cont-spy-n" class="cont-badge-num">3</div><div class="cont-badge-lbl">Infiltrados</div></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="cont-missions">
+                        <div class="cont-m-item"><div id="cont-mb-0" class="cont-m-ball win"><img class="micro-ic" style="margin:0dp;width:34dp;height:34dp;" src="icons/ic_check_white.png"/></div><span class="cont-m-lbl">R1</span></div>
+                        <div class="cont-m-item"><div id="cont-mb-1" class="cont-m-ball now"><span>4</span></div><span class="cont-m-lbl">R2</span></div>
+                        <div class="cont-m-item"><div id="cont-mb-2" class="cont-m-ball"><span>4</span></div><span class="cont-m-lbl">R3</span></div>
+                        <div class="cont-m-item"><div id="cont-mb-3" class="cont-m-ball"><span>5</span></div><span id="cont-ml-3" class="cont-m-lbl">R4<img class="star-ic" src="icons/ic_star_gold.png"/></span></div>
+                        <div class="cont-m-item"><div id="cont-mb-4" class="cont-m-ball"><span>5</span></div><span class="cont-m-lbl">R5</span></div>
+                    </div>
+                    <div class="p1-desc">O número mostra quantas pessoas vão na missão.<br/><img class="micro-ic-sm" src="icons/ic_check_gold.png"/>missão vencida · bolinha dourada é a rodada de agora.</div>
+                </div>
+                <div class="cont-actions">
+                    <div id="cont-resume" class="cont-action-btn sel" data-act="cont-resume">
+                        <span class="cont-action-title">Retomar a partida</span>
+                        <span class="cont-action-sub">Volta de onde parou</span>
+                    </div>
+                    <div id="cont-delete" class="cont-action-btn danger" data-act="cont-delete">
+                        <span class="cont-action-title">Apagar a partida</span>
+                        <span class="cont-action-sub">Some pra sempre, sem volta</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_stick.png"/><span class="footer-label">Escolher</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Confirmar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== 3.13 REGRAS (5 PASSOS) ==================== -->
+    <div id="scr-regras" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:262dp;" src="icons/title_regras.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="p1-body">
+            <div class="p1-guide-q">Nunca jogou? Siga um passo de cada vez</div>
+            <div class="rule-box">
+                <img id="rule-ico" class="rule-ico" src="icons/rule_step_1.png"/>
+                <div class="rule-copy">
+                    <div id="rule-eyebrow" class="p1-eyebrow">PASSO 1 DE 5</div>
+                    <div id="rule-title" class="rule-h3">Descubra quem você é</div>
+                    <div id="rule-desc" class="rule-p">A tela chama um por um, em segredo. Resistência não sabe quem é quem. Espiões se conhecem e fingem ser do bem.</div>
+                </div>
+            </div>
+            <div class="rule-nav">
+                <div id="rule-prev" class="cta-pill disabled" data-act="rule-prev"><span>Anterior</span></div>
+                <div class="rule-dots">
+                    <span id="rdot-0" class="rule-dot on"></span>
+                    <span id="rdot-1" class="rule-dot"></span>
+                    <span id="rdot-2" class="rule-dot"></span>
+                    <span id="rdot-3" class="rule-dot"></span>
+                    <span id="rdot-4" class="rule-dot"></span>
+                </div>
+                <div id="rule-next" class="cta-pill gold sel" data-act="rule-next"><span>Próximo passo</span></div>
+            </div>
+            <div class="factions-row">
+                <div class="faction-card blue">
+                    <img class="faction-ico" src="icons/ico_res_blue.png"/>
+                    <div>
+                        <div class="faction-h3">RESISTÊNCIA</div>
+                        <div class="faction-p">Você é <span class="p1-blue">azul</span> e é a favor das missões.<br/>Vence com <span class="p1-gold">3</span> missões de sucesso.</div>
+                    </div>
+                </div>
+                <div class="faction-card red">
+                    <img class="faction-ico" src="icons/ico_spy_red.png"/>
+                    <div>
+                        <div class="faction-h3">ESPIÕES</div>
+                        <div class="faction-p">Você é <span class="p1-red">vermelho</span> e precisa sabotar fingindo ser do bem.<br/>Vence com <span class="p1-gold">3</span> sabotagens.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Confirmar</span></div>
+            <div class="footer-item" data-act="rule-prev"><img class="p1-footer-lr" src="icons/btn_l.png"/><span class="footer-label">Anterior</span></div>
+            <div class="footer-item" data-act="rule-next"><img class="p1-footer-lr" src="icons/btn_r.png"/><span class="footer-label">Próximo</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== 3.13 AJUSTES (4 ABAS) ==================== -->
+    <div id="scr-ajustes" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:282dp;" src="icons/title_ajustes.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="p1-body">
+            <div class="settings-tabs">
+                <div id="stab-0" class="settings-tab sel" data-act="stab-0"><span>Controles</span></div>
+                <div id="stab-1" class="settings-tab" data-act="stab-1"><span>Som</span></div>
+                <div id="stab-2" class="settings-tab" data-act="stab-2"><span>Exibição</span></div>
+                <div id="stab-3" class="settings-tab" data-act="stab-3"><span>Agentes</span></div>
+            </div>
+
+            <!-- Aba 0: Controles -->
+            <div id="spanel-0" class="settings-panel active">
+                <div class="settings-col">
+                    <div id="s0-0" class="set-opt sel" data-act="s0-0">
+                        <div class="opt-copy"><span class="opt-t">Vibração</span><span class="opt-d">Treme igual pra todo mundo, sem entregar ninguém</span></div>
+                        <img id="s0-rumble-tog" class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                    <div id="s0-1" class="set-opt" data-act="s0-1">
+                        <div class="opt-copy"><span class="opt-t">Testar controles</span><span class="opt-d">Veja cada botão acendendo na tela</span></div>
+                        <span class="opt-val">Abrir</span>
+                    </div>
+                    <div id="s0-2" class="set-opt" data-act="s0-2">
+                        <div class="opt-copy"><span class="opt-t">Quem está com qual controle</span><span class="opt-d">Nome da pessoa em cada controle</span></div>
+                        <span class="opt-val">Ver</span>
+                    </div>
+                </div>
+                <div class="settings-trio">
+                    <div class="trio-hdr">MODO DE CONTROLE — escolha um</div>
+                    <div id="s0-3" class="set-opt chosen" data-act="s0-3">
+                        <div class="opt-copy"><span class="opt-t">Um controle para todos</span><span class="opt-d">Passa de mão em mão</span></div>
+                        <span id="s0-m0" class="opt-val">Em uso</span>
+                    </div>
+                    <div id="s0-4" class="set-opt" data-act="s0-4">
+                        <div class="opt-copy"><span class="opt-t">Um par para duas pessoas</span><span class="opt-d">Joy-Con deitado, SL + SR registra</span></div>
+                        <span id="s0-m1" class="opt-val">Usar</span>
+                    </div>
+                    <div id="s0-5" class="set-opt" data-act="s0-5">
+                        <div class="opt-copy"><span class="opt-t">Cada um com o seu</span><span class="opt-d">Até 8 controles; 9–10 votam na vez</span></div>
+                        <span id="s0-m2" class="opt-val">Usar</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aba 1: Som -->
+            <div id="spanel-1" class="settings-panel">
+                <div class="settings-col">
+                    <div id="s1-0" class="set-opt sel" data-act="s1-0">
+                        <div class="opt-copy"><span class="opt-t">Som do jogo</span><span class="opt-d">Cliques, tensão e comemoração</span></div>
+                        <span id="s1-vol" class="opt-val">Normal</span>
+                    </div>
+                    <div id="s1-1" class="set-opt" data-act="s1-1">
+                        <div class="opt-copy"><span class="opt-t">Vibração nos botões</span><span class="opt-d">Pulso tátil leve e igual para todos</span></div>
+                        <img id="s1-rumble-tog" class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                </div>
+                <div class="settings-col">
+                    <div id="s1-2" class="set-opt" data-act="s1-2">
+                        <div class="opt-copy"><span class="opt-t">Som de votação</span><span class="opt-d">Tensão enquanto todo mundo vota</span></div>
+                        <img class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                    <div id="s1-3" class="set-opt" data-act="s1-3">
+                        <div class="opt-copy"><span class="opt-t">Som de resultado</span><span class="opt-d">Sucesso e sabotagem bem diferentes</span></div>
+                        <img class="toggle-img" src="icons/toggle_on.png"/>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aba 2: Exibicao -->
+            <div id="spanel-2" class="settings-panel">
+                <div class="settings-col">
+                    <div id="s2-0" class="set-opt sel" data-act="s2-0">
+                        <div class="opt-copy"><span class="opt-t">Onde jogar</span><span class="opt-d">TV agora · tabuleiro em breve</span></div>
+                        <span class="opt-val">TV</span>
+                    </div>
+                    <div id="s2-1" class="set-opt" data-act="s2-1">
+                        <div class="opt-copy"><span class="opt-t">Tamanho do texto</span><span class="opt-d">Pra ler de longe da TV</span></div>
+                        <span class="opt-val">Grande</span>
+                    </div>
+                </div>
+                <div class="settings-col">
+                    <div id="s2-2" class="set-opt" data-act="s2-2">
+                        <div class="opt-copy"><span class="opt-t">Cronômetro de debate</span><span class="opt-d">Tempo opcional para conversa</span></div>
+                        <span id="s2-timer" class="opt-val">Desligado</span>
+                    </div>
+                    <div id="s2-3" class="set-opt" data-act="s2-3">
+                        <div class="opt-copy"><span class="opt-t">Animações</span><span class="opt-d">Transições suaves a 60 FPS</span></div>
+                        <span class="opt-val">Ligadas</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aba 3: Agentes (1 de 18) -->
+            <div id="spanel-3" class="agents-panel">
+                <div id="ag-prev" class="agent-arrow" data-act="ag-prev"><span>‹</span></div>
+                <div class="agent-photo-col">
+                    <div class="agent-photo-box">
+                        <img id="ag-img" class="agent-photo-img" src="agents/agente_01.jpg"/>
+                        <img class="agent-photo-ov" src="icons/agent_ov_blue.png"/>
+                    </div>
+                    <div id="ag-count" class="agent-counter">1 de 18</div>
+                </div>
+                <div class="agent-edit-col">
+                    <div class="p1-desc">A foto fica vinculada ao<br/><span class="p1-gold">nome da pessoa</span> em todo o jogo.<br/>Troque de agente com calma,<br/>um por vez.</div>
+                    <div style="margin-top:24dp;font-size:26dp;font-weight:700;letter-spacing:1dp;" class="p1-blue">Nome desta foto</div>
+                    <div id="ag-name-box" class="agent-name-box sel" data-act="ag-rename"><span id="ag-name">THIAGO</span></div>
+                    <div id="ag-save" class="cta-pill gold" data-act="ag-rename"><span>Renomear / Salvar</span></div>
+                </div>
+                <div id="ag-next" class="agent-arrow" data-act="ag-next"><span>›</span></div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_stick.png"/><span class="footer-label">Escolher</span></div>
+            <div class="footer-item" data-act="stab-prev"><img class="p1-footer-lr" src="icons/btn_l.png"/><span class="footer-label">Anterior</span></div>
+            <div class="footer-item" data-act="stab-next"><img class="p1-footer-lr" src="icons/btn_r.png"/><span class="footer-label">Próxima</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Confirmar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== 3.13 ATUALIZAR ==================== -->
+    <div id="scr-atualizar" class="p1-screen">
+        <div class="app-header">
+            <img class="p1-title-img" style="width:358dp;" src="icons/title_atualizar.png"/>
+            <div class="header-gold-bar"></div>
+        </div>
+        <div class="p1-body">
+            <div class="upd-hero">
+                <img class="upd-ico" src="icons/ico_update_big.png"/>
+                <div class="upd-main">
+                    <div class="p1-eyebrow">VERSÃO DO JOGO</div>
+                    <div id="upd-ver" class="upd-ver">v0.19.2</div>
+                    <div class="p1-desc">Se houver versão nova, baixa e avisa.<br/>Depois <span class="p1-gold">fecha pra Home do Switch</span> — você abre já atualizado.</div>
+                    <div class="upd-prog-hdr">
+                        <span>Progresso do download</span>
+                        <span id="upd-prog-txt">Nada baixando agora</span>
+                    </div>
+                    <div class="upd-bar-track"><div id="upd-bar-fill" class="upd-bar-fill"></div></div>
+                </div>
+                <div class="upd-side">
+                    <div id="upd-badge" class="upd-status-pill">Em dia</div>
+                    <div id="upd-status-desc" class="p1-desc">Nenhuma atualização baixando agora. Toque em <span class="p1-gold">Conferir agora</span> pra procurar versão nova.</div>
+                </div>
+            </div>
+            <div class="upd-cards">
+                <div id="upd-c0" class="upd-card sel" data-act="upd-check">
+                    <div class="p1-eyebrow">AGORA</div>
+                    <div class="upd-card-title">CONFERIR AGORA</div>
+                    <div class="p1-desc">Procura versão nova<br/>e mostra o progresso</div>
+                </div>
+                <div id="upd-c1" class="upd-card" data-act="upd-auto">
+                    <div class="p1-eyebrow">AUTOMÁTICO</div>
+                    <div class="upd-card-title">ATUALIZAR AO ABRIR</div>
+                    <div class="p1-desc" style="margin-bottom:12dp;">Confere sozinho quando o jogo abre</div>
+                    <img id="upd-auto-tog" class="toggle-img" src="icons/toggle_on.png"/>
+                </div>
+                <div id="upd-c2" class="upd-card" data-act="upd-offline">
+                    <div class="p1-eyebrow">SEM INTERNET</div>
+                    <div class="upd-card-title">E SE CAIR A INTERNET?</div>
+                    <div class="p1-desc">O jogo avisa e continua<br/>funcionando</div>
+                </div>
+            </div>
+        </div>
+        <div class="app-footer">
+            <div class="footer-item"><img class="footer-icon" src="icons/footer_stick.png"/><span class="footer-label">Escolher</span></div>
+            <div class="footer-item" data-act="confirm"><img class="footer-icon" src="icons/dots_r.png"/><span class="footer-label">Confirmar</span></div>
+            <div class="footer-item" data-act="back"><img class="footer-icon" src="icons/dots_d.png"/><span class="footer-label">Voltar</span></div>
+        </div>
+    </div>
+
+    <!-- ==================== POPUP COMPARTILHADO PARTE 1 ==================== -->
+    <div id="p1-popup" class="p1-popup-bg" data-act="popup-bg">
+        <div class="p1-popup-shell">
+            <div class="p1-popup-inner">
+                <div id="p1-pop-title" class="p1-popup-title">Aviso</div>
+                <div id="p1-pop-text" class="p1-popup-text">Mensagem</div>
+                <div class="p1-popup-actions">
+                    <div id="p1-pop-cancel" class="p1-pbtn" data-act="popup-cancel"><span id="p1-pop-cancel-txt">Agora não</span></div>
+                    <div id="p1-pop-ok" class="p1-pbtn gold sel" data-act="popup-ok"><span id="p1-pop-ok-txt">Continuar</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</rml>

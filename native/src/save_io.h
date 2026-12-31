@@ -87,9 +87,10 @@ static void loadProfiles() {
                 g_sel[idx] = sel != 0;
                 g_botFlag[idx] = bot != 0;
                 g_customColor[idx] = ((col % 10) + 10) % 10;
-                // v0.18.0: 18 agentes fixos — nome e retrato oficiais travados.
                 g_customAvatar[idx] = idx;
-                g_customNames[idx] = game::kFamilyRoster[idx];
+                std::string loadedName(nm);
+                while (!loadedName.empty() && loadedName.back() == ' ') loadedName.pop_back();
+                g_customNames[idx] = game::validPlayerName(loadedName) ? loadedName : game::kFamilyRoster[idx];
             }
             idx++;
         }
@@ -101,10 +102,10 @@ static void saveProfiles() {
     char line[512];
     for (int i = 0; i < 18; i++) {
         g_customAvatar[i] = i;
-        g_customNames[i] = game::kFamilyRoster[i];
+        if (!game::validPlayerName(g_customNames[i])) g_customNames[i] = game::kFamilyRoster[i];
         snprintf(line, sizeof(line), "%d %d %d %d %s\n", g_sel[i] ? 1 : 0,
                  g_botFlag[i] ? 1 : 0, g_customColor[i] % 10,
-                 i, game::kFamilyRoster[i]);
+                 i, g_customNames[i].c_str());
         out += line;
     }
     snprintf(line, sizeof(line), "MESA:%d %d %d %d %d\n",

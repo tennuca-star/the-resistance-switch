@@ -1,0 +1,1215 @@
+/* part2.rcss — Todas as telas da Parte 2 (JOGO_COMPLETO_PARA_ANTIGRAVITY.md — Master 1920x1080)
+ * Quem vai jogar, Pre-jogo, Cortina, Papel, Debate/Start, Rodada Intro, Intersticial,
+ * Equipe + Placar de Futebol, Votacao, Resultado, Missao, Revelacao, Dossie, Tiro, Fim, Pausa.
+ */
+
+.p2-root {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.p2-mood-glow {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    display: none;
+}
+
+.p2-mood-glow.on {
+    display: block;
+}
+
+/* ==================== PLACAR DE FUTEBOL (216dp) ==================== */
+.p2-score {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    height: 216dp;
+    flex-shrink: 0;
+    background-color: #060B11;
+    border-bottom: 3dp #313842;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.score-side {
+    width: 408dp;
+    height: 216dp;
+    flex-shrink: 0;
+    padding: 0dp 22dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.score-side.blue      { decorator: image(icons/score_side_blue.png fill); }
+.score-side.blue.lead { decorator: image(icons/score_side_blue_lead.png fill); }
+.score-side.red       { decorator: image(icons/score_side_red.png fill); }
+.score-side.red.lead  { decorator: image(icons/score_side_red_lead.png fill); }
+
+.score-id {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-right: 20dp;
+}
+
+.score-ico {
+    width: 110dp;
+    height: 110dp;
+}
+
+.score-nm {
+    font-family: "Saira Condensed";
+    font-size: 30dp;
+    font-weight: 800;
+    letter-spacing: 2dp;
+    line-height: 1.0;
+    margin-top: 2dp;
+}
+
+.score-side.blue .score-nm { color: #9AD4FF; }
+.score-side.red  .score-nm { color: #FFA3A8; }
+
+.score-nums {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.score-val-row {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+}
+
+.score-big {
+    font-family: "Saira Condensed";
+    font-size: 92dp;
+    font-weight: 800;
+    line-height: 0.9;
+    color: #FFFFFF;
+}
+
+.score-side.lead .score-big {
+    color: #F6D588;
+}
+
+.score-slash {
+    font-family: "Saira Condensed";
+    font-size: 40dp;
+    font-weight: 800;
+    color: #93A5BB;
+    margin-left: 6dp;
+}
+
+.score-pips {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-top: 8dp;
+}
+
+.score-pip {
+    width: 24dp;
+    height: 24dp;
+    margin: 0dp 6dp;
+    decorator: image(icons/dot_off.png fill);
+}
+
+.score-side.blue .score-pip.f { decorator: image(icons/dot_blue_on.png fill); }
+.score-side.red  .score-pip.f { decorator: image(icons/dot_red_on.png fill); }
+
+/* Centro rotativo do placar */
+.score-center {
+    flex: 1;
+    height: 216dp;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.score-center .header-gold-bar {
+    left: 457dp;
+    bottom: 0dp;
+}
+
+.score-panel {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0dp 24dp;
+}
+
+.score-panel.hidden {
+    display: none;
+}
+
+.score-msg-big {
+    font-family: "Saira Condensed";
+    font-size: 54dp;
+    font-weight: 800;
+    letter-spacing: 1.5dp;
+    line-height: 1.02;
+    color: #FFFFFF;
+    text-align: center;
+}
+
+.score-msg-sub {
+    font-family: "Barlow";
+    font-size: 29dp;
+    font-weight: 500;
+    color: #C7D3E2;
+    text-align: center;
+    margin-top: 8dp;
+}
+
+.who { color: #F6D588; }
+.blue-txt { color: #5EA8E0; }
+.red-txt  { color: #FF5A5E; }
+.green-txt { color: #35D07F; }
+
+.score-rounds {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12dp;
+}
+
+.score-ball {
+    width: 104dp;
+    height: 104dp;
+    margin: 0dp 18dp;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Saira Condensed";
+    font-size: 42dp;
+    font-weight: 800;
+    color: #9FB0C4;
+    decorator: image(icons/ball_empty.png fill);
+}
+
+.score-ball.now  { decorator: image(icons/ball_now.png fill); color: #F6D588; }
+.score-ball.win  { decorator: image(icons/ball_win.png fill); color: #FFFFFF; }
+.score-ball.lose { decorator: image(icons/ball_lose.png fill); color: #FFFFFF; }
+
+.score-rejects {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.rej-lab {
+    font-family: "Barlow";
+    font-size: 26dp;
+    font-weight: 500;
+    color: #D7E1EC;
+    margin: 0dp 10dp;
+    white-space: nowrap;
+}
+
+.rej-warn {
+    font-family: "Barlow";
+    font-size: 26dp;
+    font-weight: 600;
+    color: #E79AA0;
+    margin-left: 10dp;
+    white-space: nowrap;
+}
+
+.rej-dot {
+    width: 32dp;
+    height: 32dp;
+    margin: 0dp 5dp;
+}
+
+/* ==================== GRADE DE CARDS (QUEM / EQUIPE / TIRO / FIM) ==================== */
+.p2-board-stage {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 8dp 78dp 8dp 52dp;
+}
+
+.p2-card-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin: 9dp 0dp;
+}
+
+.pcard {
+    position: relative;
+    margin: 0dp 10dp;
+    overflow: hidden;
+    background-color: #0B1220;
+    flex-shrink: 0;
+}
+
+.pcard.cursor {
+    top: -6dp;
+}
+
+.pcard-photo {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.pcard-ov {
+    position: absolute;
+    left: 0dp;
+    top: 0dp;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.pcard-pick {
+    position: absolute;
+    left: 16dp;
+    top: 16dp;
+    width: 56dp;
+    height: 56dp;
+    z-index: 4;
+}
+
+.pcard-crown {
+    position: absolute;
+    right: 14dp;
+    top: 14dp;
+    width: 62dp;
+    height: 62dp;
+    z-index: 4;
+}
+
+.pcard-next {
+    position: absolute;
+    right: 14dp;
+    top: 14dp;
+    width: 56dp;
+    height: 56dp;
+    z-index: 4;
+}
+
+.pcard-bot {
+    position: absolute;
+    left: 14dp;
+    bottom: 84dp;
+    width: 34dp;
+    height: 34dp;
+    z-index: 4;
+    opacity: 0.85;
+}
+
+.pcard-bot-seat {
+    position: absolute;
+    left: 16dp;
+    bottom: 16dp;
+    width: 36dp;
+    height: 36dp;
+    z-index: 5;
+    opacity: 0.34;
+}
+
+.pcard-bot-seat.on {
+    opacity: 1.0;
+}
+
+.pcard-chev-up {
+    position: absolute;
+    right: 16dp;
+    top: 14dp;
+    width: 44dp;
+    height: 26dp;
+    z-index: 5;
+}
+
+.pcard-chev-dn {
+    position: absolute;
+    right: 16dp;
+    bottom: 14dp;
+    width: 44dp;
+    height: 26dp;
+    z-index: 5;
+}
+
+.pcard-state-wrap {
+    position: absolute;
+    left: 0dp;
+    right: 0dp;
+    top: 16dp;
+    display: flex;
+    justify-content: center;
+    z-index: 4;
+}
+
+.pcard-state {
+    padding: 5dp 22dp;
+    font-family: "Saira Condensed";
+    font-size: 26dp;
+    font-weight: 800;
+    letter-spacing: 1.5dp;
+    color: #FFFFFF;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.pcard-state.blue { decorator: image(icons/pill_blue.png fill); }
+.pcard-state.red  { decorator: image(icons/pill_red.png fill); }
+
+.pcard-nm {
+    position: absolute;
+    left: 12dp;
+    right: 12dp;
+    bottom: 74dp;
+    text-align: center;
+    font-family: "Saira Condensed";
+    font-weight: 800;
+    letter-spacing: 1.5dp;
+    color: #FFFFFF;
+    white-space: nowrap;
+    z-index: 4;
+    font-effect: shadow(0dp 3dp #000000D9);
+}
+
+.pcard-nm.seat-nm {
+    bottom: 24dp;
+}
+
+/* Historico MISSOES | VOTOS na base do card */
+.pcard-hist {
+    position: absolute;
+    left: 12dp;
+    right: 12dp;
+    bottom: 10dp;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    z-index: 4;
+}
+
+.pcard-hgroup {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.pcard-hlab {
+    font-family: "Barlow";
+    font-size: 16dp;
+    font-weight: 600;
+    letter-spacing: 2dp;
+    color: #A6B3C4;
+    margin-bottom: 4dp;
+}
+
+.pcard-hrow {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.pcard-hdot {
+    width: 24dp;
+    height: 24dp;
+    margin: 0dp 2dp;
+}
+
+.pcard-hdot.sm {
+    width: 20dp;
+    height: 20dp;
+    margin: 0dp 2dp;
+}
+
+.pcard-hsep {
+    width: 3dp;
+    height: 46dp;
+    background-color: #FFFFFF44;
+    margin: 0dp 6dp;
+    flex-shrink: 0;
+}
+
+/* Aba dourada do Historico da partida na borda direita */
+.dossier-tab {
+    position: absolute;
+    right: 0dp;
+    top: 354dp;
+    width: 62dp;
+    height: 372dp;
+    z-index: 15;
+}
+
+/* ==================== VOTACAO / MISSAO / RESULTADO ==================== */
+.mini-row {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 266dp;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 12dp 48dp 0dp 48dp;
+}
+
+.mcard {
+    position: relative;
+    margin: 0dp 9dp;
+    overflow: hidden;
+    background-color: #0B1220;
+    flex-shrink: 0;
+}
+
+.mcard.turn { top: -8dp; }
+.mcard.wait { opacity: 0.65; }
+
+.mcard-st-wrap {
+    position: absolute;
+    left: 0dp;
+    right: 0dp;
+    top: 10dp;
+    display: flex;
+    justify-content: center;
+    z-index: 4;
+}
+
+.mcard-st {
+    padding: 4dp 16dp;
+    font-family: "Saira Condensed";
+    font-size: 22dp;
+    font-weight: 800;
+    letter-spacing: 1dp;
+    white-space: nowrap;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.mcard-st.turn     { decorator: image(icons/pill_gold.png fill);  color: #241A02; }
+.mcard-st.done     { decorator: image(icons/pill_green.png fill); color: #03240F; }
+.mcard-st.voted    { decorator: image(icons/pill_blue.png fill);  color: #FFFFFF; }
+.mcard-st.wait     { decorator: image(icons/pill_dark.png fill);  color: #A6B3C4; }
+.mcard-st.approved { decorator: image(icons/pill_blue.png fill);  color: #FFFFFF; }
+.mcard-st.rejected { decorator: image(icons/pill_red.png fill);   color: #FFFFFF; }
+
+.mcard-nm {
+    position: absolute;
+    left: 8dp;
+    right: 8dp;
+    bottom: 8dp;
+    text-align: center;
+    font-family: "Saira Condensed";
+    font-weight: 800;
+    color: #FFFFFF;
+    white-space: nowrap;
+    z-index: 4;
+    font-effect: shadow(0dp 2dp #000000D9);
+}
+
+.halves-row {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    width: 100%;
+    padding: 20dp 84dp 16dp 84dp;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+}
+
+.half-btn {
+    width: 860dp;
+    height: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.half-btn.green { decorator: image(icons/half_green.png fill); }
+.half-btn.red   { decorator: image(icons/half_red.png fill); }
+.half-btn.blue  { decorator: image(icons/half_blue.png fill); }
+
+.half-ico {
+    width: 164dp;
+    height: 164dp;
+    margin-right: 30dp;
+    flex-shrink: 0;
+}
+
+.half-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.half-word {
+    font-family: "Saira Condensed";
+    font-size: 112dp;
+    font-weight: 800;
+    letter-spacing: 3dp;
+    line-height: 0.92;
+    color: #FFFFFF;
+    white-space: nowrap;
+}
+
+.half-hint {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 12dp;
+}
+
+.half-hint-ico {
+    width: 58dp;
+    height: 58dp;
+    margin-right: 14dp;
+}
+
+.half-hint-txt {
+    font-family: "Barlow";
+    font-size: 32dp;
+    font-weight: 500;
+    color: #FFFFFF;
+    white-space: nowrap;
+}
+
+/* Resultado da votacao */
+.res-big {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 14dp;
+}
+
+.res-h1-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.res-h1-ico {
+    width: 112dp;
+    height: 112dp;
+    margin-right: 22dp;
+    flex-shrink: 0;
+}
+
+.res-h1 {
+    font-family: "Saira Condensed";
+    font-size: 138dp;
+    font-weight: 800;
+    letter-spacing: 4dp;
+    line-height: 0.95;
+    white-space: nowrap;
+}
+
+.res-count {
+    font-family: "Saira Condensed";
+    font-size: 60dp;
+    font-weight: 800;
+    letter-spacing: 3dp;
+    color: #FFFFFF;
+    margin-top: 6dp;
+    white-space: nowrap;
+}
+
+/* ==================== REVELACAO ==================== */
+.reveal-row {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.rcard {
+    position: relative;
+    width: 300dp;
+    height: 430dp;
+    margin: 0dp 20dp;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.rcard.back { decorator: image(icons/rcard_back.png fill); }
+.rcard.win  { decorator: image(icons/rcard_win.png fill); }
+.rcard.lose { decorator: image(icons/rcard_lose.png fill); }
+
+.rcard-ico {
+    width: 152dp;
+    height: 152dp;
+    margin-bottom: 24dp;
+}
+
+.rcard-word {
+    font-family: "Saira Condensed";
+    font-size: 56dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    letter-spacing: 1.5dp;
+}
+
+/* ==================== PRE-JOGO / DEBATE / CORTINA / PAPEL / INTRO / PAUSA ==================== */
+.p2-center {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24dp 80dp;
+    text-align: center;
+}
+
+.kicker {
+    font-family: "Barlow";
+    font-size: 32dp;
+    font-weight: 700;
+    letter-spacing: 6dp;
+    color: #F6D588;
+    margin-bottom: 18dp;
+}
+
+.moment-sub {
+    font-family: "Barlow";
+    font-size: 40dp;
+    font-weight: 500;
+    line-height: 1.36;
+    color: #E6EEF8;
+    max-width: 1320dp;
+    text-align: center;
+    margin-top: 20dp;
+}
+
+.curtain-eye {
+    width: 146dp;
+    height: 146dp;
+    margin: 10dp 0dp 14dp 0dp;
+}
+
+.curtain-name {
+    font-family: "Saira Condensed";
+    font-size: 148dp;
+    font-weight: 800;
+    letter-spacing: 3dp;
+    color: #FFFFFF;
+    line-height: 0.95;
+    margin-bottom: 28dp;
+}
+
+/* Papel revelado (540x580 + info a direita) */
+.role-wrap {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 16dp 90dp 0dp 90dp;
+}
+
+.role-card {
+    position: relative;
+    width: 540dp;
+    height: 580dp;
+    overflow: hidden;
+    margin-right: 58dp;
+    flex-shrink: 0;
+}
+
+.role-card-nm {
+    position: absolute;
+    left: 16dp;
+    right: 16dp;
+    bottom: 28dp;
+    text-align: center;
+    font-family: "Saira Condensed";
+    font-size: 84dp;
+    font-weight: 800;
+    letter-spacing: 2dp;
+    color: #FFFFFF;
+    z-index: 4;
+}
+
+.role-info {
+    width: 580dp;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.role-you-are {
+    font-family: "Saira Condensed";
+    font-size: 66dp;
+    font-weight: 800;
+    line-height: 1.0;
+    color: #F0F6FC;
+    margin: 8dp 0dp 16dp 0dp;
+    white-space: nowrap;
+}
+
+.role-task {
+    font-family: "Barlow";
+    font-size: 38dp;
+    font-weight: 500;
+    line-height: 1.32;
+    color: #E8EEF6;
+    margin-bottom: 20dp;
+}
+
+.role-cap {
+    font-family: "Saira Condensed";
+    font-size: 40dp;
+    font-weight: 800;
+    letter-spacing: 2.5dp;
+    margin-bottom: 14dp;
+}
+
+.role-partners {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.partner-card {
+    position: relative;
+    width: 190dp;
+    height: 224dp;
+    overflow: hidden;
+    margin-right: 20dp;
+}
+
+.partner-nm {
+    position: absolute;
+    left: 8dp;
+    right: 8dp;
+    bottom: 10dp;
+    text-align: center;
+    font-family: "Saira Condensed";
+    font-size: 38dp;
+    font-weight: 800;
+    color: #FFFFFF;
+    z-index: 4;
+}
+
+.role-big-ico {
+    width: 148dp;
+    height: 148dp;
+    margin-top: 8dp;
+}
+
+/* Rodada Intro */
+.leader-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin: 18dp 0dp 26dp 0dp;
+}
+
+.leader-photo {
+    position: relative;
+    width: 300dp;
+    height: 360dp;
+    overflow: hidden;
+    margin-right: 44dp;
+}
+
+.leader-name {
+    font-family: "Saira Condensed";
+    font-size: 190dp;
+    font-weight: 800;
+    letter-spacing: 4dp;
+    color: #FFFFFF;
+    line-height: 0.90;
+}
+
+.leader-call {
+    font-family: "Saira Condensed";
+    font-size: 72dp;
+    font-weight: 800;
+    letter-spacing: 2dp;
+    color: #FFFFFF;
+    text-align: center;
+}
+
+/* Intersticial (Votacao / Missao) */
+.inter-ico {
+    width: 220dp;
+    height: 220dp;
+    margin-bottom: 24dp;
+}
+
+.inter-h1 {
+    font-family: "Saira Condensed";
+    font-size: 164dp;
+    font-weight: 800;
+    letter-spacing: 10dp;
+    line-height: 0.95;
+}
+
+/* Botoes grandes Parte 2 */
+.p2-btn-row {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 8dp 0dp 14dp 0dp;
+    flex-shrink: 0;
+}
+
+.p2-btn {
+    width: 380dp;
+    height: 96dp;
+    padding: 0dp;
+    margin: 0dp 14dp;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: "Saira Condensed";
+    font-size: 44dp;
+    font-weight: 800;
+    letter-spacing: 2dp;
+    color: #FFFFFF;
+    white-space: nowrap;
+    decorator: image(icons/btn_blue_rect.png fill);
+}
+
+.p2-btn.gold {
+    color: #241A02;
+    decorator: image(icons/btn_gold_rect.png fill);
+}
+
+.p2-btn.gold.sel {
+    decorator: image(icons/btn_gold_rect_sel.png fill);
+}
+
+.p2-btn.dark {
+    color: #FFD7D8;
+    decorator: image(icons/btn_dark_rect.png fill);
+}
+
+.p2-btn.dark.sel {
+    decorator: image(icons/btn_dark_rect_sel.png fill);
+}
+
+.p2-btn.wide {
+    width: 740dp;
+    height: 112dp;
+    padding: 0dp;
+    font-size: 48dp;
+    margin: 10dp 0dp;
+}
+
+/* Pausa */
+.pause-ico {
+    width: 168dp;
+    height: 168dp;
+    margin-bottom: 18dp;
+}
+
+.pause-sub {
+    font-family: "Barlow";
+    font-size: 34dp;
+    font-weight: 500;
+    color: #D7E2EF;
+    margin: 6dp 0dp 26dp 0dp;
+}
+
+/* ==================== DOSSIE / HISTORICO DA PARTIDA ==================== */
+.dcols {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    width: 100%;
+    padding: 28dp 52dp 24dp 52dp;
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+}
+
+.dcol {
+    width: 344dp;
+    border-radius: 28dp;
+    border: 3dp #3C4C61;
+    background-color: #0E1724;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.dcol.now  { border: 3dp #F6D588; }
+.dcol.win  { border: 3dp #5EA8E0; }
+.dcol.lose { border: 3dp #E06A72; }
+
+.dhead {
+    padding: 22dp 18dp 16dp 18dp;
+    border-bottom: 3dp #313842;
+    background-color: #162131;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.dcol.now  .dhead { background-color: #2B2415; }
+.dcol.win  .dhead { background-color: #142B44; }
+.dcol.lose .dhead { background-color: #36161C; }
+
+.dhead-r {
+    font-family: "Saira Condensed";
+    font-size: 48dp;
+    font-weight: 800;
+    letter-spacing: 2dp;
+    color: #FFFFFF;
+}
+
+.dhead-res {
+    margin-top: 8dp;
+    padding: 6dp 22dp;
+    font-family: "Saira Condensed";
+    font-size: 25dp;
+    font-weight: 800;
+    letter-spacing: 1.5dp;
+    color: #93A5BB;
+    decorator: image(icons/pill_dark.png fill);
+    white-space: nowrap;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.dhead-res.now  { decorator: image(icons/pill_gold.png fill); color: #241A02; }
+.dhead-res.win  { decorator: image(icons/pill_blue.png fill); color: #FFFFFF; }
+.dhead-res.lose { decorator: image(icons/pill_red.png fill);  color: #FFFFFF; }
+
+.dbody {
+    flex: 1;
+    padding: 18dp 20dp;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+.dlabel {
+    font-family: "Barlow";
+    font-size: 20dp;
+    font-weight: 600;
+    letter-spacing: 2.5dp;
+    color: #93A5BB;
+    margin-bottom: 8dp;
+}
+
+.dperson {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8dp;
+    font-family: "Barlow";
+    font-size: 27dp;
+    font-weight: 600;
+    color: #FFFFFF;
+}
+
+.dperson-img {
+    width: 48dp;
+    height: 48dp;
+    margin-right: 12dp;
+    flex-shrink: 0;
+}
+
+.dcount-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 8dp 0dp 12dp 0dp;
+}
+
+.dpill-ok {
+    padding: 7dp 16dp;
+    decorator: image(icons/pill_green_soft.png fill);
+    font-family: "Barlow";
+    font-size: 22dp;
+    font-weight: 700;
+    color: #7DE8AE;
+    margin: 0dp 8dp 8dp 0dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.dpill-no {
+    padding: 7dp 16dp;
+    decorator: image(icons/pill_red_soft.png fill);
+    font-family: "Barlow";
+    font-size: 22dp;
+    font-weight: 700;
+    color: #FF9A9C;
+    margin: 0dp 0dp 8dp 0dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.dmission {
+    padding: 10dp 16dp;
+    font-family: "Barlow";
+    font-size: 23dp;
+    font-weight: 700;
+    margin-top: 6dp;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.dmission.ok  { decorator: image(icons/pill_blue_soft.png fill); color: #9AD4FF; }
+.dmission.bad { decorator: image(icons/pill_red_soft.png fill);  color: #FF9A9C; }
+
+.dempty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #72859C;
+    font-family: "Barlow";
+    font-size: 28dp;
+    text-align: center;
+}
+
+.dempty-n {
+    font-family: "Saira Condensed";
+    font-size: 76dp;
+    font-weight: 800;
+    color: #54657A;
+    line-height: 1.0;
+    margin-bottom: 8dp;
+}
+
+/* ==================== RODAPE DE VOTACAO / BARRA DE TEMPO / TOAST ==================== */
+.app-footer.vote-foot {
+    justify-content: space-between;
+    padding: 0dp 96dp;
+}
+
+.foot-pill {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 8dp 28dp 8dp 14dp;
+    border-radius: 40dp;
+}
+
+.foot-pill.green { background-color: #122E21; border: 3dp #2FBF71; }
+.foot-pill.red   { background-color: #321317; border: 3dp #FF2E31; }
+.foot-pill.blue  { background-color: #122840; border: 3dp #2E9BFF; }
+
+.foot-pill.green .footer-label { color: #7DE8AE; }
+.foot-pill.red   .footer-label { color: #FF9A9C; }
+.foot-pill.blue  .footer-label { color: #9AD4FF; }
+
+.auto-bar-track {
+    position: absolute;
+    left: 0dp;
+    right: 0dp;
+    bottom: 0dp;
+    height: 11dp;
+    background-color: #FFFFFF22;
+    z-index: 30;
+    display: none;
+}
+
+.auto-bar-track.on {
+    display: block;
+}
+
+.auto-bar-fill {
+    width: 0%;
+    height: 100%;
+    background-color: #F6D588;
+}
+
+.p2-toast {
+    position: absolute;
+    left: 660dp;
+    width: 600dp;
+    bottom: 128dp;
+    z-index: 35;
+    padding: 16dp 36dp;
+    border-radius: 36dp;
+    background-color: #F6D588;
+    color: #241A02;
+    font-family: "Saira Condensed";
+    font-size: 38dp;
+    font-weight: 800;
+    letter-spacing: 2dp;
+    text-align: center;
+    display: none;
+}
+
+.p2-toast.on {
+    display: block;
+}
