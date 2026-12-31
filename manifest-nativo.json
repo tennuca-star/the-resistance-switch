@@ -1,8 +1,8 @@
 {
-  "version": "0.17.0",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.17.0/the-resistance-nativo.nro",
-  "sizeBytes": 11440886,
-  "sha256": "17a45546a2a3470f36c14624e74b73e820b2c352be780f91b20e379900b87341",
-  "changelog": "v0.17.0: Integracao completa do Figma organizado (docs/FIGMA_ORGANIZADO.md): cards horizontais fieis ao modelo (foto cheia a esquerda, capsulas R1-R5 e aneis vazados de historico de votacao no topo direito, nome gigante metalico na base), cards quadrados 1:1 no Tabuleiro e Missao, degradês oficiais de Lider e Proximo Lider. v0.16.0: Correcoes criticas (revelacao e layout do Modo Tabuleiro, Dossie na Convocacao, toque do 6o papel, rodape L/R), extracao dos PNGs para romfs (sem headers base64 e s",
+  "version": "0.18.0",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.18.0/the-resistance-nativo.nro",
+  "sizeBytes": 11473654,
+  "sha256": "68f49b5291a8b3e903046cb5b07f82cb2b0cf79e30e26a77d3e548f00b663a5f",
+  "changelog": "v0.18.0: Redesign definitivo nivel Nintendo fiel ao Figma: Home Nova (5 cards verticais), rodape colorido por posicao (A verde, B vermelho, X azul, Y dourado, D-Pad e ombros nitidos), selecao #F6D588 sem cantoneiras, cards limpos sem banho de cor na foto, placar estilo transmissao com 2x na M4, fluxo novo de inicio (TV/Tabuleiro -> 5..10 pessoas -> Central de Controles -> Central de 18 Agentes Fixos -> Regras -> Confira a Mesa), recuperacao limpa apos standby de 3+ dias, botao Voltar em todas as",
   "buildDate": "2026-12-31"
 }
