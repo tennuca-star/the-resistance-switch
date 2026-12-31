@@ -5,98 +5,178 @@
     <link type="text/rcss" href="home.rcss"/>
 </head>
 <body>
-    <!-- CABECALHO (assets/figma/cabecalho.png) -->
+    <!-- CABECALHO (128dp, limpo: so titulo metalico + capsula de versao + filete dourado) -->
     <div class="app-header">
-        <div class="header-left">
-            <span id="hdr-clock" class="header-clock">00:00</span>
+        <img class="header-title-img" src="icons/title_a_resistencia.png"/>
+        <div class="version-pill">
+            <img class="version-dot" src="icons/dot_gold_glow.png"/>
+            <span id="hdr-version" class="version-text">v0.19.1</span>
         </div>
-        <div class="header-center">
-            <span class="header-title">A RESISTÊNCIA</span>
-        </div>
-        <div class="header-right">
-            <span id="hdr-version" class="version-pill">v0.19.0</span>
-        </div>
+        <div class="header-gold-bar"></div>
     </div>
 
-    <!-- PALCO CENTRAL: OPCOES DA HOME (assets/figma/opcoes_home.png) -->
+    <!-- PALCO CENTRAL (Faixa principal + Faixa secundaria) -->
     <div class="home-stage">
-        <div id="home-row" class="home-row cards-4">
-            <div id="card-continue" class="card-wrap focused" data-action="continue">
-                <div class="home-card">
-                    <div class="card-art tone-gold">
-                        <span id="save-badge" class="save-badge">PARTIDA SALVA</span>
-                        <img class="card-emblem" src="icons/home_continue.png"/>
-                    </div>
-                    <div class="card-copy">
-                        <div id="title-continue" class="card-title">CONTINUAR</div>
-                        <div id="desc-continue" class="card-desc">RETOMAR PARTIDA SALVA</div>
-                    </div>
-                </div>
-            </div>
-
-            <div id="card-new" class="card-wrap" data-action="new">
-                <div class="home-card">
+        <div id="primary-row" class="primary-row">
+            <!-- NOVA PARTIDA (sempre primeiro, selecao inicial) -->
+            <div id="slot-new" class="card-slot selected" data-action="new">
+                <img id="glow-new" class="card-glow" src="icons/glow_primary.png"/>
+                <div id="card-new" class="card card-img-backed">
+                    <img id="fill-new" class="card-fill-img" src="icons/card_fill_primary.png"/>
                     <div class="card-art tone-blue">
-                        <img class="card-emblem" src="icons/home_new_game.png"/>
+                        <img class="card-emblem" src="icons/emblem_new.png"/>
                     </div>
                     <div class="card-copy">
-                        <div id="title-new" class="card-title">NOVA PARTIDA</div>
-                        <div id="desc-new" class="card-desc">ESCOLHA TV OU TABULEIRO · 5 A 10 AGENTES</div>
+                        <div class="eyebrow">COMEÇAR AGORA</div>
+                        <div class="card-title card-title-new">NOVA<br/>PARTIDA</div>
+                        <div class="topic-list">
+                            <div class="topic">
+                                <img class="topic-icon" src="icons/mini_play.png"/>
+                                <span class="topic-text topic-text-main">Comece uma partida nova</span>
+                            </div>
+                            <div class="topic">
+                                <img class="topic-icon" src="icons/mini_tv.png"/>
+                                <span class="topic-text">TV ou tabuleiro</span>
+                            </div>
+                            <div class="topic topic-last">
+                                <img class="topic-icon" src="icons/mini_users.png"/>
+                                <span class="topic-text">5–10 agentes</span>
+                            </div>
+                        </div>
                     </div>
+                    <img id="sheen-new" class="card-sheen" src="icons/sheen_primary.png"/>
+                    <img id="dim-new" class="card-dim-img" src="icons/dim_primary.png"/>
+                    <img id="border-new" class="card-border-img" src="icons/border_primary_sel.png"/>
                 </div>
             </div>
 
-            <div id="card-board" class="card-wrap" data-action="board">
-                <div class="home-card">
-                    <div class="card-art tone-green">
-                        <img class="card-emblem" src="icons/home_board.png"/>
+            <!-- CONTINUAR (so existe com partida salva; sem save some e Nova Partida ocupa 1680x520) -->
+            <div id="slot-continue" class="card-slot" data-action="continue">
+                <img class="card-glow" src="icons/glow_primary.png"/>
+                <div id="card-continue" class="card">
+                    <div class="card-art tone-gold">
+                        <img class="card-emblem" src="icons/emblem_continue.png"/>
                     </div>
                     <div class="card-copy">
-                        <div id="title-board" class="card-title">MODO TABULEIRO</div>
-                        <div id="desc-board" class="card-desc">SWITCH NA MESA SEM TV · TOQUE E CARTAS</div>
+                        <div class="eyebrow">DE ONDE PAROU</div>
+                        <div class="card-title">CONTINUAR</div>
+                        <div class="save-line">
+                            <img class="save-dot" src="icons/dot_green_glow.png"/>
+                            <div class="save-body">
+                                <div class="save-main">Partida salva</div>
+                                <div class="save-topics">
+                                    <div class="save-topic">
+                                        <img class="save-topic-icon" src="icons/mini_users.png"/>
+                                        <span id="save-players" class="save-topic-text">8 jogadores</span>
+                                    </div>
+                                    <div class="save-topic save-topic-last">
+                                        <img class="save-topic-icon" src="icons/mini_flag.png"/>
+                                        <span id="save-round" class="save-topic-text">Rodada 2 de 5</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
+                    <img class="card-sheen" src="icons/sheen_primary.png"/>
+                    <div class="card-dim"></div>
+                    <div class="card-border"></div>
                 </div>
             </div>
+        </div>
 
-            <div id="card-rules" class="card-wrap" data-action="rules">
-                <div class="home-card">
+        <!-- FAIXA SECUNDARIA (Regras | Ajustes | Atualizar) -->
+        <div class="secondary-row">
+            <div id="slot-rules" class="card-slot" data-action="rules">
+                <img class="card-glow" src="icons/glow_secondary.png"/>
+                <div id="card-rules" class="card">
                     <div class="card-art tone-charcoal">
-                        <img class="card-emblem" src="icons/home_rules.png"/>
+                        <img class="card-emblem" src="icons/emblem_rules.png"/>
                     </div>
                     <div class="card-copy">
-                        <div id="title-rules" class="card-title">REGRAS E AJUSTES</div>
-                        <div id="desc-rules" class="card-desc">COMO JOGAR, CONTROLES, SOM E WI-FI</div>
+                        <div class="card-title">REGRAS</div>
+                        <div class="sec-desc">
+                            <img class="sec-desc-icon" src="icons/mini_book.png"/>
+                            <span class="sec-desc-text">Aprenda cada papel</span>
+                        </div>
                     </div>
+                    <img class="card-sheen" src="icons/sheen_secondary.png"/>
+                    <div class="card-dim"></div>
+                    <div class="card-border"></div>
+                </div>
+            </div>
+
+            <div id="slot-settings" class="card-slot" data-action="settings">
+                <img class="card-glow" src="icons/glow_secondary.png"/>
+                <div id="card-settings" class="card">
+                    <div class="card-art tone-settings">
+                        <img class="card-emblem" src="icons/emblem_settings.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div class="card-title">AJUSTES</div>
+                        <div class="sec-desc">
+                            <img class="sec-desc-icon" src="icons/mini_sliders.png"/>
+                            <span class="sec-desc-text">Controles, som e conexão</span>
+                        </div>
+                    </div>
+                    <img class="card-sheen" src="icons/sheen_secondary.png"/>
+                    <div class="card-dim"></div>
+                    <div class="card-border"></div>
+                </div>
+            </div>
+
+            <div id="slot-update" class="card-slot" data-action="update">
+                <img class="card-glow" src="icons/glow_secondary.png"/>
+                <div id="card-update" class="card">
+                    <div class="card-art tone-update">
+                        <img class="card-emblem" src="icons/emblem_update.png"/>
+                    </div>
+                    <div class="card-copy">
+                        <div class="card-title">ATUALIZAR</div>
+                        <div class="sec-desc">
+                            <img class="sec-desc-icon" src="icons/mini_download.png"/>
+                            <span class="sec-desc-text">Veja se há versão nova</span>
+                        </div>
+                    </div>
+                    <img class="card-sheen" src="icons/sheen_secondary.png"/>
+                    <div class="card-dim"></div>
+                    <div class="card-border"></div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- RODAPE COLORIDO POR POSICAO (assets/figma/rodape.png + icone_botoes.png) -->
+    <!-- RODAPE GENERICO POR POSICAO (sem letra, sem cor de letra) -->
     <div class="app-footer">
         <div class="footer-item">
-            <img class="footer-icon" src="icons/btn_dpad.png"/>
-            <span id="lbl-choose" class="footer-label">Escolher</span>
+            <img class="footer-icon" src="icons/footer_choose.png"/>
+            <span class="footer-label">Escolher</span>
         </div>
 
         <div id="btn-open" class="footer-item" data-action="open">
-            <img class="footer-icon" src="icons/btn_a.png"/>
+            <img class="footer-icon" src="icons/footer_open.png"/>
             <div class="footer-label-wrap">
-                <span id="lbl-open" class="footer-label-primary">Abrir</span>
+                <span class="footer-label">Abrir</span>
                 <div class="footer-primary-bar"></div>
             </div>
         </div>
 
         <div id="btn-quit" class="footer-item" data-action="quit">
-            <img class="footer-icon" src="icons/btn_b.png"/>
-            <span id="lbl-quit" class="footer-label">Sair</span>
+            <img class="footer-icon" src="icons/footer_exit.png"/>
+            <span class="footer-label">Sair</span>
         </div>
+    </div>
 
-        <div id="btn-update" class="footer-item" data-action="update">
-            <img id="ico-upd-l" class="footer-shoulder" src="icons/btn_zl.png"/>
-            <span class="footer-plus">+</span>
-            <img id="ico-upd-r" class="footer-shoulder" src="icons/btn_zr.png"/>
-            <span id="lbl-update" class="footer-label footer-label-pad">Atualizar</span>
+    <!-- POPUP DE ATUALIZACAO APROVADO -->
+    <div id="popup-backdrop" class="popup-backdrop" data-action="popup-bg">
+        <div class="popup-shell">
+            <div class="popup-inner">
+                <div class="popup-title">Atualizar o jogo?</div>
+                <div class="popup-text">Vamos conferir se há uma versão nova. Se houver, o jogo fecha pra Home do Switch e você abre de novo já atualizado.</div>
+                <div class="popup-actions">
+                    <div id="popup-cancel" class="popup-btn popup-btn-cancel" data-action="popup-cancel"><span>Agora não</span></div>
+                    <div id="popup-confirm" class="popup-btn popup-btn-confirm focused" data-action="popup-confirm"><span>Atualizar</span></div>
+                </div>
+            </div>
         </div>
     </div>
 </body>

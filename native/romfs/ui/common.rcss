@@ -1,14 +1,14 @@
-/* common.rcss — Identidade visual travada (Figma: the-resistance-identidade)
- * Referencias oficiais: docs/IDENTIDADE_VISUAL.md + docs/FIGMA_ORGANIZADO.md
- *   Fundo/placa:   #111926 -> #050910
- *   Cabecalho/Rod: #060B11 com divisor 2dp #313842
- *   Borda neutra:  #737373
- *   Selecionando:  #F6D588
- *   Dourado:       #E8B33C
- *   Aprovado (A):  #2FBF71 | Alvo (B): #FF2E31 | Votou (X): #2E9BFF
- *   Fonte unica:   Saira Condensed Bold (600 / 700 / 800)
+/* common.rcss — Master Full HD 1920x1080 (HOME_APROVADA.md)
  *
- * Escala em dp: 1280x720 no portatil (1dp = 1px) e 1920x1080 no Dock (1dp = 1.5px).
+ * Escala em dp:
+ *   - 1920x1080 (TV/Dock):  1dp = 1.000px (exato ao HTML aprovado)
+ *   - 1280x720  (Portatil): 1dp = 0.667px (reducao proporcional 2/3)
+ *
+ * Paleta oficial travada:
+ *   Fundo: #111926 -> #050910 | Barra: #060B11 | Divisoria: #313842
+ *   Borda: #737373 | Dourado: #E8B33C | Selecao: #F6D588
+ *   Verde: #2FBF71 | Vermelho: #FF2E31 | Azul: #2E9BFF | Azul claro: #5DB9FF
+ *   Fontes: Saira Condensed (600/700/800) + Barlow (500/600)
  */
 
 * {
@@ -24,92 +24,87 @@ body {
     font-weight: 700;
     color: #FFFFFF;
     background-color: #0B121D;
-    decorator: image(icons/grad_bg.png fill);
+    decorator: image(icons/bg_home_1080p.png fill);
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    position: relative;
 }
 
-/* ==================== CABECALHO (assets/figma/cabecalho.png) ==================== */
+/* ==================== CABECALHO (128dp, #060B11, filete dourado 190x4dp) ==================== */
 .app-header {
+    position: relative;
+    z-index: 2;
     width: 100%;
-    height: 84dp;
+    height: 128dp;
+    flex-shrink: 0;
     background-color: #060B11;
-    border-bottom: 2dp #313842;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0dp 36dp;
-    flex-shrink: 0;
-}
-
-.header-left {
-    width: 260dp;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-    flex-shrink: 0;
-}
-
-.header-clock {
-    font-size: 26dp;
-    font-weight: 700;
-    color: #94A3B8;
-    letter-spacing: 1dp;
-}
-
-.header-center {
-    flex: 1;
+    border-bottom: 3dp #313842;
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: center;
 }
 
-.header-title {
-    font-size: 48dp;
-    font-weight: 800;
-    color: #FFFFFF;
-    letter-spacing: 2dp;
-    text-align: center;
-    font-effect: shadow(0dp 2dp #02050A);
+.header-gold-bar {
+    position: absolute;
+    left: 865dp;
+    bottom: -3dp;
+    width: 190dp;
+    height: 4dp;
+    background-color: #E8B33C;
 }
 
-.header-right {
-    width: 260dp;
+.header-title-img {
+    width: 491dp;
+    height: 110dp;
+    margin-top: 4dp;
+}
+
+/* Capsula de versao discreta no canto superior direito (right: 54dp, centro em y=64dp) */
+.version-pill {
+    position: absolute;
+    right: 54dp;
+    top: 39dp;
+    height: 50dp;
     display: flex;
     flex-direction: row;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
+    padding: 0dp 24dp 0dp 14dp;
+    decorator: image(icons/pill_version_bg.png fill);
+}
+
+.version-dot {
+    width: 28dp;
+    height: 28dp;
+    margin-right: 4dp;
     flex-shrink: 0;
 }
 
-.version-pill {
-    background-color: #111926;
-    border: 1dp #313842;
-    border-radius: 17dp;
-    padding: 5dp 16dp;
-    font-size: 18dp;
-    font-weight: 700;
-    color: #CBD5E1;
-    letter-spacing: 0.5dp;
+.version-text {
+    font-family: "Barlow";
+    font-size: 23dp;
+    font-weight: 600;
+    letter-spacing: 1.6dp;
+    color: #E8EEF6;
     white-space: nowrap;
 }
 
-/* ==================== RODAPE (assets/figma/rodape.png + icone_botoes.png) ==================== */
+/* ==================== RODAPE (112dp, #060B11, botoes genericos por posicao) ==================== */
 .app-footer {
+    position: relative;
+    z-index: 2;
     width: 100%;
-    height: 84dp;
+    height: 112dp;
+    flex-shrink: 0;
     background-color: #060B11;
-    border-top: 2dp #313842;
+    border-top: 3dp #313842;
     display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    padding: 0dp 36dp;
-    flex-shrink: 0;
+    padding: 0dp 54dp;
 }
 
 .footer-item {
@@ -117,37 +112,24 @@ body {
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    margin: 0dp 30dp;
-    padding: 6dp 8dp;
+    margin: 0dp 29dp;
     flex-shrink: 0;
 }
 
 .footer-icon {
-    width: 44dp;
-    height: 44dp;
-    margin-right: 12dp;
-    flex-shrink: 0;
-}
-
-.footer-shoulder {
-    width: 48dp;
-    height: 29dp;
-    flex-shrink: 0;
-}
-
-.footer-plus {
-    font-size: 20dp;
-    font-weight: 700;
-    color: #94A3B8;
-    margin: 0dp 6dp;
+    width: 62dp;
+    height: 62dp;
+    margin-right: 14dp;
     flex-shrink: 0;
 }
 
 .footer-label {
-    font-size: 28dp;
-    font-weight: 700;
-    color: #F0F6FC;
-    letter-spacing: 0.5dp;
+    font-family: "Barlow";
+    font-size: 32dp;
+    font-weight: 500;
+    letter-spacing: 0.3dp;
+    line-height: 1.0;
+    color: #E8B33C;
     white-space: nowrap;
 }
 
@@ -159,22 +141,9 @@ body {
     flex-shrink: 0;
 }
 
-.footer-label-primary {
-    font-size: 28dp;
-    font-weight: 700;
-    color: #E8B33C;
-    letter-spacing: 0.5dp;
-    white-space: nowrap;
-}
-
 .footer-primary-bar {
-    width: 56dp;
-    height: 3dp;
+    width: 64dp;
+    height: 4dp;
     background-color: #E8B33C;
-    border-radius: 2dp;
-    margin-top: 2dp;
-}
-
-.footer-label-pad {
-    margin-left: 12dp;
+    margin-top: 5dp;
 }

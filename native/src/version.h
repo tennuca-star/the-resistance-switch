@@ -3,7 +3,7 @@
 // native/tests/render_preview.cpp leem daqui. Ao bumpar, atualize também
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
-#define APP_VERSION_STR "0.19.0"
+#define APP_VERSION_STR "0.19.1"
 
 // v0.18.0 — Redesign definitivo nivel Nintendo fiel ao Figma:
 // Home Nova (cabecalho + opcoes_home), rodape colorido por posicao com icones

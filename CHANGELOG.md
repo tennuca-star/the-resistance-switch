@@ -1,3 +1,14 @@
+## v0.19.1 — Home Aprovada 1:1 em RmlUi (`HOME_APROVADA.md`)
+
+- **Espelho fiel 1:1 da Home aprovada (`docs/ui/HOME_APROVADA.md`, `native/romfs/ui/home.rml`, `home.rcss`, `common.rcss`, `rml_home.h`):** construída sobre o palco mestre Full HD **1920×1080** com redução limpa para **1280×720** (`dp = outW / 1920.0f`), fontes **Saira Condensed (600/700/800)** e **Barlow (500/600/700)** carregadas via FreeType, título metálico `A RESISTÊNCIA` + filete dourado `190×4px` + cápsula discreta `v0.19.1` (sem relógio/data no cabeçalho).
+- **Layout exato de 2 faixas com dados reais de save (`save_io.h`, `ui_home.h`, `main.cpp`):**
+  - Faixa principal: **Nova Partida** (`COMEÇAR AGORA`, tópicos `Comece uma partida nova`, `TV ou tabuleiro`, `5–10 agentes`) + **Continuar** (`DE ONDE PAROU`, `Partida salva`, contagem real `<N> jogadores` e `Rodada <R> de 5` lida do save). Sem partida salva, **Continuar** some e **Nova Partida** ocupa a largura inteira (`1680×520`).
+  - Faixa secundária: **Regras** (`Aprenda cada papel`), **Ajustes** (`Controles, som e conexão`, abrindo direto na aba de ajustes) e **Atualizar** (`Veja se há versão nova`).
+- **Seleção e acabamento idênticos ao HTML aprovado (`tools/gen_home_assets.py`):** os 15 SVGs exatos rasterizados em 2× via `rsvg-convert`, uma única borda `6px #F6D588` + brilho dourado externo + reflexo diagonal `115deg` + recuo escuro uniforme nos cards não selecionados, fundo escuro com grade sutil `66×66` e vinheta.
+- **Rodapé genérico por posição (sem letras e sem cores de letra):** 3 itens fixos — `Escolher` (analógico), `Abrir` (4 bolinhas com a direita cheia e sublinhado dourado) e `Sair` (4 bolinhas com a de baixo cheia).
+- **Popup aprovado `"Atualizar o jogo?"` integrado na RmlUi:** foco inicial em `"Atualizar"` (cápsula dourada `#E8B33C` com borda branca), `"Agora não"` à esquerda, funcionando por controle e toque, mantendo o atualizador limpo com fechamento para a Home do Switch.
+- **Caminho rápido `SDL_RenderCopyF` na ponte RmlUi (`rml_backend.h`):** quads texturizados alinhados renderizam direto por `SDL_RenderCopyF` (mais rápido na GPU do Switch e sem artefatos de triangulação em quads largos `1680×520`/`1920×1080`).
+
 ## v0.19.0 — Prova de Conceito HTML/CSS Nativo (RmlUi 6.1 + Home Nova do Figma)
 
 - **Motor HTML/CSS nativo integrado (`rml_backend.h`, `tools/build_rmlui.sh`):** RmlUi 6.1 compilada estaticamente para Nintendo Switch (`devkitA64`, `-fno-rtti -fno-exceptions`, `RMLUI_CUSTOM_RTTI=ON`, FreeType 2.13.3) renderizando diretamente sobre `SDL_RenderGeometry` no mesmo `SDL_Renderer` do motor — zero quebra nas demais telas, `0,073 ms/frame` de custo de CPU (`ctx->Update()`), nitidez nativa em **1280×720 (`dp=1.0`)** no portátil e **1920×1080 (`dp=1.5`)** no Dock.

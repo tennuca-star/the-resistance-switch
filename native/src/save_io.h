@@ -185,3 +185,15 @@ static bool loadSave() {
     g_statsRecordedForMatch = false;
     return true;
 }
+
+static bool peekSaveSummary(int& outPlayers, int& outRound) {
+    std::string s;
+    game::GameState st;
+    bool ok = (readFileCapped(kSavePath, s) && game::deserialize(s, st)) ||
+              (readFileCapped((std::string(kSavePath) + ".bak").c_str(), s) &&
+               game::deserialize(s, st));
+    if (!ok) return false;
+    outPlayers = int(st.players.size());
+    outRound = std::max(1, std::min(5, st.missionIndex + 1));
+    return true;
+}

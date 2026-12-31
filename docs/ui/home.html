@@ -1,286 +1,172 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8"/>
-<title>A Resistência — Home (Referência HTML ↔ RmlUi 1280×720)</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&display=swap" rel="stylesheet"/>
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark"><link rel="icon" href="/* fonte embutida em base64 no home.html original */">
+<title>A Resistência — Home nova (1920×1080)</title>
+<!--
+HOME NOVA master Full HD 1920x1080; o jogo reduz para 720p no portatil.
+Hierarquia: Nova Partida e Continuar grandes/prioritarios; Regras, Ajustes e Atualizar secundarios.
+Modo Tabuleiro nao fica na Home: e escolha dentro do inicio da partida.
+Acoes: new | continue | rules | settings | update. Sem save, Continuar some e Nova Partida ocupa a faixa principal.
+Botoes genericos quatro bolinhas por posicao, sem letra; direcional arredondado generico.
+-->
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body {
-    width: 1280px;
-    height: 720px;
-    overflow: hidden;
-    font-family: "Saira Condensed", sans-serif;
-    font-weight: 700;
-    color: #FFFFFF;
-    background: linear-gradient(180deg, #111926 0%, #050910 100%);
-    display: flex;
-    flex-direction: column;
-}
+@font-face{font-family:'Saira Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(/* fonte embutida em base64 no home.html original */) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}@font-face{font-family:'Saira Condensed';font-style:normal;font-weight:600;font-display:swap;src:url(/* fonte embutida em base64 no home.html original */) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}@font-face{font-family:'Saira Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(/* fonte embutida em base64 no home.html original */) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}@font-face{font-family:'Saira Condensed';font-style:normal;font-weight:700;font-display:swap;src:url(/* fonte embutida em base64 no home.html original */) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}@font-face{font-family:'Saira Condensed';font-style:normal;font-weight:800;font-display:swap;src:url(/* fonte embutida em base64 no home.html original */) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;}@font-face{font-family:'Saira Condensed';font-style:normal;font-weight:800;font-display:swap;src:url(/* fonte embutida em base64 no home.html original */) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;}@font-face{font-family:'Barlow';font-style:normal;font-weight:500;font-display:swap;src:url(/* fonte embutida em base64 no home.html original */) format('truetype');}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg-top:#111926;--bg-bottom:#050910;--plate:#111926;--border:#737373;--gold:#E8B33C;--select:#F6D588;--green:#2FBF71;--red:#FF2E31;--blue:#2E9BFF;--ink:#fff;--muted:#A6B3C4;--bar:#060B11;--divider:#313842;--radius:44px}
+html,body{background:#03060B}
+body{overflow-x:clip;font-family:"Saira Condensed",sans-serif;font-weight:700;color:var(--ink);min-height:100dvh;display:flex;flex-direction:column}
+.toolbar{width:min(1920px,100%);margin:0 auto;padding:14px 16px 10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.toolbar .seg{display:flex;background:#0D1420;border:1px solid var(--divider);border-radius:999px;padding:4px}
+.toolbar .seg button{font:inherit;font-size:18px;font-weight:700;color:var(--muted);background:transparent;border:0;border-radius:999px;padding:8px 18px;min-height:40px;cursor:pointer}
+.toolbar .seg button[aria-pressed="true"]{background:var(--gold);color:#111926}
+.toolbar .status{font-size:19px}.toolbar .status b{color:var(--select)}
+.toolbar .hint{margin-left:auto;font-size:17px;font-weight:600;color:#94A3B8}
+body.shot .toolbar{display:none}
+.viewport{flex:1;width:100%;overflow:hidden;display:flex;align-items:flex-start;justify-content:center;padding:6px 0 18px}
+body.shot .viewport{padding:0;justify-content:flex-start}
+.scaler{position:relative;flex-shrink:0}
+.stage{position:absolute;top:0;left:0;width:1920px;height:1080px;overflow:hidden;transform-origin:top left;display:flex;flex-direction:column;background:linear-gradient(180deg,var(--bg-top),var(--bg-bottom))}
+.stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(1350px 630px at 50% -180px,rgba(46,155,255,.13),transparent 65%),radial-gradient(1800px 1050px at 50% 115%,rgba(0,0,0,.55),transparent 60%),linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:auto,auto,66px 66px,66px 66px}
+.app-header{position:relative;z-index:2;height:128px;flex-shrink:0;background:var(--bar);border-bottom:3px solid var(--divider);display:flex;align-items:center;justify-content:center}
+.app-header::after{content:"";position:absolute;left:50%;bottom:-3px;transform:translateX(-50%);width:190px;height:4px;border-radius:3px;background:var(--gold)}
+.header-title{font-size:68px;font-weight:800;letter-spacing:7px;line-height:1.25;padding-top:14px;white-space:nowrap;background:linear-gradient(180deg,#fff 30%,#B9C4D4 62%,#888 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(2,5,10,.85))}
+.version{position:absolute;right:54px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:11px;font-family:"Barlow",sans-serif;font-size:23px;font-weight:600;letter-spacing:1.6px;color:#E8EEF6;border:2px solid rgba(232,179,60,.45);background:linear-gradient(180deg,rgba(58,47,22,.55),rgba(17,25,38,.85));border-radius:999px;padding:9px 24px 10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 6px 18px rgba(0,0,0,.35)}.version::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 5px rgba(232,179,60,.18),0 0 14px rgba(232,179,60,.65)}
+.home-stage{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:center;gap:26px;padding:34px 120px 30px}
+.primary-row,.secondary-row{display:flex;justify-content:center;gap:26px}
+.card{font:inherit;text-align:left;cursor:pointer;display:flex;overflow:hidden;border-radius:var(--radius);border:4px solid var(--border);background:var(--plate);color:var(--ink);padding:0;box-shadow:0 20px 44px rgba(0,0,0,.45);transition:transform .15s,border-color .15s,box-shadow .15s}
+.card.hidden{display:none}
+.card{position:relative;isolation:isolate}.card::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(115deg,rgba(246,213,136,.30),rgba(246,213,136,.06) 42%,transparent 68%);opacity:0;transition:opacity .22s}.card:not(.selected){filter:brightness(.78) saturate(.82)}.card.selected,.card:focus-visible{transform:translateY(-12px) scale(1.015);border-color:var(--select);border-width:6px;outline:none;z-index:4;box-shadow:0 38px 76px rgba(0,0,0,.66),0 0 46px rgba(246,213,136,.30)}.card.selected::after{opacity:1}.card.opening{animation:openCard .42s ease}.primary-row .card.selected{transform:translateY(-14px) scale(1.018)}@keyframes openCard{35%{transform:translateY(-18px) scale(1.035)}100%{transform:translateY(-12px) scale(1.015)}}
+.primary-row .card{width:827px;height:520px}
+.primary-row.single .card{width:1680px}
+.secondary-row .card{width:542px;height:196px;border-radius:38px}
+.card-art{align-self:stretch;position:relative;flex-shrink:0;display:flex;align-items:center;justify-content:center;filter:brightness(.92) saturate(.9);transition:filter .15s}
+.card.selected .card-art{filter:brightness(1.07) saturate(1.06)}
+.primary-row .card-art{width:360px}
+.secondary-row .card-art{width:196px}
+.card-art::before{content:"";position:absolute;width:300px;height:300px;border-radius:50%;border:3px solid rgba(255,255,255,.09)}
+.secondary-row .card-art::before{width:140px;height:140px}
+.tone-blue{background:linear-gradient(180deg,#0C3A66,#071F38);box-shadow:inset -4px 0 0 var(--blue)}
+.tone-gold{background:linear-gradient(180deg,#3A2F16,#1E180B);box-shadow:inset -4px 0 0 var(--gold)}
+.tone-charcoal{background:linear-gradient(180deg,#262A31,#15181D);box-shadow:inset -4px 0 0 #8A94A6}
+.tone-settings{background:linear-gradient(180deg,#17304A,#0B1B2C);box-shadow:inset -4px 0 0 #5DB9FF}
+.tone-update{background:linear-gradient(180deg,#2A3444,#141B26);box-shadow:inset -4px 0 0 var(--select)}
+.card-emblem{position:relative;z-index:1;width:230px;height:230px;transition:transform .15s}
+.secondary-row .card-emblem{width:104px;height:104px}
+.card.selected .card-emblem{transform:scale(1.05)}
+.card-copy{flex:1;display:flex;flex-direction:column;justify-content:center;padding:36px 38px}
+.secondary-row .card-copy{padding:24px 34px}
+.eyebrow{font-size:24px;font-weight:800;letter-spacing:3px;color:var(--gold);line-height:1;margin-bottom:14px}
+.card-title{font-size:68px;font-weight:800;letter-spacing:.5px;line-height:.98;white-space:nowrap;text-shadow:0 3px 0 rgba(2,5,10,.8)}
+.secondary-row .card-title{font-size:50px}
+.primary-row .card-desc{white-space:normal}.card-desc{margin-top:18px;font-family:"Barlow",sans-serif;font-size:32px;font-weight:500;line-height:1.22;letter-spacing:.15px;color:#C7D2E0}.card-desc b{color:#F0F6FC;font-weight:600}
+.secondary-row .card-desc{margin-top:10px;font-size:22px;line-height:1.15;white-space:nowrap}
+.card.selected .card-desc{color:#DCE4EE}
+.save-line{margin-top:26px;display:flex;align-items:flex-start;gap:16px;align-self:flex-start;font-family:"Barlow",sans-serif;line-height:1.15}.save-main{font-size:30px;font-weight:600;color:#B9F2D2}.save-meta{display:block;margin-top:3px;font-size:26px;font-weight:500;color:#C7D2E0}
+.save-dot{margin-top:10px;flex-shrink:0;width:16px;height:16px;border-radius:50%;background:var(--green);box-shadow:0 0 0 6px rgba(47,191,113,.18)}
+#card-new .card-copy{padding:34px 54px 34px 44px}#card-new .card-title-new{font-size:78px;line-height:.94;white-space:normal}#card-new .card-desc-new{max-width:330px;margin-top:20px;font-size:27px;line-height:1.3}.secondary-row .card-desc{max-width:none}.app-footer{position:relative;z-index:2;height:112px;flex-shrink:0;background:var(--bar);border-top:3px solid var(--divider);display:flex;align-items:center;justify-content:center;gap:58px;padding:0 54px}
+.footer-item{display:flex;align-items:center;gap:14px}
+.footer-icon{width:62px;height:62px;flex-shrink:0}
+.footer-label{font-family:"Barlow",sans-serif;font-size:32px;font-weight:500;letter-spacing:.3px;line-height:1;color:var(--gold);white-space:nowrap}
+.footer-label-wrap{display:flex;flex-direction:column;align-items:center;gap:5px}
+.footer-primary-bar{width:64px;height:4px;border-radius:3px;background:var(--gold)}
+.popup-backdrop{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(3,7,12,.68);backdrop-filter:blur(5px)}.popup-backdrop.show{display:flex}.popup{width:760px;border-radius:42px;border:4px solid var(--select);background:linear-gradient(160deg,#1B2B42,#0B1624);padding:52px 58px;text-align:center;box-shadow:0 44px 100px rgba(0,0,0,.7),0 0 54px rgba(246,213,136,.28);animation:popIn .28s ease}.popup h2{font-size:58px;line-height:1;margin:0}.popup p{font-family:"Barlow",sans-serif;font-size:30px;line-height:1.3;color:#DCE4EE;margin:20px 0 34px}.popup-actions{display:flex;gap:22px;justify-content:center}.popup button{font:inherit;font-size:30px;font-weight:800;border-radius:999px;padding:16px 38px;cursor:pointer;border:3px solid var(--border);background:#101E30;color:#F0F6FC}.popup .confirm{background:var(--gold);border-color:var(--gold);color:#171106}@keyframes popIn{from{transform:translateY(26px) scale(.96);opacity:0}}
+@media (prefers-reduced-motion:reduce){.card,.card-art,.card-emblem{transition:none}}
 
-/* ==================== CABECALHO (cabecalho.png) ==================== */
-.app-header {
-    width: 100%;
-    height: 84px;
-    background-color: #060B11;
-    border-bottom: 2px solid #313842;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 36px;
-    flex-shrink: 0;
-}
-.header-left { width: 260px; display: flex; align-items: center; flex-shrink: 0; }
-.header-clock { font-size: 26px; font-weight: 700; color: #94A3B8; letter-spacing: 1px; }
-.header-center { flex: 1; display: flex; justify-content: center; }
-.header-title {
-    font-size: 48px;
-    font-weight: 800;
-    color: #FFFFFF;
-    letter-spacing: 2px;
-    text-shadow: 0 2px 0 #02050A;
-}
-.header-right { width: 260px; display: flex; justify-content: flex-end; flex-shrink: 0; }
-.version-pill {
-    background-color: #111926;
-    border: 1px solid #313842;
-    border-radius: 17px;
-    padding: 5px 16px;
-    font-size: 18px;
-    font-weight: 700;
-    color: #CBD5E1;
-    letter-spacing: 0.5px;
-    white-space: nowrap;
-}
-
-/* ==================== PALCO CENTRAL (opcoes_home.png) ==================== */
-.home-stage {
-    flex: 1;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 28px;
-}
-.home-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.card-wrap {
-    width: 278px;
-    height: 496px;
-    margin: 0 8px;
-    padding: 5px;
-    border-radius: 27px;
-    border: 2px solid transparent;
-    background-color: transparent;
-    display: flex;
-    flex-direction: column;
-    flex-shrink: 0;
-    transition: margin 0.14s ease-out, border-color 0.14s;
-}
-.home-row.cards-3 .card-wrap { width: 318px; margin: 0 14px; }
-.card-wrap.hidden { display: none; }
-.card-wrap.focused {
-    margin-top: -12px;
-    margin-bottom: 12px;
-    background-color: rgba(246, 213, 136, 0.20);
-    border: 2px solid rgba(246, 213, 136, 0.56);
-}
-.home-card {
-    flex: 1;
-    width: 100%;
-    height: 100%;
-    padding: 12px 12px 14px 12px;
-    border-radius: 22px;
-    border: 3px solid #737373;
-    background-color: #0D1420;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-.card-wrap.focused .home-card {
-    border: 4px solid #F6D588;
-    border-radius: 22px;
-}
-.card-art {
-    width: 100%;
-    height: 306px;
-    border-radius: 15px;
-    border: 1px solid #737373;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
-    flex-shrink: 0;
-}
-.card-wrap.focused .card-art { border-color: rgba(246, 213, 136, 0.77); }
-.tone-gold { background: linear-gradient(180deg, #362D18 0%, #241D0F 100%); }
-.tone-blue { background: linear-gradient(180deg, #0B335A 0%, #07223D 100%); }
-.tone-green { background: linear-gradient(180deg, #15302C 0%, #0E221F 100%); }
-.tone-charcoal { background: linear-gradient(180deg, #24262A 0%, #191B1E 100%); }
-
-.save-badge {
-    background-color: rgba(5, 9, 16, 0.89);
-    border: 1px solid #E8B33C;
-    border-radius: 14px;
-    padding: 4px 16px;
-    margin-bottom: 18px;
-    font-size: 16px;
-    font-weight: 700;
-    color: #F6D588;
-    letter-spacing: 1px;
-    white-space: nowrap;
-}
-.card-emblem { width: 148px; height: 148px; flex-shrink: 0; }
-
-.card-copy {
-    flex: 1;
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-start;
-    padding: 24px 10px 4px 10px;
-}
-.card-title {
-    font-size: 31px;
-    font-weight: 800;
-    color: #FFFFFF;
-    text-align: center;
-    letter-spacing: 0.4px;
-    line-height: 1.05;
-    white-space: nowrap;
-    text-shadow: 0 2px 0 #02050A;
-}
-.home-row.cards-3 .card-title { font-size: 36px; }
-.card-wrap.focused .card-title { color: #FFF9E8; }
-.card-desc {
-    font-size: 18px;
-    font-weight: 600;
-    color: #A6B3C4;
-    text-align: center;
-    line-height: 1.24;
-    margin-top: 8px;
-    letter-spacing: 0.3px;
-}
-.card-wrap.focused .card-desc { color: #DCE4EE; }
-
-/* ==================== RODAPE (rodape.png + icone_botoes.png) ==================== */
-.app-footer {
-    width: 100%;
-    height: 84px;
-    background-color: #060B11;
-    border-top: 2px solid #313842;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 36px;
-    flex-shrink: 0;
-}
-.footer-item { display: flex; align-items: center; justify-content: center; margin: 0 30px; padding: 6px 8px; flex-shrink: 0; }
-.footer-icon { width: 44px; height: 44px; margin-right: 12px; flex-shrink: 0; }
-.footer-shoulder { width: 48px; height: 29px; flex-shrink: 0; }
-.footer-plus { font-size: 20px; font-weight: 700; color: #94A3B8; margin: 0 6px; flex-shrink: 0; }
-.footer-label { font-size: 28px; font-weight: 700; color: #F0F6FC; letter-spacing: 0.5px; white-space: nowrap; }
-.footer-label-wrap { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
-.footer-label-primary { font-size: 28px; font-weight: 700; color: #E8B33C; letter-spacing: 0.5px; white-space: nowrap; }
-.footer-primary-bar { width: 56px; height: 3px; background-color: #E8B33C; border-radius: 2px; margin-top: 2px; }
-.footer-label-pad { margin-left: 12px; }
-</style>
-</head>
+/* Textos: titulos/eyebrows em caixa alta; secundarios em frase com inicial maiuscula por topico. */
+.topic-list{display:flex;flex-direction:column;gap:10px;margin-top:22px;font-family:"Barlow",sans-serif}
+.topic{display:flex;align-items:center;gap:14px;font-size:28px;font-weight:500;line-height:1.15;color:#C7D2E0;white-space:nowrap}
+.topic-main{font-size:28px;font-weight:600;color:#F0F6FC}
+.topic svg{width:28px;height:28px;flex-shrink:0}
+.card.selected .topic{color:#DCE4EE}
+.save-topics{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.save-topics .topic{font-size:27px}
+.save-topics .topic svg{width:26px;height:26px}
+.secondary-row .card-desc{display:flex;align-items:center;gap:10px}
+.secondary-row .card-desc svg{width:22px;height:22px;flex-shrink:0}
+</style></head>
 <body>
-    <div class="app-header">
-        <div class="header-left"><span class="header-clock">20:45</span></div>
-        <div class="header-center"><span class="header-title">A RESISTÊNCIA</span></div>
-        <div class="header-right"><span class="version-pill">v0.19.0 · Conteúdo v1</span></div>
-    </div>
-
-    <div class="home-stage">
-        <div id="home-row" class="home-row cards-4">
-            <div id="card-continue" class="card-wrap focused">
-                <div class="home-card">
-                    <div class="card-art tone-gold">
-                        <span class="save-badge">PARTIDA SALVA</span>
-                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_continue.png"/>
-                    </div>
-                    <div class="card-copy">
-                        <div class="card-title">CONTINUAR</div>
-                        <div class="card-desc">8 JOGADORES · RODADA 2 · 1 × 0</div>
-                    </div>
-                </div>
-            </div>
-            <div id="card-new" class="card-wrap">
-                <div class="home-card">
-                    <div class="card-art tone-blue">
-                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_new_game.png"/>
-                    </div>
-                    <div class="card-copy">
-                        <div class="card-title">NOVA PARTIDA</div>
-                        <div class="card-desc">ESCOLHA TV OU TABULEIRO · 5 A 10 AGENTES</div>
-                    </div>
-                </div>
-            </div>
-            <div id="card-board" class="card-wrap">
-                <div class="home-card">
-                    <div class="card-art tone-green">
-                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_board.png"/>
-                    </div>
-                    <div class="card-copy">
-                        <div class="card-title">MODO TABULEIRO</div>
-                        <div class="card-desc">SWITCH NA MESA SEM TV · TOQUE E CARTAS</div>
-                    </div>
-                </div>
-            </div>
-            <div id="card-rules" class="card-wrap">
-                <div class="home-card">
-                    <div class="card-art tone-charcoal">
-                        <img class="card-emblem" src="../../native/romfs/ui/icons/home_rules.png"/>
-                    </div>
-                    <div class="card-copy">
-                        <div class="card-title">REGRAS E AJUSTES</div>
-                        <div class="card-desc">COMO JOGAR, CONTROLES, SOM E WI-FI</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="app-footer">
-        <div class="footer-item">
-            <img class="footer-icon" src="../../native/romfs/ui/icons/btn_dpad.png"/>
-            <span class="footer-label">Escolher</span>
-        </div>
-        <div class="footer-item">
-            <img class="footer-icon" src="../../native/romfs/ui/icons/btn_a.png"/>
-            <div class="footer-label-wrap">
-                <span class="footer-label-primary">Abrir</span>
-                <div class="footer-primary-bar"></div>
-            </div>
-        </div>
-        <div class="footer-item">
-            <img class="footer-icon" src="../../native/romfs/ui/icons/btn_b.png"/>
-            <span class="footer-label">Sair</span>
-        </div>
-        <div class="footer-item">
-            <img class="footer-shoulder" src="../../native/romfs/ui/icons/btn_zl.png"/>
-            <span class="footer-plus">+</span>
-            <img class="footer-shoulder" src="../../native/romfs/ui/icons/btn_zr.png"/>
-            <span class="footer-label footer-label-pad">Atualizar</span>
-        </div>
-    </div>
+<div class="toolbar" id="toolbar">
+<div class="seg" role="group" aria-label="Partida salva"><button type="button" id="seg-save" aria-pressed="true">Com partida salva</button><button type="button" id="seg-nosave" aria-pressed="false">Sem partida salva</button></div>
+<p class="status" id="status">Selecionado: <b>Nova Partida</b></p>
+<p class="hint">Master Full HD 1920×1080 · o jogo reduz para 720p · setas escolhem · Enter abre</p>
+</div>
+<div class="viewport"><div class="scaler" id="scaler"><div class="stage" id="stage">
+<header class="app-header"><span class="header-title">A RESISTÊNCIA</span><span class="version">v0.19.0</span></header>
+<main class="home-stage">
+<div class="primary-row" id="primary-row">
+<button type="button" class="card selected" id="card-new" data-action="new" data-name="Nova Partida">
+<span class="card-art tone-blue"><svg class="card-emblem" viewBox="0 0 160 160" fill="none" stroke="#5DB9FF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M80 18l46 16v38c0 34-20 56-46 70-26-14-46-36-46-70V34z"/><path d="M80 52v52M58 72h44"/></svg></span>
+<span class="card-copy"><span class="eyebrow">COMEÇAR AGORA</span><span class="card-title card-title-new">NOVA<br>PARTIDA</span><span class="topic-list"><span class="topic topic-main"><svg viewBox="0 0 24 24" fill="none" stroke="#E8B33C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="#E8B33C" stroke="none"/></svg>Comece uma partida nova</span><span class="topic"><svg viewBox="0 0 24 24" fill="none" stroke="#5DB9FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9 21h6"/></svg>TV ou tabuleiro</span><span class="topic"><svg viewBox="0 0 24 24" fill="none" stroke="#5DB9FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.7-4.5 5.5-4.5S13.9 16 14.5 19"/><path d="M16 5.4a3.2 3.2 0 0 1 0 5.9M17.8 14.8c1.6.7 2.5 2.1 2.8 4.2"/></svg>5–10 agentes</span></span></span>
+</button>
+<button type="button" class="card" id="card-continue" data-action="continue" data-name="Continuar">
+<span class="card-art tone-gold"><svg class="card-emblem" viewBox="0 0 160 160" fill="none" stroke="#F6D588" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M34 58a52 52 0 1 1-6 34"/><path d="M26 34v26h26"/><path d="M80 52v30l22 14"/></svg></span>
+<span class="card-copy"><span class="eyebrow">DE ONDE PAROU</span><span class="card-title">CONTINUAR</span><span class="save-line"><span class="save-dot"></span><span><span class="save-main">Partida salva</span><span class="save-topics"><span class="topic"><svg viewBox="0 0 24 24" fill="none" stroke="#5DB9FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.7-4.5 5.5-4.5S13.9 16 14.5 19"/><path d="M16 5.4a3.2 3.2 0 0 1 0 5.9M17.8 14.8c1.6.7 2.5 2.1 2.8 4.2"/></svg>8 jogadores</span><span class="topic"><svg viewBox="0 0 24 24" fill="none" stroke="#E8B33C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5" fill="rgba(232,179,60,.25)"/></svg>Rodada 2 de 5</span></span></span></span></span>
+</button>
+</div>
+<div class="secondary-row">
+<button type="button" class="card" data-action="rules" data-name="Regras">
+<span class="card-art tone-charcoal"><svg class="card-emblem" viewBox="0 0 160 160" fill="none" stroke="#E8EEF6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M80 42c-14-10-32-13-50-10v88c18-3 36 0 50 10 14-10 32-13 50-10V32c-18-3-36 0-50 10z"/><path d="M80 42v88"/></svg></span>
+<span class="card-copy"><span class="card-title">REGRAS</span><span class="card-desc"><svg viewBox="0 0 24 24" fill="none" stroke="#E8EEF6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.4-4.5-1.8-7-1.5v13c2.5-.3 5 .1 7 1.5 2-1.4 4.5-1.8 7-1.5v-13c-2.5-.3-5 .1-7 1.5z"/><path d="M12 6v13"/></svg><span>Aprenda cada papel</span></span></span>
+</button>
+<button type="button" class="card" data-action="settings" data-name="Ajustes">
+<span class="card-art tone-settings"><svg class="card-emblem" viewBox="0 0 160 160" fill="none" stroke="#5DB9FF" stroke-width="8" stroke-linecap="round"><path d="M34 52h92M34 108h92"/><circle cx="58" cy="52" r="14" fill="#0B1B2C"/><circle cx="102" cy="108" r="14" fill="#0B1B2C"/></svg></span>
+<span class="card-copy"><span class="card-title">AJUSTES</span><span class="card-desc"><svg viewBox="0 0 24 24" fill="none" stroke="#5DB9FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/><circle cx="9" cy="8" r="2.4" fill="#0B1B2C"/><circle cx="15" cy="16" r="2.4" fill="#0B1B2C"/></svg><span>Controles, som e conexão</span></span></span>
+</button>
+<button type="button" class="card" data-action="update" data-name="Atualizar">
+<span class="card-art tone-update"><svg class="card-emblem" viewBox="0 0 160 160" fill="none" stroke="#F6D588" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M126 80a46 46 0 1 1-13.5-32.5"/><path d="M127 26v24h-24"/><path d="M80 58v34M66 78l14 14 14-14"/></svg></span>
+<span class="card-copy"><span class="card-title">ATUALIZAR</span><span class="card-desc"><svg viewBox="0 0 24 24" fill="none" stroke="#F6D588" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5"/><path d="M5 20h14"/></svg><span>Veja se há versão nova</span></span></span>
+</button>
+</div>
+</main>
+<footer class="app-footer">
+<div class="footer-item">
+<svg class="footer-icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="#8A94A6" stroke-width="3"/><circle cx="32" cy="32" r="19" fill="#16263A" stroke="#F0F6FC" stroke-width="3"/><circle cx="32" cy="32" r="10" fill="none" stroke="#F0F6FC" stroke-width="3"/><path d="M32 5l-5 7h10zM32 59l-5-7h10zM5 32l7-5v10zM59 32l-7-5v10z" fill="#E8B33C"/></svg>
+<span class="footer-label">Escolher</span></div>
+<div class="footer-item">
+<svg class="footer-icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="13" r="8" fill="none" stroke="#8A94A6" stroke-width="3"/><circle cx="32" cy="51" r="8" fill="none" stroke="#8A94A6" stroke-width="3"/><circle cx="13" cy="32" r="8" fill="none" stroke="#8A94A6" stroke-width="3"/><circle cx="51" cy="32" r="11" fill="#F0F6FC"/></svg>
+<span class="footer-label-wrap"><span class="footer-label">Abrir</span><span class="footer-primary-bar"></span></span></div>
+<div class="footer-item">
+<svg class="footer-icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="13" r="8" fill="none" stroke="#8A94A6" stroke-width="3"/><circle cx="32" cy="51" r="11" fill="#F0F6FC"/><circle cx="13" cy="32" r="8" fill="none" stroke="#8A94A6" stroke-width="3"/><circle cx="51" cy="32" r="8" fill="none" stroke="#8A94A6" stroke-width="3"/></svg>
+<span class="footer-label">Sair</span></div>
+</footer>
+<div class="popup-backdrop" id="popup" role="dialog" aria-modal="true" aria-labelledby="popup-title"><div class="popup"><h2 id="popup-title">Atualizar o jogo?</h2><p id="popup-text">Vamos conferir se há uma versão nova. Se houver, o jogo fecha pra Home do Switch e você abre de novo já atualizado.</p><div class="popup-actions"><button type="button" id="popup-cancel">Agora não</button><button type="button" class="confirm" id="popup-confirm">Atualizar</button></div></div></div>
+</div></div></div>
 <script>
-if (location.search.includes("nosave=1")) {
-    document.getElementById("card-continue").classList.add("hidden");
-    const row = document.getElementById("home-row");
-    row.classList.remove("cards-4");
-    row.classList.add("cards-3");
-    document.getElementById("card-new").classList.add("focused");
-}
+(function(){
+var params=new URLSearchParams(location.search),shot=params.get("shot")==="1";
+if(shot)document.body.classList.add("shot");
+var stage=document.getElementById("stage"),scaler=document.getElementById("scaler");
+function fit(){if(shot){stage.style.transform="none";scaler.style.width="1920px";scaler.style.height="1080px";return;}
+var tb=document.getElementById("toolbar"),aw=document.documentElement.clientWidth-8,ah=document.documentElement.clientHeight-tb.offsetHeight-30;
+var s=Math.min(aw/1920,ah/1080,1);if(s<=0)s=aw/1920;
+stage.style.transform="scale("+s+")";scaler.style.width=1920*s+"px";scaler.style.height=1080*s+"px";}
+addEventListener("resize",fit);addEventListener("load",fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);requestAnimationFrame(fit);
+var cards=[].slice.call(document.querySelectorAll(".card")),status=document.getElementById("status"),selected=null;
+function vis(){return cards.filter(function(c){return !c.classList.contains("hidden")})}
+function select(c){cards.forEach(function(x){x.classList.toggle("selected",x===c)});selected=c;status.innerHTML="Selecionado: <b>"+c.dataset.name+"</b>"}
+var popup=document.getElementById("popup");
+function open(){if(!selected)return;selected.classList.remove("opening");void selected.offsetWidth;selected.classList.add("opening");
+if(selected.dataset.action==="update"){document.getElementById("popup-title").textContent="Atualizar o jogo?";popup.classList.add("show");document.getElementById("popup-confirm").focus()}
+else status.innerHTML="Abrir: <b>"+selected.dataset.name+"</b>"}
+function closePopup(){popup.classList.remove("show");if(selected)selected.focus()}
+document.getElementById("popup-cancel").addEventListener("click",closePopup);
+document.getElementById("popup-confirm").addEventListener("click",function(){closePopup();status.innerHTML="<b>Atualizar</b> — conferindo a versão nova…"});
+popup.addEventListener("click",function(e){if(e.target===popup)closePopup()});
+cards.forEach(function(c){c.addEventListener("click",function(){select(c)});c.addEventListener("dblclick",open);c.addEventListener("focus",function(){select(c)})});
+document.addEventListener("keydown",function(e){if(popup.classList.contains("show")){if(e.key==="Escape")closePopup();return}if(e.key==="Enter"){open();return}var v=vis(),i=v.indexOf(selected);
+if(e.key==="ArrowRight"||e.key==="ArrowDown"){e.preventDefault();select(v[Math.min(i+1,v.length-1)])}
+else if(e.key==="ArrowLeft"||e.key==="ArrowUp"){e.preventDefault();select(v[Math.max(i-1,0)])}
+else if(e.key==="Enter"){e.preventDefault();open()}});
+var cont=document.getElementById("card-continue"),row=document.getElementById("primary-row");
+var bs=document.getElementById("seg-save"),bn=document.getElementById("seg-nosave");
+function setSave(has){cont.classList.toggle("hidden",!has);row.classList.toggle("single",!has);
+bs.setAttribute("aria-pressed",has);bn.setAttribute("aria-pressed",!has);
+select(document.getElementById("card-new"))}
+bs.addEventListener("click",function(){setSave(true)});
+bn.addEventListener("click",function(){setSave(false)});
+if(params.get("save")==="0")setSave(false);else select(document.getElementById("card-new"));
+})();
 </script>
 </body>
 </html>

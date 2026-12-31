@@ -1,18 +1,30 @@
-// rml_home.h — Controlador RmlUi da Tela 1 (HOME NOVA).
-// Carrega romfs:/ui/home.rml + common.rcss + home.rcss, sincroniza estado vivo
-// do C++ (partida salva, foco do controle, relogio, versao, Joy-Con deitado)
-// e escuta cliques/toques direto no DOM da RmlUi.
+// rml_home.h — Controlador RmlUi da HOME APROVADA (HOME_APROVADA.md).
+// Espelha 1:1 o HTML aprovado:
+//   - Faixa principal: Nova Partida (0) + Continuar (1, so com save; sem save some e Nova Partida ocupa 1680x520)
+//   - Faixa secundaria: Regras | Ajustes | Atualizar
+//   - Popup "Atualizar o jogo?" integrado no proprio DOM da RmlUi
+//   - Toque/clique direto no DOM + sincronizacao por mudanca (60 FPS sem custo ocioso)
 #pragma once
 
 #include "rml_backend.h"
 #include "ui_home.h"
 #include <algorithm>
-#include <cctype>
 #include <string>
 
 namespace rml_home {
 
-enum class ClickEvent { None, CardContinue, CardNew, CardBoard, CardRules, OpenFocused, Quit, Update };
+enum class ClickEvent {
+    None,
+    CardNew,
+    CardContinue,
+    CardRules,
+    CardSettings,
+    CardUpdate,
+    OpenFocused,
+    Quit,
+    PopupCancel,
+    PopupConfirm,
+};
 
 class HomeClickListener final : public Rml::EventListener {
 public:
@@ -22,13 +34,18 @@ public:
         Rml::Element* el = event.GetCurrentElement();
         if (!el) return;
         Rml::String act = el->GetAttribute<Rml::String>("data-action", "");
-        if (act == "continue")    pending = ClickEvent::CardContinue;
-        else if (act == "new")    pending = ClickEvent::CardNew;
-        else if (act == "board")  pending = ClickEvent::CardBoard;
-        else if (act == "rules")  pending = ClickEvent::CardRules;
-        else if (act == "open")   pending = ClickEvent::OpenFocused;
-        else if (act == "quit")   pending = ClickEvent::Quit;
-        else if (act == "update") pending = ClickEvent::Update;
+        if (act == "new")               pending = ClickEvent::CardNew;
+        else if (act == "continue")     pending = ClickEvent::CardContinue;
+        else if (act == "rules")        pending = ClickEvent::CardRules;
+        else if (act == "settings")     pending = ClickEvent::CardSettings;
+        else if (act == "update")       pending = ClickEvent::CardUpdate;
+        else if (act == "open")         pending = ClickEvent::OpenFocused;
+        else if (act == "quit")         pending = ClickEvent::Quit;
+        else if (act == "popup-cancel") { pending = ClickEvent::PopupCancel; event.StopPropagation(); }
+        else if (act == "popup-confirm"){ pending = ClickEvent::PopupConfirm; event.StopPropagation(); }
+        else if (act == "popup-bg") {
+            if (event.GetTargetElement() == el) pending = ClickEvent::PopupCancel;
+        }
     }
 };
 
@@ -37,31 +54,14 @@ struct Screen {
     HomeClickListener listener;
     bool loaded = false;
 
-    // Cache de estado para so tocar no DOM quando algo realmente mudar (60 FPS liso)
     bool lastHasSave = false;
     int lastFocus = -1;
-    bool lastSideways = false;
-    std::string lastClock;
+    bool lastPopupOpen = false;
+    int lastPopupFocus = -1;
     std::string lastVersion;
-    std::string lastSaveDesc;
+    std::string lastSavePlayers;
+    std::string lastSaveRound;
     bool firstSync = true;
-
-    static std::string toUpperUtf8(const std::string& s) {
-        std::string out = s;
-        for (size_t i = 0; i < out.size(); i++) {
-            unsigned char c = static_cast<unsigned char>(out[i]);
-            if (c >= 'a' && c <= 'z') {
-                out[i] = char(c - 'a' + 'A');
-            } else if (c == 0xC3 && i + 1 < out.size()) {
-                unsigned char n = static_cast<unsigned char>(out[i + 1]);
-                if (n >= 0xA0 && n <= 0xBE && n != 0xB7) {
-                    out[i + 1] = char(n - 0x20);
-                }
-                i++;
-            }
-        }
-        return out;
-    }
 
     bool load(rml_bridge::Runtime& rt) {
         if (loaded && doc) return true;
@@ -70,8 +70,8 @@ struct Screen {
         if (!doc) return false;
 
         const char* clickIds[] = {
-            "card-continue", "card-new", "card-board", "card-rules",
-            "btn-open", "btn-quit", "btn-update"
+            "slot-new", "slot-continue", "slot-rules", "slot-settings", "slot-update",
+            "btn-open", "btn-quit", "popup-backdrop", "popup-cancel", "popup-confirm"
         };
         for (const char* id : clickIds) {
             if (auto* el = doc->GetElementById(id)) {
@@ -97,66 +97,74 @@ struct Screen {
         return ev;
     }
 
-    void sync(bool hasSave, int focusIdx, const std::string& saveDesc,
-              const std::string& clockStr, const std::string& versionPill,
-              bool sidewaysPad, const GameContent& content) {
+    void sync(bool hasSave, int focusIdx,
+              const std::string& savePlayersStr, const std::string& saveRoundStr,
+              const std::string& versionText,
+              bool popupOpen = false, int popupFocus = 1) {
         if (!loaded || !doc) return;
 
-        if (firstSync || lastHasSave != hasSave) {
+        const bool saveChanged = firstSync || (lastHasSave != hasSave);
+        if (saveChanged) {
             lastHasSave = hasSave;
-            if (auto* c = doc->GetElementById("card-continue"))
+            if (auto* c = doc->GetElementById("slot-continue"))
                 c->SetClass("hidden", !hasSave);
-            if (auto* row = doc->GetElementById("home-row")) {
-                row->SetClass("cards-4", hasSave);
-                row->SetClass("cards-3", !hasSave);
-            }
+            if (auto* row = doc->GetElementById("primary-row"))
+                row->SetClass("single", !hasSave);
+            if (auto* gl = doc->GetElementById("glow-new"))
+                gl->SetAttribute("src", hasSave ? "icons/glow_primary.png" : "icons/glow_primary_single.png");
+            if (auto* fl = doc->GetElementById("fill-new"))
+                fl->SetAttribute("src", hasSave ? "icons/card_fill_primary.png" : "icons/card_fill_primary_single.png");
+            if (auto* sh = doc->GetElementById("sheen-new"))
+                sh->SetAttribute("src", hasSave ? "icons/sheen_primary.png" : "icons/sheen_primary_single.png");
+            if (auto* dm = doc->GetElementById("dim-new"))
+                dm->SetAttribute("src", hasSave ? "icons/dim_primary.png" : "icons/dim_primary_single.png");
         }
 
-        int count = hasSave ? 4 : 3;
-        int clampedFocus = std::max(0, std::min(count - 1, focusIdx));
-        if (firstSync || lastFocus != clampedFocus || lastHasSave != hasSave) {
+        const int count = hasSave ? 5 : 4;
+        const int clampedFocus = std::max(0, std::min(count - 1, focusIdx));
+        if (firstSync || lastFocus != clampedFocus || saveChanged) {
             lastFocus = clampedFocus;
-            const char* ids4[4] = {"card-continue", "card-new", "card-board", "card-rules"};
-            const char* ids3[3] = {"card-new", "card-board", "card-rules"};
-            for (const char* id : ids4) {
-                if (auto* el = doc->GetElementById(id)) el->SetClass("focused", false);
+            const char* allIds[5] = {"slot-new", "slot-continue", "slot-rules", "slot-settings", "slot-update"};
+            const char* ids4[4]   = {"slot-new", "slot-rules", "slot-settings", "slot-update"};
+            const char* activeId = hasSave ? allIds[clampedFocus] : ids4[clampedFocus];
+            for (const char* id : allIds) {
+                if (auto* el = doc->GetElementById(id)) {
+                    el->SetClass("selected", std::string(id) == activeId);
+                }
             }
-            const char* activeId = hasSave ? ids4[clampedFocus] : ids3[clampedFocus];
-            if (auto* el = doc->GetElementById(activeId)) el->SetClass("focused", true);
+            if (auto* bd = doc->GetElementById("border-new")) {
+                const bool newSel = (clampedFocus == 0);
+                const char* src = hasSave
+                    ? (newSel ? "icons/border_primary_sel.png" : "icons/border_primary.png")
+                    : (newSel ? "icons/border_primary_single_sel.png" : "icons/border_primary_single.png");
+                bd->SetAttribute("src", src);
+            }
         }
 
-        if (firstSync || lastClock != clockStr) {
-            lastClock = clockStr;
-            if (auto* el = doc->GetElementById("hdr-clock")) el->SetInnerRML(clockStr);
+        if (firstSync || lastVersion != versionText) {
+            lastVersion = versionText;
+            if (auto* el = doc->GetElementById("hdr-version")) el->SetInnerRML(versionText);
         }
 
-        if (firstSync || lastVersion != versionPill) {
-            lastVersion = versionPill;
-            if (auto* el = doc->GetElementById("hdr-version")) el->SetInnerRML(versionPill);
+        if (firstSync || lastSavePlayers != savePlayersStr) {
+            lastSavePlayers = savePlayersStr;
+            if (auto* el = doc->GetElementById("save-players")) el->SetInnerRML(savePlayersStr);
         }
 
-        std::string upSave = toUpperUtf8(saveDesc.empty() ? content.homeContinuarDesc : saveDesc);
-        if (firstSync || lastSaveDesc != upSave) {
-            lastSaveDesc = upSave;
-            if (auto* el = doc->GetElementById("desc-continue")) el->SetInnerRML(upSave);
-            if (auto* el = doc->GetElementById("save-badge"))
-                el->SetInnerRML(toUpperUtf8(content.homeContinuarTag));
-            if (auto* el = doc->GetElementById("title-continue"))
-                el->SetInnerRML(toUpperUtf8(content.homeContinuarTitulo));
-            if (auto* el = doc->GetElementById("title-new"))
-                el->SetInnerRML(toUpperUtf8(content.homeNovaTitulo));
-            if (auto* el = doc->GetElementById("lbl-choose")) el->SetInnerRML(content.rodapeEscolher);
-            if (auto* el = doc->GetElementById("lbl-open")) el->SetInnerRML(content.rodapeAbrir);
-            if (auto* el = doc->GetElementById("lbl-quit")) el->SetInnerRML(content.rodapeSair);
-            if (auto* el = doc->GetElementById("lbl-update")) el->SetInnerRML(content.rodapeAtualizar);
+        if (firstSync || lastSaveRound != saveRoundStr) {
+            lastSaveRound = saveRoundStr;
+            if (auto* el = doc->GetElementById("save-round")) el->SetInnerRML(saveRoundStr);
         }
 
-        if (firstSync || lastSideways != sidewaysPad) {
-            lastSideways = sidewaysPad;
-            if (auto* l = doc->GetElementById("ico-upd-l"))
-                l->SetAttribute("src", sidewaysPad ? "icons/btn_sl.png" : "icons/btn_zl.png");
-            if (auto* r = doc->GetElementById("ico-upd-r"))
-                r->SetAttribute("src", sidewaysPad ? "icons/btn_sr.png" : "icons/btn_zr.png");
+        if (firstSync || lastPopupOpen != popupOpen || lastPopupFocus != popupFocus) {
+            lastPopupOpen = popupOpen;
+            lastPopupFocus = popupFocus;
+            if (auto* bg = doc->GetElementById("popup-backdrop"))
+                bg->SetClass("show", popupOpen);
+            if (auto* bCancel = doc->GetElementById("popup-cancel"))
+                bCancel->SetClass("focused", popupFocus == 0);
+            if (auto* bConfirm = doc->GetElementById("popup-confirm"))
+                bConfirm->SetClass("focused", popupFocus != 0);
         }
 
         firstSync = false;

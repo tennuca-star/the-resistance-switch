@@ -13,6 +13,7 @@
 
 #include <RmlUi/Core.h>
 #include <SDL2/SDL.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -206,6 +207,61 @@ public:
         }
 
         SDL_Texture* tex = reinterpret_cast<SDL_Texture*>(texture);
+        if (tex && !m_hasTransform && n == 4 && geom->indices.size() == 6) {
+            const auto& v0 = m_vtxScratch[0];
+            const auto& v1 = m_vtxScratch[1];
+            const auto& v2 = m_vtxScratch[2];
+            const auto& v3 = m_vtxScratch[3];
+            const bool sameColor =
+                v0.color.r == v1.color.r && v0.color.g == v1.color.g &&
+                v0.color.b == v1.color.b && v0.color.a == v1.color.a &&
+                v0.color.r == v2.color.r && v0.color.g == v2.color.g &&
+                v0.color.b == v2.color.b && v0.color.a == v2.color.a &&
+                v0.color.r == v3.color.r && v0.color.g == v3.color.g &&
+                v0.color.b == v3.color.b && v0.color.a == v3.color.a;
+            const bool alignedRect =
+                std::fabs(v0.position.y - v1.position.y) < 0.01f &&
+                std::fabs(v2.position.y - v3.position.y) < 0.01f &&
+                std::fabs(v0.position.x - v3.position.x) < 0.01f &&
+                std::fabs(v1.position.x - v2.position.x) < 0.01f &&
+                v1.position.x > v0.position.x && v2.position.y > v0.position.y &&
+                std::fabs(v0.tex_coord.y - v1.tex_coord.y) < 0.001f &&
+                std::fabs(v2.tex_coord.y - v3.tex_coord.y) < 0.001f &&
+                std::fabs(v0.tex_coord.x - v3.tex_coord.x) < 0.001f &&
+                std::fabs(v1.tex_coord.x - v2.tex_coord.x) < 0.001f &&
+                v1.tex_coord.x >= v0.tex_coord.x && v2.tex_coord.y >= v0.tex_coord.y &&
+                v0.tex_coord.x >= -0.001f && v0.tex_coord.y >= -0.001f &&
+                v1.tex_coord.x <= 1.001f && v2.tex_coord.y <= 1.001f;
+            if (sameColor && alignedRect) {
+                if (v0.color.a == 0) return;
+                const bool modCol = (v0.color.r != 255 || v0.color.g != 255 || v0.color.b != 255);
+                const bool modAlp = (v0.color.a != 255);
+                if (modCol) SDL_SetTextureColorMod(tex, v0.color.r, v0.color.g, v0.color.b);
+                if (modAlp) SDL_SetTextureAlphaMod(tex, v0.color.a);
+
+                SDL_FRect dst{v0.position.x, v0.position.y,
+                              v1.position.x - v0.position.x, v2.position.y - v0.position.y};
+                const bool fullUV =
+                    std::fabs(v0.tex_coord.x) < 0.001f && std::fabs(v0.tex_coord.y) < 0.001f &&
+                    std::fabs(v1.tex_coord.x - 1.f) < 0.001f && std::fabs(v2.tex_coord.y - 1.f) < 0.001f;
+                if (fullUV) {
+                    SDL_RenderCopyF(m_ren, tex, nullptr, &dst);
+                } else {
+                    int tw = 0, th = 0;
+                    SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
+                    SDL_Rect src{
+                        int(std::lround(v0.tex_coord.x * tw)),
+                        int(std::lround(v0.tex_coord.y * th)),
+                        std::max(1, int(std::lround((v1.tex_coord.x - v0.tex_coord.x) * tw))),
+                        std::max(1, int(std::lround((v2.tex_coord.y - v0.tex_coord.y) * th)))
+                    };
+                    SDL_RenderCopyF(m_ren, tex, &src, &dst);
+                }
+                if (modCol) SDL_SetTextureColorMod(tex, 255, 255, 255);
+                if (modAlp) SDL_SetTextureAlphaMod(tex, 255);
+                return;
+            }
+        }
         SDL_RenderGeometry(m_ren, tex, m_vtxScratch.data(), int(n),
                            geom->indices.data(), int(geom->indices.size()));
     }
@@ -360,18 +416,23 @@ struct Runtime {
             return false;
         }
 
-        // Carrega familia oficial unica do Figma: Saira Condensed (600, 700, 800)
-        // com fallback na Bold para qualquer peso nao especificado.
+        // Carrega familias oficiais da HOME APROVADA:
+        //   - Saira Condensed (600, 700, 800) para titulos e eyebrows
+        //   - Barlow (500, 600, 700) para textos secundarios, versao, rodape e popup
         Rml::LoadFontFace("fonts/SairaCondensed-Bold.ttf", true);
         Rml::LoadFontFace("fonts/SairaCondensed-SemiBold.ttf", false);
         Rml::LoadFontFace("fonts/SairaCondensed-ExtraBold.ttf", false);
+        Rml::LoadFontFace("fonts/Barlow-Medium.ttf", false);
+        Rml::LoadFontFace("fonts/Barlow-SemiBold.ttf", false);
+        Rml::LoadFontFace("fonts/Barlow-Bold.ttf", false);
 
         int outW = 1280, outH = 720;
         SDL_GetRendererOutputSize(ren, &outW, &outH);
         if (outW <= 0 || outH <= 0) { outW = 1280; outH = 720; }
         lastW = outW;
         lastH = outH;
-        dpRatio = float(outW) / 1280.0f;
+        // Master Full HD 1920x1080: 1dp = 1px em 1080p (Dock) e 2/3 px em 720p (portatil).
+        dpRatio = float(outW) / 1920.0f;
 
         ctx = Rml::CreateContext("main", Rml::Vector2i(outW, outH));
         if (!ctx) {
@@ -390,33 +451,33 @@ struct Runtime {
             if (outW != lastW || outH != lastH) {
                 lastW = outW;
                 lastH = outH;
-                dpRatio = float(outW) / 1280.0f;
+                dpRatio = float(outW) / 1920.0f;
                 ctx->SetDimensions(Rml::Vector2i(outW, outH));
                 ctx->SetDensityIndependentPixelRatio(dpRatio);
             }
         }
     }
 
-    // Converte toque normalizado (0..1) ou logico (1280x720) para coordenadas fisicas do contexto.
+    // Converte toque logico (1280x720) para coordenadas fisicas do contexto (720p ou 1080p).
     void processTouchDown(int logicalX, int logicalY) {
         if (!ok || !ctx) return;
-        int px = int(std::lround(logicalX * dpRatio));
-        int py = int(std::lround(logicalY * dpRatio));
+        int px = int(std::lround(logicalX * (float(lastW) / 1280.0f)));
+        int py = int(std::lround(logicalY * (float(lastH) / 720.0f)));
         ctx->ProcessMouseMove(px, py, 0);
         ctx->ProcessMouseButtonDown(0, 0);
     }
 
     void processTouchMove(int logicalX, int logicalY) {
         if (!ok || !ctx) return;
-        int px = int(std::lround(logicalX * dpRatio));
-        int py = int(std::lround(logicalY * dpRatio));
+        int px = int(std::lround(logicalX * (float(lastW) / 1280.0f)));
+        int py = int(std::lround(logicalY * (float(lastH) / 720.0f)));
         ctx->ProcessMouseMove(px, py, 0);
     }
 
     void processTouchUp(int logicalX, int logicalY) {
         if (!ok || !ctx) return;
-        int px = int(std::lround(logicalX * dpRatio));
-        int py = int(std::lround(logicalY * dpRatio));
+        int px = int(std::lround(logicalX * (float(lastW) / 1280.0f)));
+        int py = int(std::lround(logicalY * (float(lastH) / 720.0f)));
         ctx->ProcessMouseMove(px, py, 0);
         ctx->ProcessMouseButtonUp(0, 0);
     }

@@ -138,6 +138,10 @@ static std::string g_confirmTitle, g_confirmSub;
 static double g_exitHold = 0.0; // segurar (+)+(−) 1,2s abre a confirmação de saída
 
 static int g_titleFocus = 0;
+static int g_savePlayerCount = 0;
+static int g_saveRoundNum = 1;
+static bool g_homeUpdatePopup = false;
+static int g_homeUpdatePopupFocus = 1; // foco inicial em "Atualizar" (HOME_APROVADA.md)
 static bool g_boardMode = false; // Switch como tabuleiro na mesa
 static bool g_boardCurtain = false; static int g_boardCurtainSeat = -1;
 static int g_rulesTab = 0;            // 0 regras, 1 papéis, 2 controles, 3 config
@@ -494,10 +498,18 @@ static rml_home::Screen g_rmlHome;
 
 static void drawTitle(double t) {
     if (g_rml.ok && g_rmlHome.loaded) {
-        std::string verPill = std::string("v") + kVersion + " · Conteúdo v" + std::to_string(g_content.versao);
+        std::string verPill = std::string("v") + kVersion;
+        int nPlayers = (g_hasGame && !g_game.players.empty())
+            ? int(g_game.players.size())
+            : (g_savePlayerCount >= 5 ? g_savePlayerCount : selectedCount());
+        int roundNum = g_hasGame
+            ? std::max(1, std::min(5, g_game.missionIndex + 1))
+            : std::max(1, std::min(5, g_saveRoundNum));
+        std::string savePlayersStr = std::to_string(nPlayers) + " jogadores";
+        std::string saveRoundStr = "Rodada " + std::to_string(roundNum) + " de 5";
         g_rmlHome.setVisible(true);
-        g_rmlHome.sync(g_hasSave, g_titleFocus, homeSaveDesc(),
-                       currentClockHHMM(), verPill, g_footerPadSideways, g_content);
+        g_rmlHome.sync(g_hasSave, g_titleFocus, savePlayersStr, saveRoundStr,
+                       verPill, g_homeUpdatePopup, g_homeUpdatePopupFocus);
         g_rml.render(g_ren);
         return;
     }
@@ -691,7 +703,14 @@ int main(int argc, char* argv[]) {
              isDocked ? "DOCK" : "PORTATIL", winW, winH,
              int(g_fontDisp800.ok), int(g_fontUi700.ok), int(g_fontUi500.ok));
     logLine(buf);
-    { FILE* sf = fopen(kSavePath, "rb"); if (sf) { g_hasSave = true; fclose(sf); } }
+    {
+        if (peekSaveSummary(g_savePlayerCount, g_saveRoundNum)) {
+            g_hasSave = true;
+        } else {
+            FILE* sf = fopen(kSavePath, "rb");
+            if (sf) { g_hasSave = true; fclose(sf); }
+        }
+    }
     updateCleanupLegacy(g_argv0);
     if (updateRolledBack()) { g_pendingModal = true; g_pendingVersion = "anterior (a nova falhava ao abrir)"; }
     if (updateHasPending()) {
@@ -1131,31 +1150,56 @@ int main(int argc, char* argv[]) {
                 setScreen(SCR_TITLE);
             }
         } else if (g_screen == SCR_TITLE) {
-            HomeInput hin;
-            hin.navNext = (down & (HidNpadButton_StickLDown | HidNpadButton_StickLRight)) || ma.pageNext ||
-                          (mainKind == PadKind::Full && (down & (HidNpadButton_Down | HidNpadButton_Right)));
-            hin.navPrev = (down & (HidNpadButton_StickLUp | HidNpadButton_StickLLeft)) || ma.pagePrev ||
-                          (mainKind == PadKind::Full && (down & (HidNpadButton_Up | HidNpadButton_Left)));
-            hin.zlZr = ((held & HidNpadButton_ZL) && (held & HidNpadButton_ZR) && (down & (HidNpadButton_ZL | HidNpadButton_ZR))) ||
-                       (mainKind != PadKind::Full && maHeld.pagePrev && maHeld.pageNext && (ma.pagePrev || ma.pageNext));
-            hin.x = ma.dossier;
-            hin.plus = (mainKind == PadKind::Full) ? bool(down & HidNpadButton_Plus) : ma.pause;
-            hin.minus = (mainKind == PadKind::Full) && (down & HidNpadButton_Minus);
-            hin.b = ma.back;
-            hin.a = mainConfirm;
-            if (g_rml.ok && g_rmlHome.loaded) {
-                switch (g_rmlHome.takeClick()) {
-                    case rml_home::ClickEvent::CardContinue:
-                        if (g_hasSave) { g_titleFocus = 0; hin.a = true; }
-                        break;
+            rml_home::ClickEvent rmlClick = (g_rml.ok && g_rmlHome.loaded)
+                ? g_rmlHome.takeClick() : rml_home::ClickEvent::None;
+
+            if (g_homeUpdatePopup) {
+                if (navLeft || navUp)    { if (g_homeUpdatePopupFocus != 0) { g_homeUpdatePopupFocus = 0; clickFeedback(); } }
+                if (navRight || navDown) { if (g_homeUpdatePopupFocus != 1) { g_homeUpdatePopupFocus = 1; clickFeedback(); } }
+                if (ma.back || rmlClick == rml_home::ClickEvent::PopupCancel) {
+                    clickFeedback(Sfx::Back);
+                    g_homeUpdatePopup = false;
+                } else if (rmlClick == rml_home::ClickEvent::PopupConfirm ||
+                           (mainConfirm && g_homeUpdatePopupFocus == 1)) {
+                    clickFeedback(Sfx::Confirm);
+                    g_homeUpdatePopup = false;
+                    g_updateAnswered = false;
+                    g_checkingModal = true;
+                    updateCheckForce();
+                } else if (mainConfirm && g_homeUpdatePopupFocus == 0) {
+                    clickFeedback(Sfx::Back);
+                    g_homeUpdatePopup = false;
+                }
+            } else {
+                HomeInput hin;
+                hin.navLeft  = navLeft;
+                hin.navRight = navRight;
+                hin.navUp    = navUp;
+                hin.navDown  = navDown;
+                hin.navNext  = ma.pageNext;
+                hin.navPrev  = ma.pagePrev;
+                hin.zlZr = ((held & HidNpadButton_ZL) && (held & HidNpadButton_ZR) && (down & (HidNpadButton_ZL | HidNpadButton_ZR))) ||
+                           (mainKind != PadKind::Full && maHeld.pagePrev && maHeld.pageNext && (ma.pagePrev || ma.pageNext));
+                hin.x = ma.dossier;
+                hin.plus = (mainKind == PadKind::Full) ? bool(down & HidNpadButton_Plus) : ma.pause;
+                hin.minus = (mainKind == PadKind::Full) && (down & HidNpadButton_Minus);
+                hin.b = ma.back;
+                hin.a = mainConfirm;
+                switch (rmlClick) {
                     case rml_home::ClickEvent::CardNew:
-                        g_titleFocus = g_hasSave ? 1 : 0; hin.a = true;
+                        g_titleFocus = 0; hin.a = true;
                         break;
-                    case rml_home::ClickEvent::CardBoard:
-                        g_titleFocus = g_hasSave ? 2 : 1; hin.a = true;
+                    case rml_home::ClickEvent::CardContinue:
+                        if (g_hasSave) { g_titleFocus = 1; hin.a = true; }
                         break;
                     case rml_home::ClickEvent::CardRules:
+                        g_titleFocus = g_hasSave ? 2 : 1; hin.a = true;
+                        break;
+                    case rml_home::ClickEvent::CardSettings:
                         g_titleFocus = g_hasSave ? 3 : 2; hin.a = true;
+                        break;
+                    case rml_home::ClickEvent::CardUpdate:
+                        g_titleFocus = g_hasSave ? 4 : 3; hin.a = true;
                         break;
                     case rml_home::ClickEvent::OpenFocused:
                         hin.a = true;
@@ -1163,68 +1207,81 @@ int main(int argc, char* argv[]) {
                     case rml_home::ClickEvent::Quit:
                         hin.b = true;
                         break;
-                    case rml_home::ClickEvent::Update:
-                        hin.zlZr = true;
-                        break;
+                    case rml_home::ClickEvent::PopupCancel:
+                    case rml_home::ClickEvent::PopupConfirm:
                     case rml_home::ClickEvent::None:
                         break;
                 }
-            }
-            HomeDecision hd = homeHandleInput(g_titleFocus, homeItems(), hin);
-            g_titleFocus = hd.focus;
-            for (int i = 0; i < hd.navClicks; i++) clickFeedback();
-            switch (hd.command) {
-                case HomeCommand::NoCommand: break;
-                case HomeCommand::ForceUpdate:
-                    clickFeedback(Sfx::Confirm);
-                    g_updateAnswered = false;
-                    g_checkingModal = true;
-                    updateCheckForce();
-                    break;
-                case HomeCommand::OpenTutorial:
-                    clickFeedback(Sfx::Confirm); g_tutorialOpen = true; g_tutorialStep = 0;
-                    break;
-                case HomeCommand::OpenSetup:
-                    clickFeedback(Sfx::Confirm);
-                    g_venueFocus = g_boardMode ? 1 : 0;
-                    g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
-                    setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
-                    break;
-                case HomeCommand::OpenBoardSetup:
-                    clickFeedback(Sfx::Confirm); g_boardMode = true; g_venueFocus = 1;
-                    g_boardCurtain = false; g_boardCurtainSeat = -1;
-                    g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
-                    setScreen(SCR_SETUP); g_setupTab = 1; g_setupFocus = 0;
-                    break;
-                case HomeCommand::OpenPadCenter:
-                    clickFeedback(Sfx::Confirm);
-                    g_padCenterReturn = SCR_TITLE;
-                    g_padCenterFromPause = false;
-                    g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
-                    setScreen(SCR_PADTEST);
-                    break;
-                case HomeCommand::OpenAgentsCenter:
-                    clickFeedback(Sfx::Confirm);
-                    g_agentsFocus = 0;
-                    setScreen(SCR_AGENTS);
-                    break;
-                case HomeCommand::OpenNet:
-                    clickFeedback(Sfx::Confirm); setScreen(SCR_NET);
-                    break;
-                case HomeCommand::Quit:
-                    clickFeedback(Sfx::Back);
-                    g_confirmOpen = true; g_confirmAction = 3;
-                    g_confirmTitle = "SAIR DO JOGO?";
-                    g_confirmSub = "A partida salva fica no cartão SD. Você volta para a tela inicial do Switch.";
-                    break;
-                case HomeCommand::OpenRules:
-                    clickFeedback(Sfx::Confirm); setScreen(SCR_RULES); g_rulesTab = 0;
-                    break;
-                case HomeCommand::ContinueSave:
-                    clickFeedback(Sfx::Confirm);
-                    if (loadSave()) { setScreen(SCR_GAME); g_revealShown = false; g_nightActive = false; enterPhase(); }
-                    else { toast("A partida salva não abriu e foi guardada. Comece uma nova."); }
-                    break;
+                HomeDecision hd = homeHandleInput(g_titleFocus, homeItems(), hin);
+                g_titleFocus = hd.focus;
+                for (int i = 0; i < hd.navClicks; i++) clickFeedback();
+                switch (hd.command) {
+                    case HomeCommand::NoCommand: break;
+                    case HomeCommand::OpenUpdatePopup:
+                        clickFeedback(Sfx::Confirm);
+                        if (g_rml.ok && g_rmlHome.loaded) {
+                            g_homeUpdatePopup = true;
+                            g_homeUpdatePopupFocus = 1; // foco inicial em "Atualizar"
+                        } else {
+                            g_updateAnswered = false;
+                            g_checkingModal = true;
+                            updateCheckForce();
+                        }
+                        break;
+                    case HomeCommand::ForceUpdate:
+                        clickFeedback(Sfx::Confirm);
+                        g_updateAnswered = false;
+                        g_checkingModal = true;
+                        updateCheckForce();
+                        break;
+                    case HomeCommand::OpenTutorial:
+                        clickFeedback(Sfx::Confirm); g_tutorialOpen = true; g_tutorialStep = 0;
+                        break;
+                    case HomeCommand::OpenSetup:
+                        clickFeedback(Sfx::Confirm);
+                        g_venueFocus = g_boardMode ? 1 : 0;
+                        g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
+                        setScreen(SCR_SETUP); g_setupTab = 0; g_setupFocus = 0;
+                        break;
+                    case HomeCommand::OpenBoardSetup:
+                        clickFeedback(Sfx::Confirm); g_boardMode = true; g_venueFocus = 1;
+                        g_boardCurtain = false; g_boardCurtainSeat = -1;
+                        g_setupTargetPlayers = std::max(5, std::min(10, selectedCount()));
+                        setScreen(SCR_SETUP); g_setupTab = 1; g_setupFocus = 0;
+                        break;
+                    case HomeCommand::OpenPadCenter:
+                        clickFeedback(Sfx::Confirm);
+                        g_padCenterReturn = SCR_TITLE;
+                        g_padCenterFromPause = false;
+                        g_padFocusCard = (g_controlMode == 0) ? 0 : (g_controlMode == 2 ? 1 : 2);
+                        setScreen(SCR_PADTEST);
+                        break;
+                    case HomeCommand::OpenAgentsCenter:
+                        clickFeedback(Sfx::Confirm);
+                        g_agentsFocus = 0;
+                        setScreen(SCR_AGENTS);
+                        break;
+                    case HomeCommand::OpenNet:
+                        clickFeedback(Sfx::Confirm); setScreen(SCR_NET);
+                        break;
+                    case HomeCommand::Quit:
+                        clickFeedback(Sfx::Back);
+                        g_confirmOpen = true; g_confirmAction = 3;
+                        g_confirmTitle = "SAIR DO JOGO?";
+                        g_confirmSub = "A partida salva fica no cartão SD. Você volta para a tela inicial do Switch.";
+                        break;
+                    case HomeCommand::OpenRules:
+                        clickFeedback(Sfx::Confirm); setScreen(SCR_RULES); g_rulesTab = 0;
+                        break;
+                    case HomeCommand::OpenSettings:
+                        clickFeedback(Sfx::Confirm); setScreen(SCR_RULES); g_rulesTab = 3; g_configFocus = 0;
+                        break;
+                    case HomeCommand::ContinueSave:
+                        clickFeedback(Sfx::Confirm);
+                        if (loadSave()) { setScreen(SCR_GAME); g_revealShown = false; g_nightActive = false; enterPhase(); }
+                        else { toast("A partida salva não abriu e foi guardada. Comece uma nova."); }
+                        break;
+                }
             }
         } else if (g_screen == SCR_RULES) {
             if (ma.pageNext) { g_rulesTab = (g_rulesTab + 1) % 4; clickFeedback(); }
