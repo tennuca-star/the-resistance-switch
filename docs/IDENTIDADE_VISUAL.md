@@ -8,6 +8,10 @@ binário; para ver a imagem: `base64 -d card_vertical.png.b64 > card_vertical.pn
 Os cantos brancos fora do raio foram tratados com máscara arredondada
 transparente, sem deformar a arte.
 
+A organização completa do arquivo do Figma (páginas, componentes,
+instâncias, propriedades, esboços e regras de sincronização) está em
+`docs/FIGMA_ORGANIZADO.md`.
+
 ## Cores oficiais (tokens `HEX_ID_*` em `native/src/ui_theme.h`)
 
 | Uso | Hex |

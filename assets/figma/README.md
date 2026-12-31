@@ -9,4 +9,5 @@ em base64 (`.png.b64`). Para ver: `base64 -d card_vertical.png.b64 > card_vertic
 - `card_quadrado.png.b64` — 642×642 (2x)
 - `identidade_visual.png.b64` — quadro de identidade (900×1625)
 
-Ver `docs/IDENTIDADE_VISUAL.md`.
+Ver `docs/IDENTIDADE_VISUAL.md` e `docs/FIGMA_ORGANIZADO.md` (organização
+do arquivo do Figma, componentes, propriedades e como exportar de novo).
