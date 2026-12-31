@@ -1,8 +1,8 @@
 {
-  "version": "0.18.0",
-  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.18.0/the-resistance-nativo.nro",
-  "sizeBytes": 11473654,
-  "sha256": "68f49b5291a8b3e903046cb5b07f82cb2b0cf79e30e26a77d3e548f00b663a5f",
-  "changelog": "v0.18.0: Redesign definitivo nivel Nintendo fiel ao Figma: Home Nova (5 cards verticais), rodape colorido por posicao (A verde, B vermelho, X azul, Y dourado, D-Pad e ombros nitidos), selecao #F6D588 sem cantoneiras, cards limpos sem banho de cor na foto, placar estilo transmissao com 2x na M4, fluxo novo de inicio (TV/Tabuleiro -> 5..10 pessoas -> Central de Controles -> Central de 18 Agentes Fixos -> Regras -> Confira a Mesa), recuperacao limpa apos standby de 3+ dias, botao Voltar em todas as",
+  "version": "0.19.0",
+  "url": "https://github.com/tennuca-star/the-resistance-switch/releases/download/nativo-v0.19.0/the-resistance-nativo.nro",
+  "sizeBytes": 14599998,
+  "sha256": "911172d3f4633d1f14e92b8bf00a1f0722b53bbfe870444265e2ad6be3ea9967",
+  "changelog": "v0.19.0: Prova de conceito HTML/CSS nativo com RmlUi 6.1 + FreeType (Saira Condensed Bold) na Home Nova fiel ao Figma (cabecalho, 4 cards verticais com Continuar condicional, Nova Partida, Modo Tabuleiro e Regras e Ajustes, selecao #F6D588 e rodape colorido por posicao), com controle, toque e nitidez nativa em 720p e 1080p Dock. ",
   "buildDate": "2026-12-31"
 }
