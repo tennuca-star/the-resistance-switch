@@ -21,3 +21,15 @@ no código a partir da main na v0.17.0 (commit `2161000`):
   no conector, sem perder legibilidade)
 - `cabecalho.png.b64` — 3840×254
 - `rodape.png.b64` — 3840×254
+
+## Botões e fonte do rodapé (exportado em 2026-12-31)
+
+Referências dos botões do Switch e dos rótulos do rodapé, desenhadas
+pelo Thiago no Figma, prontas para o Antigravity refazer o rodapé:
+
+- `icone_botoes.png.b64` — 2026×408; componentes `botao_l`,
+  `botao_menos`, `botao_mais`, `botao_r`, `botao_down`, `botao_left`,
+  `botao_right`, `botao_up` e `botao_stick`, em cor quase branca
+  `#F0F6FC`
+- `texto_icone_botoes.png.b64` — 2026×299; rótulos do rodapé nas
+  cores `#F0F6FC` e dourado `#E8B33C`

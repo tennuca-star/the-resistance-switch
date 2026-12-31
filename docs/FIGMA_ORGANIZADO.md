@@ -191,3 +191,21 @@ estão em `assets/figma/` como `.png.b64`, prontas para integração:
 Esta entrega é só assets de referência e documentação — nenhum arquivo
 de código foi tocado. A integração da Home nova no jogo é do
 Antigravity, substituindo a home atual pelo modelo do Thiago.
+
+## Atualização 2026-12-31 — referências dos botões exportadas
+
+A partir do topo da main no commit `c3275d2` (referências da Home
+nova, sobre a v0.17.0), as referências dos botões do Switch e da
+fonte do rodapé foram exportadas do Figma e estão em `assets/figma/`
+como `.png.b64`, prontas para o Antigravity refazer o rodapé:
+
+- `icone_botoes.png.b64` — 2026×408; componentes `botao_l`,
+  `botao_menos`, `botao_mais`, `botao_r`, `botao_down`, `botao_left`,
+  `botao_right`, `botao_up` e `botao_stick`, cor quase branca
+  `#F0F6FC`
+- `texto_icone_botoes.png.b64` — 2026×299; rótulos do rodapé em
+  `#F0F6FC` e dourado `#E8B33C`
+
+Esta entrega é só assets de referência e documentação — nenhum arquivo
+de código foi tocado. Refazer o rodapé no jogo, seguindo estas
+referências, é do Antigravity.
