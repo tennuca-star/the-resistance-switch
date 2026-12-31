@@ -376,8 +376,8 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
                          "MISSÃO", "1 / 3 cartas");
 
         int qn = int(g.missionQueue.size());
-        int gap = 18, cw = 188, ch = 210;
-        int sx = (W - (qn * cw + (qn - 1) * gap)) / 2, cyTop = 182;
+        int gap = 18, cw = 196, ch = 196;
+        int sx = (W - (qn * cw + (qn - 1) * gap)) / 2, cyTop = 188;
         for (int i = 0; i < qn; i++) {
             int seat = g.missionQueue[i];
             const auto& p = g.players[seat];
@@ -385,22 +385,25 @@ static void drawScreenById(const std::string& id, int paramN = 6) {
             bool isTurn = (i == 1);
             int x = sx + i * (cw + gap), y = cyTop + (isTurn ? -6 : 0);
             Uint8 alpha = (submitted || isTurn) ? 255 : 190;
-            if (isTurn) focusGlow(x, y, cw, ch, 16, C_FOCUS, 0.0);
-            else roundedRect(x + 2, y + 8, cw, ch, 16, {0, 0, 0, 125}, {0, 0, 0, 0}, 0);
-            roundedRectGrad(x, y, cw, ch, 16, hex(UiTheme::HEX_CARD_TOP), hex(UiTheme::HEX_CARD_BOT),
-                            submitted ? C_GREEN : (isTurn ? C_FOCUS : C_BORDER), 3, alpha);
-            drawAgentAvatarV16(x + 3, y + 3, cw - 6, ch - 6, p.name, 0, alpha, false, seat % 10);
-            for (int gy = 0; gy < 92; gy += 4) {
-                float k = float(gy) / 92.0f;
-                setColor({5, 8, 14, Uint8(k * k * 245)});
-                SDL_Rect st{x + 3, y + ch - 3 - 92 + gy, cw - 6, 4};
-                SDL_RenderFillRect(g_ren, &st);
-            }
-            drawCardStateEffect(x, y, cw, ch, 16,
-                                submitted ? CardState::Approved
-                                : isTurn ? CardState::YourTurn : CardState::Waiting,
-                                0.8, alpha, true);
-            drawPlayerName(p.name, 44, C_TEXT, x + cw / 2, y + ch - 36, cw - 16, 1);
+            PlayerBannerSpec banner;
+            banner.kind = PlayerBannerKind::Square;
+            banner.name = p.name;
+            banner.avatarIdx = seat % 18;
+            banner.alpha = alpha;
+            banner.border = hex(UiTheme::HEX_ID_BORDA);
+            banner.borderW = 3;
+            banner.radius = 22;
+            banner.focused = isTurn;
+            banner.focusAccent = hex(UiTheme::HEX_ID_SELECIONANDO);
+            banner.t = 0.8;
+            banner.shadowAlpha = 125;
+            banner.pad = 3;
+            banner.namePx = 48;
+            banner.nameY = ch - 34;
+            banner.gradientH = 92;
+            banner.state = submitted ? CardState::Approved
+                           : isTurn ? CardState::YourTurn : CardState::Waiting;
+            drawPlayerBanner(x, y, cw, ch, banner);
         }
 
         int cardY = 404, cardH = 238, cardW = 556;

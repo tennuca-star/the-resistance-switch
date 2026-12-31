@@ -46,8 +46,6 @@ instâncias, propriedades, esboços e regras de sincronização) está em
 
 Os 18 agentes oficiais do Figma (`agente_01.png` a `agente_18.png`, 224×224) e os 13 ícones de botões (`btn_*.png`, 128×128) foram extraídos diretamente para `native/romfs/sprites/` na **v0.16.0**, removendo os headers base64 antigos (`ui_avatar_assets.h`, `ui_btn_assets.h`) e os 37 arquivos legados não utilizados (`portrait_*`, `agent_*`, `home_*`, fundos/fontes antigos).
 
-Desde a **v0.16.0**, a identidade visual do Figma está aplicada nos cards principais do jogo:
-- Placa escura `#111926 → #050910` com borda única arredondada (sem artefato de canto duplo).
-- Nome do jogador com degradê vertical metálico (`#FFFFFF → #888888`) em `Saira Condensed ExtraBold`.
-- Faixa **`HISTÓRICO DE VOTAÇÃO`** com bolinhas numeradas `1..5` (verde aprovou, vermelho rejeitou, cinza pendente) nos cards de Convocação e Resultado de Votação.
-- Pílulas de rodada `R1..R5` e selos circulares de estado (`Líder`, `Próximo Líder`, `Na Batalha`, `Votou`, `Aprovou`, `Rejeitou`).
+Desde a **v0.17.0**, os componentes-mestre de `docs/FIGMA_ORGANIZADO.md` estão integrados diretamente em `native/src/ui_card.h` (`PlayerBannerKind::Horizontal`, `Vertical` e `Square`):
+- **`card_horizontal`** (Convocação, Resultado da Votação e Fim de Jogo): foto em altura cheia à esquerda sem moldura separada, cápsulas `R1..R5` + anéis vazados de **`HISTÓRICO DE VOTAÇÃO`** no topo direito e nome gigante metálico (`#FFFFFF → #888888`, `Saira Condensed Bold`) na base.
+- **`card_quadrado`** (1:1 no Modo Tabuleiro e Execução da Missão) e **`card_vertical`** (Votação Secreta e Tiro Final), todos com borda única por estado e degradês oficiais de Líder (`#E8B33C → #826422`) e Próximo Líder (`#2D9AFF → #1B5C99`).

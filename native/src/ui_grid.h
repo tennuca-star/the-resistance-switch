@@ -25,20 +25,6 @@ static inline bool gridContains(const std::vector<int>& v, int i) {
     return std::find(v.begin(), v.end(), i) != v.end();
 }
 
-static inline void drawGridPills(const game::GameState& g, int seat, bool isMarked,
-                                 int x, int y, int w, int h) {
-    int states[5] = {};
-    for (int m = 0; m < 5; m++) {
-        const auto& mr = g.missionResults[m];
-        if (mr.completed) {
-            // 5 = rodada passada e não foi ("R1 —"), diferente de futura (0).
-            states[m] = gridContains(mr.teamIds, seat)
-                            ? ((mr.outcome == game::Faction::Resistance) ? 1 : 2) : 5;
-        } else if (m == g.missionIndex) states[m] = isMarked ? 3 : 4;
-    }
-    drawRoundPillsBar(x, y, w, h, states, 40, 37, 33, 10, (w < 250) ? 4 : 6);
-}
-
 template <typename HitFn>
 static inline void renderPlayerGridV16(const game::GameState& g, const std::vector<int>& avatarIdx,
                                        const GridOptions& o, HitFn onHit) {
@@ -155,7 +141,7 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
         return;
     }
 
-    // ---------- Votação aberta/resultado: cards horizontais (Figma v0.16.0) ----------
+    // ---------- Votação aberta/resultado: Figma card_horizontal ----------
     bool secret = false;
     int h = 204;
     PlayerGridLayout grid = horizontalPlayerGrid(n, o.topY, h);
@@ -182,37 +168,47 @@ static inline void renderPlayerGridV16(const game::GameState& g, const std::vect
         banner.botCol = hex(UiTheme::HEX_ID_FUNDO_ESCURO);
         banner.border = hex(UiTheme::HEX_ID_BORDA);
         banner.borderW = 2;
-        banner.radius = 20;
+        banner.radius = 22;
         banner.focused = (f || isTurn);
         banner.focusAccent = isTurn ? hex(UiTheme::HEX_ID_DOURADO) : hex(UiTheme::HEX_ID_SELECIONANDO);
         banner.t = o.t;
         banner.shadowAlpha = 120;
-        banner.pad = 8;
-        banner.avatarW = (cols == 3 ? 128 : (cols == 4 ? 104 : 78));
-        banner.namePx = (cols == 3 ? 46 : (cols == 4 ? 40 : 34));
-        banner.nameY = 50;
+        banner.pad = 4;
+        banner.avatarW = (cols == 3 ? 136 : (cols == 4 ? 106 : 80));
+        banner.avatarH = 0; // altura cheia
+        banner.infoGap = (cols == 5) ? 6 : 10;
+        banner.infoRightPad = (cols == 5) ? 8 : 12;
+        banner.namePx = (cols == 3 ? 66 : (cols == 4 ? 54 : 42));
+        banner.nameY = h - 42;
         banner.nameColor = hex(HEX_TEXT, alpha);
-        banner.state = (curVote == 1) ? CardState::Approved
-                       : (curVote == 0) ? CardState::Rejected : CardState::Waiting;
-        PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
-
-        int voteHist[5] = {};
+        banner.showRoundResults = true;
+        banner.showVoteHistory = true;
+        for (int m = 0; m < 5; m++) {
+            const auto& mr = g.missionResults[m];
+            if (mr.completed) {
+                banner.roundHist[m] = gridContains(mr.teamIds, i)
+                    ? ((mr.outcome == game::Faction::Resistance) ? 1 : 2) : 5;
+            } else if (m == g.missionIndex) {
+                banner.roundHist[m] = isMarked ? 3 : 4;
+            }
+        }
         for (const auto& he : g.history) {
             int mi = he.missionNumber - 1;
             if (mi < 0 || mi >= 5) continue;
-            if (gridContains(he.approverIds, i)) voteHist[mi] = 1;
-            else if (gridContains(he.rejecterIds, i)) voteHist[mi] = 2;
+            if (gridContains(he.approverIds, i)) banner.voteHist[mi] = 1;
+            else if (gridContains(he.rejecterIds, i)) banner.voteHist[mi] = 2;
         }
-        drawVoteHistoryDots(info.infoX, y + 96, info.infoW - (isMarked ? 36 : 0), voteHist, alpha);
+        banner.state = (curVote == 1) ? CardState::Approved
+                       : (curVote == 0) ? CardState::Rejected : CardState::Waiting;
+        drawPlayerBanner(x, y, w, h, banner);
 
-        if (isMarked) { // na batalha: espadas verdes no canto inferior direito
-            fillCircle(x + w - 25, y + h - 58, 16, hex(UiTheme::HEX_GREEN_DEEP, alpha));
-            strokeCircle(x + w - 25, y + h - 58, 16, 2, hex(UiTheme::HEX_ID_APROVADO, alpha));
-            drawSpriteTinted("v16_swords", x + w - 35, y + h - 68, 20, 20,
+        if (isMarked) { // na batalha: espadas verdes no canto inferior esquerdo (sobre o ombro escuro)
+            fillCircle(x + 24, y + h - 24, 16, hex(UiTheme::HEX_GREEN_DEEP, alpha));
+            strokeCircle(x + 24, y + h - 24, 16, 2, hex(UiTheme::HEX_ID_APROVADO, alpha));
+            drawSpriteTinted("v16_swords", x + 14, y + h - 34, 20, 20,
                              hex(UiTheme::HEX_GREEN_ICON, alpha), alpha);
         }
 
-        drawGridPills(g, i, isMarked, x, y, w, h);
         onHit(x, y, w, h, i);
     }
 }

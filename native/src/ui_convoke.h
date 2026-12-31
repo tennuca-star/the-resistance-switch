@@ -92,8 +92,10 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
         int x = cell.x, y = cell.y;
         Uint8 alpha = (f || p.inTeam) ? 255 : 225;
 
-        // Banner do jogador (Identidade Visual Figma v0.16.0): placa escura,
-        // borda limpa sem artefato de canto duplo, nome metálico e coroa preservada.
+        // Componente-mestre Figma card_horizontal (docs/FIGMA_ORGANIZADO.md):
+        // foto em altura cheia à esquerda (recorte do card), cápsulas R1..R5 +
+        // HISTÓRICO DE VOTAÇÃO (anéis vazados) no topo direito e NOME GIGANTE
+        // metálico na base!
         PlayerBannerSpec banner;
         banner.kind = (cols == 5) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
         banner.name = p.name;
@@ -103,28 +105,30 @@ static inline void renderConvokeV16(const ConvokeViewData& d, double t, HitFn on
         banner.botCol = hex(HEX_ID_FUNDO_ESCURO);
         banner.border = hex(HEX_ID_BORDA);
         banner.borderW = 2;
-        banner.radius = 20;
+        banner.radius = 22;
         banner.focused = f;
         banner.focusAccent = hex(HEX_ID_SELECIONANDO);
         banner.t = t;
         banner.shadowAlpha = 125;
-        banner.pad = (cols == 5) ? 8 : 10;
-        banner.avatarW = (cols == 3) ? 142 : (cols == 4 ? 104 : 78);
-        banner.avatarH = h - 54;
-        banner.namePx = (cols == 3) ? 50 : (cols == 4 ? 42 : 34);
-        banner.nameY = 54;
+        banner.pad = 4;
+        banner.avatarW = (cols == 3) ? 148 : (cols == 4 ? 112 : 84);
+        banner.avatarH = 0; // altura cheia (recorte pertence ao card)
+        banner.infoGap = (cols == 5) ? 6 : 10;
+        banner.infoRightPad = (cols == 5) ? 8 : 12;
+        banner.namePx = (cols == 3) ? 74 : (cols == 4 ? 58 : 44);
+        banner.nameY = h - 48;
         banner.nameColor = hex(HEX_TEXT, alpha);
+        banner.showRoundResults = true;
+        banner.showVoteHistory = true;
+        for (int m = 0; m < 5; m++) {
+            banner.roundHist[m] = p.roundHist[m];
+            banner.voteHist[m] = p.voteHist[m];
+        }
         banner.state = p.inTeam ? CardState::Battle
                        : p.isLeader ? CardState::Leader
                        : p.isNextLeader ? CardState::NextLeader : CardState::None;
         banner.extraLeaderCrown = (p.inTeam && p.isLeader);
-        PlayerBannerInfo info = drawPlayerBanner(x, y, w, h, banner);
-
-        // Identidade visual Figma: "HISTÓRICO DE VOTAÇÃO" (bolinhas 1..5 verde/vermelho/cinza).
-        drawVoteHistoryDots(info.infoX, y + 108, info.infoW, p.voteHist, alpha);
-
-        // Faixa inferior com as 5 pílulas ovais R1–R5 (mantidas, legíveis).
-        drawRoundPillsBar(x, y, w, h, p.roundHist, 42, 39, 34, 10, (cols == 5) ? 4 : 6);
+        drawPlayerBanner(x, y, w, h, banner);
 
         onHit(x, y, w, h, i);
     }

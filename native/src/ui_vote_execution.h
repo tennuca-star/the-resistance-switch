@@ -97,11 +97,11 @@ static void drawMissionExecutionPhase(double t) {
                        std::to_string(g_game.missionQueue.size()) + " cartas";
     drawImpactBanner(W / 2, 114, 960, 56, BannerTone::Neutral, "MISSÃO", cntS);
 
-    // Linha superior: cards proporcionais (drawAgentAvatarV16 — ZERO achatamento!) dos agentes na missão
+    // Linha superior: Figma card_quadrado (1:1) dos agentes na missão
     int qn = int(g_game.missionQueue.size());
-    int gap = 18, cw = 188, ch = 210;
+    int gap = 18, cw = 196, ch = 196;
     int sx = centeredRowStartX(qn, cw, gap);
-    int cyTop = 182;
+    int cyTop = 188;
 
     for (int i = 0; i < qn; i++) {
         int seat = g_game.missionQueue[i];
@@ -113,23 +113,22 @@ static void drawMissionExecutionPhase(double t) {
         int y = cyTop + (isTurn ? -6 : 0);
         Uint8 alpha = (submitted || isTurn) ? 255 : 190;
 
-        // Banner vertical (agrupamento único): foto + degradê + nome gigante
         PlayerBannerSpec banner;
-        banner.kind = PlayerBannerKind::Vertical;
+        banner.kind = PlayerBannerKind::Square;
         banner.name = p.name;
         banner.avatarIdx = avIdx;
         banner.alpha = alpha;
-        banner.border = submitted ? C_GREEN : (isTurn ? C_FOCUS : C_BORDER);
+        banner.border = hex(UiTheme::HEX_ID_BORDA);
         banner.borderW = 3;
-        banner.radius = 16;
+        banner.radius = 22;
         banner.focused = isTurn;
+        banner.focusAccent = hex(UiTheme::HEX_ID_SELECIONANDO);
         banner.t = t;
         banner.shadowAlpha = 125;
         banner.pad = 3;
-        banner.namePx = 44; // nome protagonista, encolhe sem cortar
-        banner.nameY = ch - 36;
+        banner.namePx = 48;
+        banner.nameY = ch - 34;
         banner.gradientH = 92;
-        // Estado por cor no card: selada=verde check, vez=âmbar pulsante.
         banner.state = submitted ? CardState::Approved
                        : isTurn ? CardState::YourTurn : CardState::Waiting;
         drawPlayerBanner(x, y, cw, ch, banner);

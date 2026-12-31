@@ -3,12 +3,12 @@
 // native/tests/render_preview.cpp leem daqui. Ao bumpar, atualize também
 // native/Makefile (APP_VERSION, lido pelo devkitPro) e os cabeçalhos de docs.
 #pragma once
-#define APP_VERSION_STR "0.16.0"
+#define APP_VERSION_STR "0.17.0"
 
-// v0.16.0 — Pacotes 1, 2 e 3: correcoes criticas (Tabuleiro MissionReveal,
-// icones reais, Dossie na Convocacao, toque 6o papel, rodape L/R), extracao
-// de PNGs p/ romfs + limpeza de assets mortos, e identidade visual Figma
-// (bordas limpas, nomes metalicos em degrade, historico de votacao 1..5).
+// v0.17.0 — Integracao completa de docs/FIGMA_ORGANIZADO.md: componentes-mestre
+// card_horizontal (foto cheia a esquerda, capsulas R1..R5 + aneis vazados de
+// historico de votacao no topo direito, nome gigante metalico na base),
+// card_vertical e card_quadrado com os 9 status oficiais e Saira Condensed Bold.
 
 // v0.14.0 — conteudo editavel sem recompilar (conteudo/conteudo.json,
 // docs/CONTEUDO.md): textos/cores/tempos baixados no ZL+ZR.

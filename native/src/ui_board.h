@@ -70,7 +70,7 @@ static inline void drawBoardCard(int seat, double t, bool touchable) {
     bool leader = seat == g_game.leaderIndex;
     bool focused = seat == g_gridFocus;
     PlayerBannerSpec banner;
-    banner.kind = PlayerBannerKind::Vertical;
+    banner.kind = PlayerBannerKind::Square;
     banner.name = p.name;
     banner.avatarIdx = boardAvatarIdx(seat);
     banner.seatNum = seat + 1;
@@ -79,14 +79,14 @@ static inline void drawBoardCard(int seat, double t, bool touchable) {
                     : leader ? hex(UiTheme::HEX_ID_DOURADO)
                     : hex(UiTheme::HEX_ID_BORDA);
     banner.borderW = (inTeam || leader) ? 4 : 3;
-    banner.radius = 20;
+    banner.radius = 22;
     banner.focused = focused;
     banner.focusAccent = hex(UiTheme::HEX_ID_SELECIONANDO);
     banner.t = t;
     banner.pad = 3;
-    banner.namePx = (n <= 8) ? 34 : 30;
-    banner.nameY = h - 28;
-    banner.gradientH = 74;
+    banner.namePx = (n <= 8) ? 38 : 34;
+    banner.nameY = h - 26;
+    banner.gradientH = 78;
     banner.topCol = hex(UiTheme::HEX_ID_FUNDO);
     banner.botCol = hex(UiTheme::HEX_ID_FUNDO_ESCURO);
     banner.state = inTeam ? CardState::Battle

@@ -66,30 +66,29 @@ static void drawGameOverPhase(double t) {
         Color rc = spy ? C_SPY : C_RES;
         int avIdx = (p.familyId >= 0 && p.familyId < 18) ? g_customAvatar[p.familyId] : (i % 18);
 
-        // Banner do jogador (agrupamento único), sem sombra nesta tela
+        // Banner do jogador (Figma card_horizontal), sem sombra nesta tela
         PlayerBannerSpec banner;
         banner.kind = (n > 8) ? PlayerBannerKind::Compact : PlayerBannerKind::Horizontal;
         banner.name = p.name;
         banner.avatarIdx = avIdx;
         banner.seatNum = i + 1;
         banner.border = rc;
-        banner.borderW = 2;
-        banner.radius = 16;
+        banner.borderW = 3;
+        banner.radius = 20;
         banner.shadowAlpha = 0;
-        banner.pad = 10;
-        banner.avatarW = (n <= 6) ? 104 : ((n <= 8) ? 84 : 68);
-        banner.avatarH = ch - 20;
-        banner.infoGap = 10;
-        banner.infoRightPad = 8;
-        banner.namePx = (n <= 6) ? 46 : ((n <= 8) ? 40 : 34);
-        banner.nameY = 66;
+        banner.pad = 4;
+        banner.avatarW = (n <= 6) ? 124 : ((n <= 8) ? 98 : 76);
+        banner.avatarH = 0; // altura cheia
+        banner.infoGap = 12;
+        banner.infoRightPad = 12;
+        banner.namePx = (n <= 6) ? 54 : ((n <= 8) ? 44 : 36);
+        banner.nameY = 62;
         banner.state = spy ? CardState::Sabotage : CardState::Success;
         PlayerBannerInfo info = drawPlayerBanner(x, y, cw, ch, banner);
         int tx = info.infoX, tw = info.infoW;
 
-        // v0.13.0: time = cor do card (azul/vermelho) + ícone no canto.
-        drawTextFit(g_fontUi800, meta.name, 20,
-                    spy ? hex(UiTheme::HEX_SPY_SOFT) : hex(UiTheme::HEX_BLUE_SOFT), tx, y + 112, tw, 0, 15);
+        drawTextFit(g_fontDisp700, meta.name, 24,
+                    spy ? hex(UiTheme::HEX_SPY_SOFT) : hex(UiTheme::HEX_BLUE_SOFT), tx, y + 114, tw, 0, 16);
     }
 
     drawFooter({{"A", "Revanche"}, {"X", "Dossiê"}, {"B", "Voltar ao menu"}}, 0, t);

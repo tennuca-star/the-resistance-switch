@@ -66,35 +66,6 @@ static inline void drawRoundPillsBar(int x, int y, int w, int h, const int state
     }
 }
 
-// Identidade visual Figma v0.16.0: "HISTÓRICO DE VOTAÇÃO" com 5 bolinhas
-// numeradas (1..5): verde (#2FBF71) = aprovou, vermelho (#FF2E31) = rejeitou,
-// cinza escuro = sem voto / rodada futura.
-static inline void drawVoteHistoryDots(int x, int y, int maxW, const int voteHist[5],
-                                       Uint8 alpha = 255) {
-    if (maxW < 96) return;
-    const char* lbl = (maxW >= 164) ? "HISTÓRICO DE VOTAÇÃO" : "VOTOS";
-    drawTextFit(g_fontUi800, lbl, 13, hex(UiTheme::HEX_TEXT2, alpha), x, y, maxW, 0, 11);
-    int r = (maxW >= 156) ? 12 : 10;
-    int step = std::min(r * 2 + 8, (maxW - r * 2) / 4);
-    if (step < r * 2 + 2) { r = std::max(8, (maxW - 8) / 10); step = r * 2 + 2; }
-    int cy = y + 24;
-    for (int m = 0; m < 5; m++) {
-        int cx = x + r + m * step;
-        int v = voteHist[m]; // 0=neutro, 1=aprovou, 2=rejeitou
-        Color fill = (v == 1) ? hex(UiTheme::HEX_ID_APROVADO, alpha)
-                   : (v == 2) ? hex(UiTheme::HEX_ID_ALVO, alpha)
-                              : hex(UiTheme::HEX_ID_CAPSULA_BOT, alpha);
-        Color ring = (v == 1) ? hex(UiTheme::HEX_ID_APROVADO, alpha)
-                   : (v == 2) ? hex(UiTheme::HEX_ID_ALVO, alpha)
-                              : hex(UiTheme::HEX_ID_BORDA, Uint8((165 * int(alpha)) / 255));
-        Color txt  = (v > 0) ? hex(UiTheme::HEX_ID_FUNDO_ESCURO, alpha)
-                             : hex(UiTheme::HEX_TEXT2, Uint8((190 * int(alpha)) / 255));
-        fillCircle(cx, cy, r, fill);
-        strokeCircle(cx, cy, r, 2, ring);
-        drawText(g_fontUi800, std::to_string(m + 1), r >= 12 ? 14 : 12, txt, cx, cy + 1, 1);
-    }
-}
-
 // Lados do placar (variações do mesmo objeto): Resistência à esquerda,
 // Espiões à direita espelhado. Ícone + nome do time + placar "N / 3".
 enum class ScoreSide { Resistance, Spy };
