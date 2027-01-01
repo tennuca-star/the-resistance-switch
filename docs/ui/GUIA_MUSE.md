@@ -65,7 +65,7 @@ Para que **100% do que o Muse editar apareça idêntico no Nintendo Switch**, si
    - Cima (`X`): Confirmar equipe (na convocação) / Dossiê
    - Baixo (`B`): Voltar / Sair (funciona em todas as telas)
    - `+` / `−`: Pausa
-   - `ZL + ZR`: Atalho de atualização
+   - **Botões de trás (ZL/ZR) nunca aparecem em tela nenhuma.** Atualizar é card na Home.
 2. **Execução Secreta 100% simétrica:** os dois lados (*Sucesso* à esquerda, *Sabotar* à direita) são idênticos para todos. Se um jogador da Resistência apertar Sabotar, o jogo grava Sucesso em silêncio — sem diferença visual, sonora ou de vibração.
 3. **Votação Secreta:** mostra apenas `✓ VOTOU` até o último voto; nunca revela quem votou o quê antes da tela de resultado.
 4. **Atualizador:** nunca oferece a mesma versão; nenhuma credencial no código.
@@ -78,7 +78,7 @@ Para que **100% do que o Muse editar apareça idêntico no Nintendo Switch**, si
 |---|---|
 | **Parte 1 — Pré-jogo e Menus** (`#scr-*`) | `scr-home`, `scr-modo`, `scr-quantidade`, `scr-controles`, `scr-testar`, `scr-regras-partida`, `scr-continuar`, `scr-regras`, `scr-ajustes` (abas Som, Controles, Agentes, Conexão), `scr-atualizar` |
 | **Parte 2 — Partida na TV** (`#p2host` Shadow DOM) | `scrQuem` (Quem vai jogar), `scrPreJogo`, `scrCortina`, `scrPapel`, `scrDebate`, `scrRodadaIntro`, `scrEquipe`, `dossierHTML`, `scrVotacao`, `voteResult`, `scrMissao`, `scrRevelacao`, `scrTiro`, `scrFim`, `scrPausa` |
-| **Parte 3 — Futuro** | **Modo Tabuleiro** (jogar no Switch deitado na mesa com toque e metades gigantes — atualmente com selo `EM BREVE` em `scr-modo`) |
+| **Parte 3 — Futuro** | **Modo Tabuleiro** (jogar no Switch deitado na mesa com toque e metades gigantes — desenhado e jogável em `scr-tabuleiro`, junto de `scr-tutorial` e `scr-som`) |
 
 ### Divisão de Papéis (sem sobrescrever trabalho)
 - **Muse:** edita `docs/ui/jogo_completo_editor.html` (e documentação em `docs/`). **Não toca em C++ (`native/src/**`) nem em `native/romfs/ui/*.rml`.**
